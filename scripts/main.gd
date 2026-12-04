@@ -410,7 +410,8 @@ func _spawn_wildlife() -> void:
 func _spawn_one_wildlife(serial: int) -> void:
 	var animal := CharacterBody3D.new()
 	animal.set_script(WildlifeAgentScript)
-	animal.set("species", "deer" if serial % 2 == 0 else "boar")
+	var wildlife_species: Array[String] = ["deer", "boar", "dog", "duck", "bat"]
+	animal.set("species", wildlife_species[posmod(serial, wildlife_species.size())])
 	var animal_angle := world_rng.randf_range(0.0, TAU)
 	var animal_radius := world_rng.randf_range(55.0, 115.0)
 	var animal_x: float = player.global_position.x + cos(animal_angle) * animal_radius

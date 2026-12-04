@@ -326,19 +326,33 @@ func _spawn_island_pois() -> void:
 		poi_positions.append(base)
 		var landmark_name: String = ["Северный лагерь", "Старая лесопилка", "Радиовышка", "Заброшенный склад", "Охотничий пост", "Южный блокпост", "Метеостанция", "Промышленный двор"][i]
 		var color := Color(0.30, 0.25, 0.18) if i % 2 == 0 else Color(0.31, 0.34, 0.32)
-		var building := Node3D.new()
-		building.name = landmark_name
-		building.position = base
-		building.set_meta("poi_id", "poi_%02d" % i)
-		add_child(building)
-		_box(building, Vector3(0, 1.25, -3.9), Vector3(10, 2.5, 0.2), color, true, "POI north wall")
-		_box(building, Vector3(0, 1.25, 3.9), Vector3(10, 2.5, 0.2), color, true, "POI south wall")
-		_box(building, Vector3(-4.9, 1.25, 0), Vector3(0.2, 2.5, 8), color, true, "POI west wall")
-		_box(building, Vector3(4.9, 1.25, -2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
-		_box(building, Vector3(4.9, 1.25, 2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
-		_box(building, Vector3(4.9, 2.45, 0), Vector3(0.2, 0.3, 2.8), color, true, "POI doorway lintel")
-		_box(building, Vector3(0, 2.65, 0), Vector3(10.8, 0.3, 8.8), Color(0.18, 0.20, 0.19), true, "POI roof")
-		_set_asset_visibility_range(building, 360.0)
+		var landmark_model := ""
+		match i:
+			0, 4, 6:
+				landmark_model = "res://assets/models/world/house_suburban.glb"
+			1, 3, 7:
+				landmark_model = "res://assets/models/world/factory_building.glb"
+		var building: Node3D
+		if not landmark_model.is_empty():
+			building = _spawn_world_asset(landmark_model, base, 1.0, world_rng.randf_range(-0.18, 0.18), Vector3.ONE)
+			if is_instance_valid(building):
+				building.name = landmark_name
+				building.set_meta("poi_id", "poi_%02d" % i)
+				_set_asset_visibility_range(building, 360.0)
+		else:
+			building = Node3D.new()
+			building.name = landmark_name
+			building.position = base
+			building.set_meta("poi_id", "poi_%02d" % i)
+			add_child(building)
+			_box(building, Vector3(0, 1.25, -3.9), Vector3(10, 2.5, 0.2), color, true, "POI north wall")
+			_box(building, Vector3(0, 1.25, 3.9), Vector3(10, 2.5, 0.2), color, true, "POI south wall")
+			_box(building, Vector3(-4.9, 1.25, 0), Vector3(0.2, 2.5, 8), color, true, "POI west wall")
+			_box(building, Vector3(4.9, 1.25, -2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
+			_box(building, Vector3(4.9, 1.25, 2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
+			_box(building, Vector3(4.9, 2.45, 0), Vector3(0.2, 0.3, 2.8), color, true, "POI doorway lintel")
+			_box(building, Vector3(0, 2.65, 0), Vector3(10.8, 0.3, 8.8), Color(0.18, 0.20, 0.19), true, "POI roof")
+			_set_asset_visibility_range(building, 360.0)
 		if i == 2 or i == 6:
 			for level in range(4):
 				_box(self, base + Vector3(-7.0, 2.0 + float(level) * 2.1, -3.0), Vector3(0.35, 4.0, 0.35), Color(0.20, 0.21, 0.19), true, "Radio tower leg")

@@ -263,7 +263,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var grass := MultiMesh.new()
     grass.transform_format = MultiMesh.TRANSFORM_3D
     grass.mesh = grass_mesh
-    var grass_positions: Array[Vector3] = []
+    var grass_transforms: Array[Transform3D] = []
     for i in range(14):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
@@ -272,16 +272,13 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var gh := height_at(wx, wz)
         var gbiome := BiomeCatalogScript.biome_at(wx, wz, gh, Vector2(wx, wz).length())
         if gbiome == "forest" or gbiome == "meadow" or gbiome == "swamp":
-            var gscale := rng.randf_range(0.6, 1.4)
-            var gbasis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(gscale, gscale, gscale))
-            grass_positions.append(Vector3(gx, gh + 0.16 * gscale, gz))
-            # Transform is assigned after the compact instance count is known.
-    grass.instance_count = grass_positions.size()
-    for i in range(grass_positions.size()):
-        var pos: Vector3 = grass_positions[i]
-        var gscale := 1.0
-        var gbasis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(gscale, gscale, gscale))
-        grass.set_instance_transform(i, Transform3D(gbasis, pos))
+            var grass_scale := rng.randf_range(0.6, 1.4)
+            var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(grass_scale, grass_scale, grass_scale))
+            var grass_transform := Transform3D(grass_basis, Vector3(gx, gh + 0.16 * grass_scale, gz))
+            grass_transforms.append(grass_transform)
+    grass.instance_count = grass_transforms.size()
+    for i in range(grass_transforms.size()):
+        grass.set_instance_transform(i, grass_transforms[i])
     if grass.instance_count > 0:
         var grass_instance := MultiMeshInstance3D.new()
         grass_instance.multimesh = grass

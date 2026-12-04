@@ -16,44 +16,97 @@ const WILDLIFE_MODELS: Dictionary = {
 @export var move_speed := 3.5
 @export var flee_speed := 6.0
 @export var detection_range := 17.0
+@export var acceleration := 10.0
+@export var turn_speed := 7.0
+
 var state := State.WANDER
 var target: Node3D
 var wander_target := Vector3.ZERO
 var state_timer := 0.0
 var health := 70.0
+var gait_clock := 0.0
+var _model_instance: Node3D
+var _animation_player: AnimationPlayer
+var _idle_clip := ""
+var _walk_clip := ""
+var _run_clip := ""
+var _procedural_visual: Node3D
+var _body_visual: Node3D
+var _head_visual: Node3D
+var _leg_pivots: Array[Node3D] = []
 
 func _ready() -> void:
+    up_direction = Vector3.UP
+    floor_snap_length = 0.28
+    floor_max_angle = deg_to_rad(48.0)
+    safe_margin = 0.025
     _build_placeholder_model()
     _choose_wander_target()
 
 func _physics_process(delta: float) -> void:
     state_timer -= delta
-    if is_instance_valid(target) and global_position.distance_to(target.global_position) < detection_range:
+    var desired_velocity := Vector3.ZERO
+    var player_near := is_instance_valid(target) and global_position.distance_to(target.global_position) < detection_range
+
+    if player_near:
         state = State.FLEE
-        state_timer = 3.0
-        var away := (global_position - target.global_position).normalized()
-        velocity.x = away.x * flee_speed
-        velocity.z = away.z * flee_speed
+        state_timer = 2.8
+        var away := global_position - target.global_position
+        away.y = 0.0
+        if away.length_squared() < 0.01:
+            away = Vector3.FORWARD
+        wander_target = global_position + away.normalized() * 22.0
     elif state == State.FLEE and state_timer > 0.0:
         pass
-    else:
-        state = State.WANDER
-        if global_position.distance_to(wander_target) < 2.0 or state_timer <= 0.0:
+    elif state_timer <= 0.0 and state != State.REST:
+        if randf() < 0.24:
+            state = State.REST
+            state_timer = randf_range(1.2, 3.8)
+        else:
+            state = State.WANDER
             _choose_wander_target()
-        var direction := (wander_target - global_position).normalized()
-        velocity.x = direction.x * move_speed
-        velocity.z = direction.z * move_speed
+    elif state == State.REST and state_timer <= 0.0:
+        state = State.WANDER
+        _choose_wander_target()
+
+    if state == State.FLEE:
+        var flee_direction := wander_target - global_position
+        flee_direction.y = 0.0
+        if flee_direction.length_squared() > 0.04:
+            desired_velocity = flee_direction.normalized() * flee_speed
+    elif state == State.WANDER:
+        var to_target := wander_target - global_position
+        to_target.y = 0.0
+        if to_target.length() < 1.8:
+            state = State.REST
+            state_timer = randf_range(0.8, 2.4)
+        elif to_target.length_squared() > 0.04:
+            desired_velocity = to_target.normalized() * move_speed
+
+    var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+    horizontal = horizontal.move_toward(desired_velocity, acceleration * delta)
+    velocity.x = horizontal.x
+    velocity.z = horizontal.z
+
     if not is_on_floor():
         velocity.y -= 22.0 * delta
     else:
-        velocity.y = 0.0
+        velocity.y = -0.35
+
     move_and_slide()
 
+    var actual_speed := Vector2(velocity.x, velocity.z).length()
+    if actual_speed > 0.12:
+        var travel_direction := Vector3(velocity.x, 0.0, velocity.z).normalized()
+        var target_yaw := atan2(travel_direction.x, travel_direction.z)
+        rotation.y = lerp_angle(rotation.y, target_yaw, minf(turn_speed * delta, 1.0))
+    _update_locomotion(delta, actual_speed)
+
 func _choose_wander_target() -> void:
-    var rng := RandomNumberGenerator.new()
-    rng.randomize()
-    wander_target = global_position + Vector3(rng.randf_range(-18, 18), 0, rng.randf_range(-18, 18))
-    state_timer = rng.randf_range(3.0,8.0)
+    var angle := randf_range(0.0, TAU)
+    var distance := randf_range(5.0, 17.0)
+    wander_target = global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
+    state_timer = randf_range(3.0, 7.0)
 
 func _body_dimensions() -> Vector2:
     match species:
@@ -69,58 +122,117 @@ func _build_placeholder_model() -> void:
     if not model_path.is_empty():
         var packed_model := load(model_path) as PackedScene
         if packed_model != null:
-            var model_instance := packed_model.instantiate() as Node3D
-            if model_instance != null:
-                model_instance.name = "WildlifeModel_" + species
-                model_instance.rotation.y = PI
-                add_child(model_instance)
-                ScaleStandards.fit_height(model_instance, _body_dimensions().y)
+            _model_instance = packed_model.instantiate() as Node3D
+            if _model_instance != null:
+                _model_instance.name = "WildlifeModel_" + species
+                _model_instance.rotation.y = PI
+                add_child(_model_instance)
+                ScaleStandards.fit_height(_model_instance, _body_dimensions().y)
+                _animation_player = _find_animation_player(_model_instance)
+                _cache_animation_clips()
                 _add_wildlife_collision()
                 return
 
-    # Quadruped silhouette fallback for deer and boar, kept in metre scale.
+    _build_animated_fallback()
+
+func _build_animated_fallback() -> void:
     var dimensions := _body_dimensions()
+    _procedural_visual = Node3D.new()
+    _procedural_visual.name = "ProceduralQuadruped"
+    add_child(_procedural_visual)
+
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.39, 0.27, 0.16) if species == "deer" else Color(0.43, 0.40, 0.33)
+    material.roughness = 0.94
+
+    _body_visual = Node3D.new()
+    _body_visual.position.y = dimensions.y * 0.54
+    _procedural_visual.add_child(_body_visual)
+
     var body := MeshInstance3D.new()
-    var mesh := CapsuleMesh.new()
-    mesh.radius = 0.30 if species == "deer" else 0.27
-    mesh.height = 1.15 if species == "deer" else 0.88
-    body.mesh = mesh
+    var body_mesh := CapsuleMesh.new()
+    body_mesh.radius = 0.30 if species == "deer" else 0.27
+    body_mesh.height = 1.15 if species == "deer" else 0.88
+    body.mesh = body_mesh
     body.rotation.x = PI * 0.5
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.42, 0.29, 0.17) if species == "deer" else Color(0.55, 0.52, 0.42)
-    mat.roughness = 0.95
-    body.material_override = mat
-    body.position.y = dimensions.y * 0.52
-    add_child(body)
-    for leg_x in [-0.19, 0.19]:
-        for leg_z in [-0.34, 0.34]:
+    body.material_override = material
+    _body_visual.add_child(body)
+
+    var leg_length := 0.52 if species == "deer" else 0.36
+    var leg_radius := 0.055 if species == "deer" else 0.075
+    for front_back in [-1.0, 1.0]:
+        for left_right in [-1.0, 1.0]:
+            var hip := Node3D.new()
+            hip.position = Vector3(left_right * 0.19, -dimensions.y * 0.26, front_back * 0.34)
+            _body_visual.add_child(hip)
             var leg := MeshInstance3D.new()
-            var leg_mesh := CylinderMesh.new()
-            leg_mesh.top_radius = 0.055
-            leg_mesh.bottom_radius = 0.075
-            leg_mesh.height = 0.48 if species == "deer" else 0.34
+            var leg_mesh := CapsuleMesh.new()
+            leg_mesh.radius = leg_radius
+            leg_mesh.height = leg_length
             leg.mesh = leg_mesh
-            leg.material_override = mat
-            leg.position = Vector3(leg_x, leg_mesh.height * 0.5, leg_z)
-            add_child(leg)
+            leg.material_override = material
+            leg.position.y = -leg_length * 0.43
+            hip.add_child(leg)
+            _leg_pivots.append(hip)
+
+    _head_visual = Node3D.new()
+    _head_visual.position = Vector3(0.0, dimensions.y * 0.24, 0.43 if species == "deer" else 0.36)
+    _body_visual.add_child(_head_visual)
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.22 if species == "deer" else 0.18
-    head_mesh.height = 0.40 if species == "deer" else 0.32
+    head_mesh.radius = 0.20 if species == "deer" else 0.17
+    head_mesh.height = 0.36 if species == "deer" else 0.30
     head.mesh = head_mesh
-    head.material_override = mat
-    head.position = Vector3(0.0, dimensions.y * 0.72, 0.48 if species == "deer" else 0.38)
-    add_child(head)
+    head.material_override = material
+    _head_visual.add_child(head)
+
     _add_wildlife_collision()
+
+func _cache_animation_clips() -> void:
+    if not is_instance_valid(_animation_player):
+        return
+    for clip_name in _animation_player.get_animation_list():
+        var normalized := String(clip_name).to_lower().replace("-", "_").replace(" ", "_")
+        if _idle_clip.is_empty() and normalized.contains("idle"):
+            _idle_clip = String(clip_name)
+        if _walk_clip.is_empty() and (normalized.contains("walk") or normalized.contains("move")):
+            _walk_clip = String(clip_name)
+        if _run_clip.is_empty() and (normalized.contains("run") or normalized.contains("gallop")):
+            _run_clip = String(clip_name)
+
+func _update_locomotion(delta: float, horizontal_speed: float) -> void:
+    var moving := horizontal_speed > 0.18
+    gait_clock += delta * (8.5 if state == State.FLEE else 5.2) * (0.5 + horizontal_speed / maxf(move_speed, 0.1))
+    if is_instance_valid(_animation_player):
+        var desired_clip := _idle_clip
+        if moving:
+            desired_clip = _run_clip if state == State.FLEE and not _run_clip.is_empty() else _walk_clip
+            if desired_clip.is_empty():
+                desired_clip = _run_clip
+        if not desired_clip.is_empty() and _animation_player.current_animation != desired_clip:
+            _animation_player.play(desired_clip, 0.18)
+        if not desired_clip.is_empty():
+            _animation_player.speed_scale = clampf(horizontal_speed / maxf(move_speed, 0.1), 0.75, 1.65) if moving else 1.0
+    if is_instance_valid(_procedural_visual):
+        var stride := sin(gait_clock)
+        var bob := absf(cos(gait_clock * 2.0)) * (0.035 if moving else 0.008)
+        _procedural_visual.position.y = bob
+        for index in range(_leg_pivots.size()):
+            var phase_offset := 0.0 if index in [0, 3] else PI
+            _leg_pivots[index].rotation.x = sin(gait_clock + phase_offset) * (0.48 if moving else 0.035)
+        if is_instance_valid(_head_visual):
+            _head_visual.rotation.x = sin(gait_clock * 0.5) * (0.035 if moving else 0.018)
+        if is_instance_valid(_body_visual):
+            _body_visual.rotation.z = stride * 0.018 if moving else 0.0
 
 func _add_wildlife_collision() -> void:
     var dimensions := _body_dimensions()
     var shape := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
     capsule.radius = dimensions.x
-    capsule.height = maxf(dimensions.y, dimensions.x * 2.0)
+    capsule.height = maxf(dimensions.y * 0.78, dimensions.x * 2.0)
     shape.shape = capsule
-    shape.position.y = dimensions.y * 0.5
+    shape.position.y = dimensions.y * 0.48
     add_child(shape)
 
 func _find_animation_player(node: Node) -> AnimationPlayer:

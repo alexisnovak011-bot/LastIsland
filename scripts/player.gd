@@ -43,6 +43,11 @@ var gyro_sensitivity: float = 1.0
 
 func setup(world_node: Node) -> void:
     world = world_node
+    # Keep the CharacterBody grounded reliably on generated trimesh terrain.
+    up_direction = Vector3.UP
+    floor_snap_length = 0.45
+    floor_max_angle = deg_to_rad(50.0)
+    safe_margin = 0.04
     body_collision = CollisionShape3D.new()
     body_capsule = CapsuleShape3D.new()
     body_capsule.radius = 0.42
@@ -200,6 +205,10 @@ func _physics_process(delta: float) -> void:
         _play_player_clip("Jump", false, 0.06)
 
     move_and_slide()
+    # Re-apply floor snapping after movement so small terrain seams do not leave
+    # the player hovering just above the generated ground collision.
+    if not is_on_floor() and velocity.y <= 0.0:
+        apply_floor_snap()
     var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
 
     if player_model_loaded:

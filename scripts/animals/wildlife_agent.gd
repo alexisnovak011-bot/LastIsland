@@ -46,7 +46,38 @@ func _choose_wander_target() -> void:
     wander_target = global_position + Vector3(rng.randf_range(-18, 18), 0, rng.randf_range(-18, 18))
     state_timer = rng.randf_range(3.0,8.0)
 
+const WILDLIFE_MODELS: Dictionary = {
+    "dog": "res://assets/models/wildlife/corgi.glb",
+    "duck": "res://assets/models/wildlife/duck.glb",
+    "bat": "res://assets/models/wildlife/bat.glb"
+}
+
 func _build_placeholder_model() -> void:
+    var model_path := str(WILDLIFE_MODELS.get(species, ""))
+    if not model_path.is_empty():
+        var packed_model := load(model_path) as PackedScene
+        if packed_model != null:
+            var model_instance := packed_model.instantiate() as Node3D
+            if model_instance != null:
+                model_instance.name = "WildlifeModel_" + species
+                model_instance.rotation.y = PI
+                match species:
+                    "dog":
+                        model_instance.scale = Vector3.ONE * 0.005
+                    "duck":
+                        model_instance.scale = Vector3.ONE * 0.0035
+                    "bat":
+                        model_instance.scale = Vector3.ONE * 0.004
+                add_child(model_instance)
+                var animation_player := _find_animation_player(model_instance)
+                if animation_player != null:
+                    var clips := animation_player.get_animation_list()
+                    if not clips.is_empty():
+                        animation_player.play(String(clips[0]))
+                _add_wildlife_collision()
+                return
+
+    # Keep the existing lightweight fallback for deer and boar.
     var body := MeshInstance3D.new()
     var mesh := CapsuleMesh.new()
     mesh.radius = 0.42
@@ -57,6 +88,9 @@ func _build_placeholder_model() -> void:
     body.material_override = mat
     body.position.y = 0.9
     add_child(body)
+    _add_wildlife_collision()
+
+func _add_wildlife_collision() -> void:
     var shape := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
     capsule.radius = 0.42
@@ -64,6 +98,15 @@ func _build_placeholder_model() -> void:
     shape.shape = capsule
     shape.position.y = 0.9
     add_child(shape)
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node as AnimationPlayer
+    for child in node.get_children():
+        var found := _find_animation_player(child)
+        if found != null:
+            return found
+    return null
 
 func take_damage(amount: float) -> void:
     health -= amount

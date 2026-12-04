@@ -34,10 +34,13 @@ void fragment() {
         terrain_color = texture(industrial_texture, terrain_uv).rgb;
     }
 
-    // Seasonal tint is encoded per terrain vertex; no extra texture samplers.
+    // Seasonal appearance is encoded per vertex; no extra texture samplers.
     vec3 seasonal_tint = vec3(1.0);
     if (season_value < 0.5) {
-        seasonal_tint = vec3(0.78, 0.86, 1.08); // winter
+        float snow_noise = fract(sin(dot(floor(terrain_uv * 0.65), vec2(127.1, 311.7))) * 43758.5453);
+        float snow_cover = 0.58 + snow_noise * 0.24;
+        terrain_color = mix(terrain_color, vec3(0.79, 0.85, 0.91), snow_cover);
+        seasonal_tint = vec3(0.94, 0.98, 1.08); // winter snow
     } else if (season_value < 1.5) {
         seasonal_tint = vec3(0.94, 1.08, 0.88); // spring
     } else if (season_value < 2.5) {

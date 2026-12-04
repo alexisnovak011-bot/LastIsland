@@ -15,7 +15,7 @@ const BIOME_TEXTURE_INDEX := {
 var view_radius := 1
 var _terrain_material: ShaderMaterial
 var _terrain_debug_material: StandardMaterial3D
-const ISLAND_RADIUS := 980.0
+const ISLAND_RADIUS := 500.0
 var target: Node3D
 var chunks: Dictionary = {}
 var update_clock := 0.0
@@ -36,7 +36,7 @@ func _create_central_safety_floor() -> void:
     floor_body.collision_mask = 1
     var floor_collision := CollisionShape3D.new()
     var floor_shape := BoxShape3D.new()
-    floor_shape.size = Vector3(1600.0, 4.0, 1600.0)
+    floor_shape.size = Vector3(1000.0, 4.0, 1000.0)
     floor_collision.shape = floor_shape
     floor_collision.position.y = 2.0
     floor_body.add_child(floor_collision)
@@ -135,7 +135,7 @@ func height_at(x: float, z: float) -> float:
     var ridge := sin(x * 0.0021) * cos(z * 0.0024) * 17.0
     var hill := exp(-((x - 250.0) * (x - 250.0) + (z + 210.0) * (z + 210.0)) / 90000.0) * 32.0
     var inland_height := maxf(4.5, broad * 1.25 + ridge * 1.2 + hill * 1.15 - 4.5)
-    var coast_blend := clampf((distance - 850.0) / 130.0, 0.0, 1.0)
+    var coast_blend := clampf((distance - 370.0) / 130.0, 0.0, 1.0)
     return lerpf(inland_height, -7.5, coast_blend)
 
 func _create_chunk(key: Vector2i) -> Node3D:
@@ -198,12 +198,9 @@ func _create_chunk(key: Vector2i) -> Node3D:
     collision.shape = terrain_shape
     body.add_child(collision)
 
-    # Fail-safe support beneath the inland terrain. Inland height_at() never
-    # goes below 0.5 before the coast blend begins at radius 850, so this thin
-    # hidden platform sits 2 cm below the lowest land and catches any missed
-    # trimesh contact without changing the visible terrain profile.
+    # Fail-safe support beneath the inland terrain. It ends before the shoreline blend.
     var chunk_center := Vector2(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
-    if chunk_center.length() <= 800.0:
+    if chunk_center.length() <= 370.0:
         var support := CollisionShape3D.new()
         support.name = "InlandSafetySupport"
         var support_shape := BoxShape3D.new()

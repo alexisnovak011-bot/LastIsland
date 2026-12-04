@@ -1670,6 +1670,8 @@ func load_game() -> void:
 			chunk_streamer.call("preload_area_at", destination)
 			await get_tree().physics_frame
 			await get_tree().physics_frame
+			player.global_position = destination
+			player.velocity = Vector3.ZERO
 			chunk_streamer.call("configure", player, int(GameState.world_seed))
 			await get_tree().physics_frame
 			await get_tree().physics_frame

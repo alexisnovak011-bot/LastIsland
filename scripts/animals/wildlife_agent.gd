@@ -7,6 +7,10 @@ signal died(species_id: String, world_position: Vector3)
 enum State { WANDER, FLEE, REST }
 
 const WILDLIFE_MODELS: Dictionary = {
+    "deer": "res://assets/models/3dvalley/wildlife_deer.glb",
+    "boar": "res://assets/models/3dvalley/wildlife_boar.glb",
+    "fox": "res://assets/models/3dvalley/wildlife_fox.glb",
+    "wolf": "res://assets/models/3dvalley/wildlife_wolf.glb",
     "dog": "res://assets/models/wildlife/corgi.glb",
     "duck": "res://assets/models/wildlife/duck.glb",
     "bat": "res://assets/models/wildlife/bat.glb"
@@ -114,6 +118,8 @@ func _body_dimensions() -> Vector2:
     match species:
         "deer": return Vector2(0.34, 1.45)
         "boar": return Vector2(0.30, 0.95)
+        "fox": return Vector2(0.24, 0.58)
+        "wolf": return Vector2(0.31, 0.78)
         "dog": return Vector2(0.20, 0.48)
         "duck": return Vector2(0.16, 0.38)
         "bat": return Vector2(0.12, 0.30)
@@ -121,7 +127,7 @@ func _body_dimensions() -> Vector2:
 
 func _build_placeholder_model() -> void:
     var model_path := str(WILDLIFE_MODELS.get(species, ""))
-    if not model_path.is_empty():
+    if not model_path.is_empty() and ResourceLoader.exists(model_path):
         var packed_model := load(model_path) as PackedScene
         if packed_model != null:
             _model_instance = packed_model.instantiate() as Node3D
@@ -146,7 +152,11 @@ func _build_animated_fallback() -> void:
     add_child(_procedural_visual)
 
     var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.39, 0.27, 0.16) if species == "deer" else Color(0.43, 0.40, 0.33)
+    match species:
+        "deer": material.albedo_color = Color(0.39, 0.27, 0.16)
+        "fox": material.albedo_color = Color(0.58, 0.25, 0.10)
+        "wolf": material.albedo_color = Color(0.35, 0.36, 0.34)
+        _: material.albedo_color = Color(0.43, 0.40, 0.33)
     material.roughness = 0.94
 
     _body_visual = Node3D.new()
@@ -162,8 +172,8 @@ func _build_animated_fallback() -> void:
     body.material_override = material
     _body_visual.add_child(body)
 
-    var leg_length := 0.52 if species == "deer" else 0.36
-    var leg_radius := 0.055 if species == "deer" else 0.075
+    var leg_length := 0.52 if species == "deer" else (0.44 if species == "fox" or species == "wolf" else 0.36)
+    var leg_radius := 0.055 if species == "deer" or species == "fox" or species == "wolf" else 0.075
     for front_back in [-1.0, 1.0]:
         for left_right in [-1.0, 1.0]:
             var hip := Node3D.new()

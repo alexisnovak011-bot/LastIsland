@@ -791,6 +791,9 @@ func _make_player() -> void:
 			Vector3(spawn_position.x, final_ground - 12.0, spawn_position.z)
 		)
 		final_query.collision_mask = 1
+		# The player has already been added to the scene. Exclude its own capsule,
+		# otherwise this downward ray can mistake the player's body for the ground.
+		final_query.exclude = [player.get_rid()]
 		var final_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(final_query)
 		if not final_hit.is_empty():
 			var final_hit_position: Vector3 = final_hit["position"]

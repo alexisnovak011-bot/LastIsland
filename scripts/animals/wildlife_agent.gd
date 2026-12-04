@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name WildlifeAgent
 
+const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
+
 signal died(species_id: String, world_position: Vector3)
 enum State { WANDER, FLEE, REST }
 
@@ -53,6 +55,15 @@ func _choose_wander_target() -> void:
     wander_target = global_position + Vector3(rng.randf_range(-18, 18), 0, rng.randf_range(-18, 18))
     state_timer = rng.randf_range(3.0,8.0)
 
+func _body_dimensions() -> Vector2:
+    match species:
+        "deer": return Vector2(0.34, 1.45)
+        "boar": return Vector2(0.30, 0.95)
+        "dog": return Vector2(0.20, 0.48)
+        "duck": return Vector2(0.16, 0.38)
+        "bat": return Vector2(0.12, 0.30)
+        _: return Vector2(0.30, 1.0)
+
 func _build_placeholder_model() -> void:
     var model_path := str(WILDLIFE_MODELS.get(species, ""))
     if not model_path.is_empty():
@@ -62,37 +73,43 @@ func _build_placeholder_model() -> void:
             if model_instance != null:
                 model_instance.name = "WildlifeModel_" + species
                 model_instance.rotation.y = PI
-                match species:
-                    "dog":
-                        model_instance.scale = Vector3.ONE * 0.005
-                    "duck":
-                        model_instance.scale = Vector3.ONE * 0.0035
-                    "bat":
-                        model_instance.scale = Vector3.ONE * 0.004
                 add_child(model_instance)
+                ScaleStandards.fit_height(model_instance, _body_dimensions().y)
                 _add_wildlife_collision()
                 return
 
-    # Keep the existing lightweight fallback for deer and boar.
+    # Quadruped silhouette fallback for deer and boar, kept in metre scale.
+    var dimensions := _body_dimensions()
     var body := MeshInstance3D.new()
     var mesh := CapsuleMesh.new()
-    mesh.radius = 0.42
-    mesh.height = 1.5
+    mesh.radius = 0.30 if species == "deer" else 0.27
+    mesh.height = 1.15 if species == "deer" else 0.88
     body.mesh = mesh
+    body.rotation.z = PI * 0.5
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.42, 0.29, 0.17) if species == "deer" else Color(0.55, 0.52, 0.42)
+    mat.roughness = 0.95
     body.material_override = mat
-    body.position.y = 0.9
+    body.position.y = dimensions.y * 0.52
     add_child(body)
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.22 if species == "deer" else 0.18
+    head_mesh.height = 0.40 if species == "deer" else 0.32
+    head.mesh = head_mesh
+    head.material_override = mat
+    head.position = Vector3(0.0, dimensions.y * 0.72, 0.48 if species == "deer" else 0.38)
+    add_child(head)
     _add_wildlife_collision()
 
 func _add_wildlife_collision() -> void:
+    var dimensions := _body_dimensions()
     var shape := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
-    capsule.radius = 0.42
-    capsule.height = 1.5
+    capsule.radius = dimensions.x
+    capsule.height = maxf(dimensions.y, dimensions.x * 2.0)
     shape.shape = capsule
-    shape.position.y = 0.9
+    shape.position.y = dimensions.y * 0.5
     add_child(shape)
 
 func _find_animation_player(node: Node) -> AnimationPlayer:

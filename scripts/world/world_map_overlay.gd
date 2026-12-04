@@ -1,0 +1,182 @@
+extends Control
+## Lightweight, touch-friendly world map with player position, POIs and user waypoints.
+
+const POI_NAMES: Array[String] = [
+    "Северный лагерь", "Старая лесопилка", "Радиовышка", "Заброшенный склад",
+    "Охотничий пост", "Южный блокпост", "Метеостанция", "Промышленный двор"
+]
+
+var world: Node
+var zoom := 1.0
+var pan_offset := Vector2.ZERO
+var user_markers: Array[Vector2] = []
+var selected_marker := Vector2.ZERO
+var has_selected_marker := false
+var map_center := Vector2.ZERO
+var map_draw_radius := 1.0
+var close_rect := Rect2()
+var _pointer_down := false
+var _did_drag := false
+var _press_position := Vector2.ZERO
+var _press_pan := Vector2.ZERO
+
+func setup(world_node: Node) -> void:
+    world = world_node
+    mouse_filter = Control.MOUSE_FILTER_STOP
+    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    queue_redraw()
+
+func _process(_delta: float) -> void:
+    if visible:
+        queue_redraw()
+
+func _draw() -> void:
+    if not is_instance_valid(world):
+        return
+    draw_rect(Rect2(Vector2.ZERO, size), Color(0.008, 0.014, 0.016, 0.84))
+    var panel_size := Vector2(minf(size.x * 0.94, 980.0), minf(size.y * 0.90, 760.0))
+    var panel_position := (size - panel_size) * 0.5
+    var panel := Rect2(panel_position, panel_size)
+    draw_rect(panel, Color(0.035, 0.055, 0.052, 0.98), true)
+    draw_rect(panel, Color(0.58, 0.67, 0.56, 0.95), false, 2.0)
+    var font := ThemeDB.fallback_font
+    draw_string(font, panel_position + Vector2(22, 32), "КАРТА ОСТРОВА", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.90, 0.94, 0.85))
+    draw_string(font, panel_position + Vector2(22, 54), "Масштаб: %.1f×  ·  Нажми на карту, чтобы поставить метку" % zoom, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.68, 0.76, 0.67))
+
+    var map_diameter := minf(panel_size.y - 100.0, panel_size.x * 0.68)
+    map_draw_radius = map_diameter * 0.5 * zoom
+    map_center = panel_position + Vector2(24.0 + map_diameter * 0.5, panel_size.y * 0.54) + pan_offset
+    draw_circle(map_center, map_draw_radius, Color(0.22, 0.29, 0.24))
+    draw_circle(map_center, map_draw_radius, Color(0.70, 0.75, 0.61), false, 2.0)
+    for ring in range(1, 5):
+        draw_arc(map_center, map_draw_radius * float(ring) / 5.0, 0.0, TAU, 64, Color(0.64, 0.70, 0.58, 0.22), 1.0)
+    for axis in [-1.0, 1.0]:
+        draw_line(map_center + Vector2(-map_draw_radius, axis * map_draw_radius * 0.5), map_center + Vector2(map_draw_radius, -axis * map_draw_radius * 0.5), Color(0.60, 0.67, 0.56, 0.13), 1.0)
+
+    # Existing POI placement is reproduced here so every marker matches the world generator.
+    var poi_positions: Array[Vector2] = []
+    for i in range(8):
+        var angle := TAU * float(i) / 8.0 + 0.22
+        var radius := 135.0 + float((i * 73) % 195)
+        var px := 260.0 if i == 7 else cos(angle) * radius
+        var pz := 130.0 if i == 7 else sin(angle) * radius
+        poi_positions.append(Vector2(px, pz))
+        var point := _world_to_map(Vector2(px, pz))
+        draw_line(map_center, point, Color(0.68, 0.63, 0.43, 0.34), maxf(1.0, 2.0 * zoom))
+        draw_circle(point, 5.5, Color(0.88, 0.72, 0.34))
+        draw_circle(point, 8.0, Color(0.95, 0.84, 0.54, 0.55), false, 1.0)
+
+    for i in range(poi_positions.size()):
+        var point := _world_to_map(poi_positions[i])
+        draw_string(font, point + Vector2(9, -7), "%d. %s" % [i + 1, POI_NAMES[i]], HORIZONTAL_ALIGNMENT_LEFT, 190, 11, Color(0.91, 0.92, 0.82))
+
+    if is_instance_valid(world.player):
+        var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
+        var player_point := _world_to_map(player_position)
+        draw_circle(player_point, 8.0, Color(0.25, 0.86, 0.62))
+        draw_circle(player_point, 12.0, Color(0.25, 0.86, 0.62, 0.35), false, 2.0)
+        draw_line(player_point, player_point + Vector2(sin(world.player.rotation.y), -cos(world.player.rotation.y)) * 20.0 * zoom, Color(0.35, 0.95, 0.72), 2.0)
+        draw_string(font, player_point + Vector2(11, 16), "ВЫ", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.50, 1.0, 0.78))
+
+    for i in range(user_markers.size()):
+        var marker_point := _world_to_map(user_markers[i])
+        draw_circle(marker_point, 6.5, Color(0.95, 0.38, 0.22))
+        draw_string(font, marker_point + Vector2(9, 4), "Метка %d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.74, 0.63))
+
+    if has_selected_marker and is_instance_valid(world.player):
+        var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
+        draw_line(_world_to_map(player_position), _world_to_map(selected_marker), Color(0.30, 0.86, 0.72, 0.95), 3.0)
+        draw_string(font, panel_position + Vector2(panel_size.x * 0.70, 104), "МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.53, 0.92, 0.78))
+        draw_string(font, panel_position + Vector2(panel_size.x * 0.70, 126), "До метки: %.0f м" % player_position.distance_to(selected_marker), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
+
+    var legend_x := panel_position.x + panel_size.x * 0.70
+    var legend_y := panel_position.y + 170.0
+    draw_string(font, Vector2(legend_x, legend_y), "ОБОЗНАЧЕНИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
+    draw_circle(Vector2(legend_x + 6, legend_y + 25), 5, Color(0.25, 0.86, 0.62))
+    draw_string(font, Vector2(legend_x + 18, legend_y + 29), "Игрок", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
+    draw_circle(Vector2(legend_x + 6, legend_y + 50), 5, Color(0.88, 0.72, 0.34))
+    draw_string(font, Vector2(legend_x + 18, legend_y + 54), "Важная точка", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
+    draw_circle(Vector2(legend_x + 6, legend_y + 75), 5, Color(0.95, 0.38, 0.22))
+    draw_string(font, Vector2(legend_x + 18, legend_y + 79), "Твоя метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
+    draw_string(font, Vector2(legend_x, legend_y + 122), "Управление", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
+    draw_string(font, Vector2(legend_x, legend_y + 145), "Касание — новая метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 165), "Перетаскивание — сдвиг", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 185), "Колесо — масштаб", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 225), "Размер острова: 1 км", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.86, 0.89, 0.79))
+
+    close_rect = Rect2(panel_position + Vector2(panel_size.x - 48.0, 10.0), Vector2(36.0, 36.0))
+    draw_rect(close_rect, Color(0.28, 0.12, 0.10, 0.95), true)
+    draw_string(font, close_rect.position + Vector2(11, 25), "×", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+
+func _world_to_map(position: Vector2) -> Vector2:
+    var scale_value := map_draw_radius / 500.0
+    return map_center + Vector2(position.x, -position.y) * scale_value
+
+func _map_to_world(position: Vector2) -> Vector2:
+    var scale_value := maxf(map_draw_radius / 500.0, 0.0001)
+    var relative := (position - map_center) / scale_value
+    return Vector2(relative.x, -relative.y)
+
+func _gui_input(event: InputEvent) -> void:
+    if event is InputEventMouseButton:
+        var mouse := event as InputEventMouseButton
+        if mouse.button_index == MOUSE_BUTTON_WHEEL_UP and mouse.pressed:
+            zoom = clampf(zoom * 1.12, 0.65, 2.2)
+            queue_redraw()
+            accept_event()
+        elif mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN and mouse.pressed:
+            zoom = clampf(zoom / 1.12, 0.65, 2.2)
+            queue_redraw()
+            accept_event()
+        elif mouse.button_index == MOUSE_BUTTON_LEFT:
+            if mouse.pressed:
+                _pointer_down(mouse.position)
+            else:
+                _pointer_up(mouse.position)
+            accept_event()
+    elif event is InputEventMouseMotion and _pointer_down:
+        _pointer_move((event as InputEventMouseMotion).position)
+        accept_event()
+    elif event is InputEventScreenTouch:
+        var touch := event as InputEventScreenTouch
+        if touch.pressed:
+            _pointer_down(touch.position)
+        else:
+            _pointer_up(touch.position)
+        accept_event()
+    elif event is InputEventScreenDrag and _pointer_down:
+        _pointer_move((event as InputEventScreenDrag).position)
+        accept_event()
+
+func _pointer_down(position: Vector2) -> void:
+    if close_rect.has_point(position):
+        hide()
+        return
+    if position.distance_to(map_center) <= map_draw_radius:
+        _pointer_down = true
+        _did_drag = false
+        _press_position = position
+        _press_pan = pan_offset
+
+func _pointer_move(position: Vector2) -> void:
+    if not _pointer_down:
+        return
+    if position.distance_to(_press_position) > 7.0:
+        _did_drag = true
+    if _did_drag:
+        pan_offset = _press_pan + position - _press_position
+        queue_redraw()
+
+func _pointer_up(position: Vector2) -> void:
+    if not _pointer_down:
+        return
+    if not _did_drag and position.distance_to(map_center) <= map_draw_radius:
+        var marker := _map_to_world(position)
+        if marker.length() <= 500.0:
+            user_markers.append(marker)
+            if user_markers.size() > 20:
+                user_markers.pop_front()
+            selected_marker = marker
+            has_selected_marker = true
+            queue_redraw()
+    _pointer_down = false

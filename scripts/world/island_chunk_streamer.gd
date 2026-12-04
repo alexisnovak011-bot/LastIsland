@@ -14,6 +14,7 @@ const BIOME_TEXTURE_INDEX := {
 }
 var view_radius := 2
 var _terrain_material: ShaderMaterial
+var _terrain_debug_material: StandardMaterial3D
 const ISLAND_RADIUS := 980.0
 var target: Node3D
 var chunks: Dictionary = {}
@@ -58,6 +59,10 @@ func _build_terrain_material() -> void:
     _terrain_material.set_shader_parameter("swamp_normal", load("res://assets/textures/biomes/swamp_normal.webp"))
     _terrain_material.set_shader_parameter("industrial_texture", load("res://assets/textures/biomes/industrial_color.webp"))
     _terrain_material.set_shader_parameter("industrial_normal", load("res://assets/textures/biomes/industrial_normal.webp"))
+    # Temporary render diagnostic: bypass the custom biome shader while preserving a real ground texture.
+    _terrain_debug_material = StandardMaterial3D.new()
+    _terrain_debug_material.albedo_texture = load("res://assets/textures/biomes/meadow_color.webp") as Texture2D
+    _terrain_debug_material.roughness = 1.0
 
 func preload_area_at(world_position: Vector3) -> void:
     # Build nearby terrain meshes and StaticBody3D collision before the player is spawned.
@@ -173,7 +178,7 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_tangents()
     var mesh := surface.commit()
     # All streamed chunks share one ShaderMaterial and its already-loaded textures.
-    var terrain_material := _terrain_material
+    var terrain_material := _terrain_debug_material
     mesh.surface_set_material(0, terrain_material)
 
     var instance := MeshInstance3D.new()

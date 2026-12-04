@@ -268,21 +268,14 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = int(seed_value) ^ (key.x * 73856093) ^ (key.y * 19349663)
     var trunk_mesh := CylinderMesh.new()
-    trunk_mesh.top_radius = 0.12
-    trunk_mesh.bottom_radius = 0.22
-    trunk_mesh.height = 2.5
+    trunk_mesh.top_radius = 0.10
+    trunk_mesh.bottom_radius = 0.23
+    trunk_mesh.height = 3.8
     var trunk_material := StandardMaterial3D.new()
     trunk_material.albedo_color = Color(0.27, 0.17, 0.10)
     trunk_material.roughness = 1.0
     trunk_mesh.material = trunk_material
     var chunk_season := BiomeCatalogScript.season_at(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
-    # Conifer silhouette replaces the generic spherical canopy in forest chunks.
-    # A low-sided cone keeps the foliage readable while remaining inexpensive on mobile.
-    var crown_mesh := CylinderMesh.new()
-    crown_mesh.top_radius = 0.045
-    crown_mesh.bottom_radius = 1.28
-    crown_mesh.height = 3.25
-    crown_mesh.radial_segments = 7
     var crown_material := StandardMaterial3D.new()
     match chunk_season:
         "summer": crown_material.albedo_color = Color(0.12, 0.34, 0.12)
@@ -290,13 +283,26 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         "winter": crown_material.albedo_color = Color(0.48, 0.52, 0.48)
         _: crown_material.albedo_color = Color(0.14, 0.30, 0.13)
     crown_material.roughness = 1.0
-    crown_mesh.material = crown_material
+    # Three overlapping foliage tiers give the forest a layered tree silhouette.
+    var tier_radii := [1.35, 1.05, 0.72]
+    var tier_heights := [3.0, 2.55, 2.05]
+    var tier_offsets := [3.35, 4.25, 5.05]
+    var tier_scales := [1.0, 0.82, 0.62]
+    var crown_multimeshes: Array[MultiMesh] = []
+    for tier in range(3):
+        var crown_mesh := CylinderMesh.new()
+        crown_mesh.top_radius = 0.025
+        crown_mesh.bottom_radius = tier_radii[tier]
+        crown_mesh.height = tier_heights[tier]
+        crown_mesh.radial_segments = 9
+        crown_mesh.material = crown_material
+        var crown_multi := MultiMesh.new()
+        crown_multi.transform_format = MultiMesh.TRANSFORM_3D
+        crown_multi.mesh = crown_mesh
+        crown_multimeshes.append(crown_multi)
     var trunks := MultiMesh.new()
     trunks.transform_format = MultiMesh.TRANSFORM_3D
     trunks.mesh = trunk_mesh
-    var crowns := MultiMesh.new()
-    crowns.transform_format = MultiMesh.TRANSFORM_3D
-    crowns.mesh = crown_mesh
     var tree_positions: Array[Vector3] = []
     for i in range(24):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
@@ -309,24 +315,31 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         if allowed:
             tree_positions.append(Vector3(lx, h, lz))
     trunks.instance_count = tree_positions.size()
-    crowns.instance_count = tree_positions.size()
+    for crown_multi in crown_multimeshes:
+        crown_multi.instance_count = tree_positions.size()
     for i in range(tree_positions.size()):
         var pos: Vector3 = tree_positions[i]
-        var scale := rng.randf_range(0.78, 1.28)
-        var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale, scale, scale))
-        trunks.set_instance_transform(i, Transform3D(basis, pos + Vector3(0, 1.2 * scale, 0)))
-        crowns.set_instance_transform(i, Transform3D(basis, pos + Vector3(0, 3.0 * scale, 0)))
+        var tree_scale := rng.randf_range(0.82, 1.18)
+        var tree_yaw := rng.randf_range(0.0, TAU)
+        var trunk_basis := Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * tree_scale)
+        trunks.set_instance_transform(i, Transform3D(trunk_basis, pos + Vector3(0, 1.9 * tree_scale, 0)))
+        for tier in range(3):
+            var tier_scale: float = tree_scale * tier_scales[tier]
+            var tier_basis := Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * tier_scale)
+            var tier_position := pos + Vector3(0, tier_offsets[tier] * tree_scale, 0)
+            crown_multimeshes[tier].set_instance_transform(i, Transform3D(tier_basis, tier_position))
     if tree_positions.size() > 0:
         var trunk_instance := MultiMeshInstance3D.new()
         trunk_instance.multimesh = trunks
         trunk_instance.visibility_range_end = 180.0
         trunk_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(trunk_instance)
-        var crown_instance := MultiMeshInstance3D.new()
-        crown_instance.multimesh = crowns
-        crown_instance.visibility_range_end = 180.0
-        crown_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        root.add_child(crown_instance)
+        for crown_multi in crown_multimeshes:
+            var crown_instance := MultiMeshInstance3D.new()
+            crown_instance.multimesh = crown_multi
+            crown_instance.visibility_range_end = 180.0
+            crown_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            root.add_child(crown_instance)
     var grass_mesh := CylinderMesh.new()
     grass_mesh.top_radius = 0.006
     grass_mesh.bottom_radius = 0.045

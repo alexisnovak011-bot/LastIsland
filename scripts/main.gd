@@ -771,7 +771,8 @@ func _make_player() -> void:
 	ray_query.collide_with_areas = false
 	var ground_hit: Dictionary = space_state.intersect_ray(ray_query)
 	if not ground_hit.is_empty():
-		ground_y = (ground_hit["position"] as Vector3).y
+		var hit_position: Vector3 = ground_hit["position"]
+		ground_y = hit_position.y
 
 	player = CharacterBody3D.new()
 	player.name = "Player"
@@ -792,7 +793,8 @@ func _make_player() -> void:
 		final_query.collision_mask = 1
 		var final_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(final_query)
 		if not final_hit.is_empty():
-			final_ground = (final_hit["position"] as Vector3).y
+			var final_hit_position: Vector3 = final_hit["position"]
+			final_ground = final_hit_position.y
 		player.global_position = Vector3(spawn_position.x, final_ground + 1.12, spawn_position.z)
 		player.velocity = Vector3.ZERO
 

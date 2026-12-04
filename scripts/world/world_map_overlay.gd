@@ -6,7 +6,7 @@ const POI_NAMES: Array[String] = [
     "Охотничий пост", "Южный блокпост", "Метеостанция", "Промышленный двор"
 ]
 
-var world: Node
+var world
 var zoom := 1.0
 var pan_offset := Vector2.ZERO
 var user_markers: Array[Vector2] = []

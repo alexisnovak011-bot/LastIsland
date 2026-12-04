@@ -24,6 +24,22 @@ var season_id: String = "spring"
 
 func _ready() -> void:
     _build_terrain_material()
+    _create_central_safety_floor()
+
+func _create_central_safety_floor() -> void:
+    # One continuous hidden collision floor under the playable island interior.
+    # This is independent of streamed chunk meshes and remains loaded at all times.
+    var floor_body := StaticBody3D.new()
+    floor_body.name = "CentralIslandSafetyFloor"
+    floor_body.collision_layer = 1
+    floor_body.collision_mask = 1
+    var floor_collision := CollisionShape3D.new()
+    var floor_shape := BoxShape3D.new()
+    floor_shape.size = Vector3(1600.0, 4.0, 1600.0)
+    floor_collision.shape = floor_shape
+    floor_collision.position.y = 2.0
+    floor_body.add_child(floor_collision)
+    add_child(floor_body)
 
 func _build_terrain_material() -> void:
     var terrain_shader := load("res://shaders/terrain_biome.gdshader") as Shader
@@ -115,7 +131,7 @@ func height_at(x: float, z: float) -> float:
     var broad := sin(x * 0.008 + z * 0.003) * 8.0 + cos(z * 0.009 - x * 0.004) * 6.0
     var ridge := sin(x * 0.0021) * cos(z * 0.0024) * 17.0
     var hill := exp(-((x - 250.0) * (x - 250.0) + (z + 210.0) * (z + 210.0)) / 90000.0) * 32.0
-    var inland_height := maxf(4.0, broad * 1.25 + ridge * 1.2 + hill * 1.15 - 5.0)
+    var inland_height := maxf(4.5, broad * 1.25 + ridge * 1.2 + hill * 1.15 - 4.5)
     var coast_blend := clampf((distance - 850.0) / 130.0, 0.0, 1.0)
     return lerpf(inland_height, -7.5, coast_blend)
 
@@ -186,9 +202,9 @@ func _create_chunk(key: Vector2i) -> Node3D:
         var support := CollisionShape3D.new()
         support.name = "InlandSafetySupport"
         var support_shape := BoxShape3D.new()
-        support_shape.size = Vector3(CHUNK_SIZE, 3.96, CHUNK_SIZE)
+        support_shape.size = Vector3(CHUNK_SIZE, 4.46, CHUNK_SIZE)
         support.shape = support_shape
-        support.position = Vector3(CHUNK_SIZE * 0.5, 2.0, CHUNK_SIZE * 0.5)
+        support.position = Vector3(CHUNK_SIZE * 0.5, 2.25, CHUNK_SIZE * 0.5)
         body.add_child(support)
     root.add_child(body)
     _populate_chunk(root, key)

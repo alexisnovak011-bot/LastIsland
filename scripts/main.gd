@@ -1663,7 +1663,29 @@ func load_game() -> void:
 		return
 	if data is Dictionary:
 		var saved_pos: Array = data.get("pos", [0.0, 1.2, 0.0])
-		player.global_position = Vector3(float(saved_pos[0]), float(saved_pos[1]), float(saved_pos[2]))
+		var destination := Vector3(float(saved_pos[0]), float(saved_pos[1]), float(saved_pos[2]))
+		# Preload destination chunks and collision before teleporting the player.
+		# This avoids a brief fall through unloaded terrain when loading a distant save.
+		if is_instance_valid(chunk_streamer):
+			chunk_streamer.call("preload_area_at", destination)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			chunk_streamer.call("configure", player, int(GameState.world_seed))
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var ground_y := float(chunk_streamer.call("height_at", destination.x, destination.z))
+			var ground_query := PhysicsRayQueryParameters3D.create(
+				Vector3(destination.x, ground_y + 12.0, destination.z),
+				Vector3(destination.x, ground_y - 20.0, destination.z)
+			)
+			ground_query.collision_mask = 1
+			ground_query.exclude = [player.get_rid()]
+			var ground_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ground_query)
+			if not ground_hit.is_empty():
+				ground_y = (ground_hit["position"] as Vector3).y
+			destination.y = ground_y + 1.12
+		player.global_position = destination
+		player.velocity = Vector3.ZERO
 		var saved_resources: Dictionary = data.get("resources", resources)
 		resources = saved_resources
 		player.health = float(data.get("health", 100))

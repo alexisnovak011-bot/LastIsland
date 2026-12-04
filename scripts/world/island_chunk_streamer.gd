@@ -3,7 +3,7 @@ class_name IslandChunkStreamer
 
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const CHUNK_SIZE := 64.0
-const GRID_CELLS := 16
+const GRID_CELLS := 12
 const BIOME_TEXTURE_INDEX := {
     "coast": 0,
     "forest": 1,
@@ -12,7 +12,7 @@ const BIOME_TEXTURE_INDEX := {
     "swamp": 4,
     "industrial": 5
 }
-var view_radius := 2
+var view_radius := 1
 var _terrain_material: ShaderMaterial
 var _terrain_debug_material: StandardMaterial3D
 const ISLAND_RADIUS := 980.0
@@ -48,17 +48,11 @@ func _build_terrain_material() -> void:
     _terrain_material.shader = terrain_shader
     # Load every shared texture once, not once per streamed chunk.
     _terrain_material.set_shader_parameter("coast_texture", load("res://assets/textures/biomes/coast_color.webp"))
-    _terrain_material.set_shader_parameter("coast_normal", load("res://assets/textures/biomes/coast_normal.webp"))
     _terrain_material.set_shader_parameter("forest_texture", load("res://assets/textures/biomes/forest_color.webp"))
-    _terrain_material.set_shader_parameter("forest_normal", load("res://assets/textures/biomes/forest_normal.webp"))
     _terrain_material.set_shader_parameter("meadow_texture", load("res://assets/textures/biomes/meadow_color.webp"))
-    _terrain_material.set_shader_parameter("meadow_normal", load("res://assets/textures/biomes/meadow_normal.webp"))
     _terrain_material.set_shader_parameter("highlands_texture", load("res://assets/textures/biomes/highlands_color.webp"))
-    _terrain_material.set_shader_parameter("highlands_normal", load("res://assets/textures/biomes/highlands_normal.webp"))
     _terrain_material.set_shader_parameter("swamp_texture", load("res://assets/textures/biomes/swamp_color.webp"))
-    _terrain_material.set_shader_parameter("swamp_normal", load("res://assets/textures/biomes/swamp_normal.webp"))
     _terrain_material.set_shader_parameter("industrial_texture", load("res://assets/textures/biomes/industrial_color.webp"))
-    _terrain_material.set_shader_parameter("industrial_normal", load("res://assets/textures/biomes/industrial_normal.webp"))
     # Temporary render diagnostic: bypass the custom biome shader while preserving a real ground texture.
     _terrain_debug_material = StandardMaterial3D.new()
     # Solid opaque diagnostic material: no texture alpha, no shader, and render both sides.
@@ -119,7 +113,7 @@ func _refresh_chunks(force: bool) -> void:
             chunks.erase(key)
 
 func set_quality_tier(tier: int) -> void:
-    var next_radius := 1 if tier <= 0 else (3 if tier >= 2 else 2)
+    var next_radius := 1 if tier <= 1 else 2
     if next_radius == view_radius:
         return
     view_radius = next_radius
@@ -261,7 +255,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     crowns.transform_format = MultiMesh.TRANSFORM_3D
     crowns.mesh = crown_mesh
     var tree_positions: Array[Vector3] = []
-    for i in range(5):
+    for i in range(7):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var wx := root.position.x + lx
@@ -282,18 +276,18 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     if tree_positions.size() > 0:
         var trunk_instance := MultiMeshInstance3D.new()
         trunk_instance.multimesh = trunks
-        trunk_instance.visibility_range_end = 300.0
+        trunk_instance.visibility_range_end = 180.0
         trunk_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(trunk_instance)
         var crown_instance := MultiMeshInstance3D.new()
         crown_instance.multimesh = crowns
-        crown_instance.visibility_range_end = 300.0
+        crown_instance.visibility_range_end = 180.0
         crown_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(crown_instance)
     var grass_mesh := CylinderMesh.new()
-    grass_mesh.top_radius = 0.012
-    grass_mesh.bottom_radius = 0.07
-    grass_mesh.height = 0.32
+    grass_mesh.top_radius = 0.006
+    grass_mesh.bottom_radius = 0.045
+    grass_mesh.height = 0.55
     var grass_material := StandardMaterial3D.new()
     match season_id:
         "summer": grass_material.albedo_color = Color(0.34, 0.48, 0.16)
@@ -306,7 +300,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.transform_format = MultiMesh.TRANSFORM_3D
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    for i in range(22):
+    for i in range(180):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var wx := root.position.x + gx
@@ -316,7 +310,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         if gbiome == "forest" or gbiome == "meadow" or gbiome == "swamp":
             var grass_scale := rng.randf_range(0.6, 1.4)
             var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(grass_scale, grass_scale, grass_scale))
-            var grass_transform := Transform3D(grass_basis, Vector3(gx, gh + 0.16 * grass_scale, gz))
+            var grass_transform := Transform3D(grass_basis, Vector3(gx, gh + 0.27 * grass_scale, gz))
             grass_transforms.append(grass_transform)
     grass.instance_count = grass_transforms.size()
     for i in range(grass_transforms.size()):
@@ -355,7 +349,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     if bushes.instance_count > 0:
         var bush_instance := MultiMeshInstance3D.new()
         bush_instance.multimesh = bushes
-        bush_instance.visibility_range_end = 145.0
+        bush_instance.visibility_range_end = 95.0
         bush_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(bush_instance)
 
@@ -389,13 +383,13 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     if rocks.instance_count > 0:
         var rock_instance := MultiMeshInstance3D.new()
         rock_instance.multimesh = rocks
-        rock_instance.visibility_range_end = 220.0
+        rock_instance.visibility_range_end = 125.0
         rock_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(rock_instance)
 
     if grass.instance_count > 0:
         var grass_instance := MultiMeshInstance3D.new()
         grass_instance.multimesh = grass
-        grass_instance.visibility_range_end = 80.0
+        grass_instance.visibility_range_end = 58.0
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(grass_instance)

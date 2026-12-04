@@ -589,7 +589,7 @@ func _make_island_roads_and_landmarks() -> void:
     add_child(road_body)
 
     # Small roadside landmarks are placed from the same height function.
-    for landmark in [
+    for landmark: Vector3 in [
         Vector3(-29.0, 0.0, -13.0),
         Vector3(29.0, 0.0, 19.0)
     ]:

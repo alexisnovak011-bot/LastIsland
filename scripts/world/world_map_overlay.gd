@@ -2,8 +2,8 @@ extends Control
 ## Lightweight, touch-friendly world map with player position, POIs and user waypoints.
 
 const POI_NAMES: Array[String] = [
-    "Северный лагерь", "Старая лесопилка", "Радиовышка", "Заброшенный склад",
-    "Охотничий пост", "Южный блокпост", "Метеостанция", "Промышленный двор"
+    "Северное поселение", "Старая лесопилка", "Радиовышка", "Заброшенный склад",
+    "Охотничий пост", "Старая железнодорожная станция", "Метеостанция", "Промышленный двор"
 ]
 
 var world
@@ -95,7 +95,7 @@ func _draw() -> void:
     var legend_x := panel_position.x + panel_size.x * 0.70
     var legend_y := panel_position.y + 170.0
     draw_string(font, Vector2(legend_x, legend_y), "ВАЖНЫЕ МЕСТА", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
-    var short_names := ["Лагерь", "Лесопилка", "Радиовышка", "Склад", "Охот. пост", "Блокпост", "Метеостанция", "Промзона"]
+    var short_names := ["Поселение", "Лесопилка", "Радиовышка", "Склад", "Охот. пост", "Станция", "Метеостанция", "Промзона"]
     for i in range(short_names.size()):
         draw_string(font, Vector2(legend_x, legend_y + 22.0 + float(i) * 17.0), "%d · %s" % [i + 1, short_names[i]], HORIZONTAL_ALIGNMENT_LEFT, 150, 10, Color(0.82, 0.87, 0.78))
     draw_string(font, Vector2(legend_x, legend_y + 170), "МЕТКИ И МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.92, 0.82))

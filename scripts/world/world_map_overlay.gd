@@ -69,7 +69,7 @@ func _draw() -> void:
 
     for i in range(poi_positions.size()):
         var point := _world_to_map(poi_positions[i])
-        draw_string(font, point + Vector2(9, -7), "%d. %s" % [i + 1, POI_NAMES[i]], HORIZONTAL_ALIGNMENT_LEFT, 190, 11, Color(0.91, 0.92, 0.82))
+        draw_string(font, point + Vector2(8, -6), "%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, 18, 12, Color(0.98, 0.96, 0.82))
 
     if is_instance_valid(world.player):
         var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
@@ -92,18 +92,19 @@ func _draw() -> void:
 
     var legend_x := panel_position.x + panel_size.x * 0.70
     var legend_y := panel_position.y + 170.0
-    draw_string(font, Vector2(legend_x, legend_y), "ОБОЗНАЧЕНИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
-    draw_circle(Vector2(legend_x + 6, legend_y + 25), 5, Color(0.25, 0.86, 0.62))
-    draw_string(font, Vector2(legend_x + 18, legend_y + 29), "Игрок", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
-    draw_circle(Vector2(legend_x + 6, legend_y + 50), 5, Color(0.88, 0.72, 0.34))
-    draw_string(font, Vector2(legend_x + 18, legend_y + 54), "Важная точка", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
-    draw_circle(Vector2(legend_x + 6, legend_y + 75), 5, Color(0.95, 0.38, 0.22))
-    draw_string(font, Vector2(legend_x + 18, legend_y + 79), "Твоя метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
-    draw_string(font, Vector2(legend_x, legend_y + 122), "Управление", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
-    draw_string(font, Vector2(legend_x, legend_y + 145), "Касание — новая метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.81, 0.72))
-    draw_string(font, Vector2(legend_x, legend_y + 165), "Перетаскивание — сдвиг", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.81, 0.72))
-    draw_string(font, Vector2(legend_x, legend_y + 185), "Колесо — масштаб", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.81, 0.72))
-    draw_string(font, Vector2(legend_x, legend_y + 225), "Размер острова: 1 км", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.86, 0.89, 0.79))
+    draw_string(font, Vector2(legend_x, legend_y), "ВАЖНЫЕ МЕСТА", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
+    var short_names := ["Лагерь", "Лесопилка", "Радиовышка", "Склад", "Охот. пост", "Блокпост", "Метеостанция", "Промзона"]
+    for i in range(short_names.size()):
+        draw_string(font, Vector2(legend_x, legend_y + 22.0 + float(i) * 17.0), "%d · %s" % [i + 1, short_names[i]], HORIZONTAL_ALIGNMENT_LEFT, 150, 10, Color(0.82, 0.87, 0.78))
+    draw_string(font, Vector2(legend_x, legend_y + 170), "МЕТКИ И МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.92, 0.82))
+    draw_circle(Vector2(legend_x + 5, legend_y + 192), 4, Color(0.25, 0.86, 0.62))
+    draw_string(font, Vector2(legend_x + 15, legend_y + 196), "Игрок", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.82, 0.87, 0.78))
+    draw_circle(Vector2(legend_x + 5, legend_y + 212), 4, Color(0.95, 0.38, 0.22))
+    draw_string(font, Vector2(legend_x + 15, legend_y + 216), "Твоя метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.82, 0.87, 0.78))
+    draw_string(font, Vector2(legend_x, legend_y + 246), "Касание — метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 263), "Перетаскивание — сдвиг", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 280), "Правая кнопка — удалить", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 300), "Размер острова: 1 км", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.86, 0.89, 0.79))
 
     close_rect = Rect2(panel_position + Vector2(panel_size.x - 48.0, 10.0), Vector2(36.0, 36.0))
     draw_rect(close_rect, Color(0.28, 0.12, 0.10, 0.95), true)

@@ -25,11 +25,13 @@ func preload_area_at(world_position: Vector3) -> void:
             if not chunks.has(key):
                 chunks[key] = _create_chunk(key)
     last_center = center
+    print("[IslandChunkStreamer] Preloaded terrain chunks: ", chunks.size(), " at ", center)
 
 func configure(follow_target: Node3D, world_seed: int) -> void:
     target = follow_target
     seed_value = world_seed
     _refresh_chunks(true)
+    print("[IslandChunkStreamer] Configured around target; active chunks: ", chunks.size())
 
 func _process(delta: float) -> void:
     update_clock += delta
@@ -121,29 +123,45 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_tangents()
     var mesh := surface.commit()
     var terrain_shader := load("res://assets/shaders/island_terrain.gdshader") as Shader
-    if terrain_shader != null:
+    var ground_albedo: Texture2D = load("res://assets/textures/pbr/forest_soil_albedo.png") as Texture2D
+    var ground_normal: Texture2D = load("res://assets/textures/pbr/forest_soil_normal.png") as Texture2D
+    var ground_roughness: Texture2D = load("res://assets/textures/pbr/forest_soil_roughness.png") as Texture2D
+    var sand_albedo: Texture2D = load("res://assets/textures/pbr/sand_albedo.png") as Texture2D
+    var sand_normal: Texture2D = load("res://assets/textures/pbr/sand_normal.png") as Texture2D
+    var sand_roughness: Texture2D = load("res://assets/textures/pbr/sand_roughness.png") as Texture2D
+    if terrain_shader != null and ground_albedo != null and ground_normal != null and ground_roughness != null and sand_albedo != null and sand_normal != null and sand_roughness != null:
         var terrain_material := ShaderMaterial.new()
         terrain_material.shader = terrain_shader
-        terrain_material.set_shader_parameter("ground_albedo", load("res://assets/textures/pbr/forest_soil_albedo.png"))
-        terrain_material.set_shader_parameter("ground_normal", load("res://assets/textures/pbr/forest_soil_normal.png"))
-        terrain_material.set_shader_parameter("ground_roughness", load("res://assets/textures/pbr/forest_soil_roughness.png"))
-        terrain_material.set_shader_parameter("sand_albedo", load("res://assets/textures/pbr/sand_albedo.png"))
-        terrain_material.set_shader_parameter("sand_normal", load("res://assets/textures/pbr/sand_normal.png"))
-        terrain_material.set_shader_parameter("sand_roughness", load("res://assets/textures/pbr/sand_roughness.png"))
+        terrain_material.set_shader_parameter("ground_albedo", ground_albedo)
+        terrain_material.set_shader_parameter("ground_normal", ground_normal)
+        terrain_material.set_shader_parameter("ground_roughness", ground_roughness)
+        terrain_material.set_shader_parameter("sand_albedo", sand_albedo)
+        terrain_material.set_shader_parameter("sand_normal", sand_normal)
+        terrain_material.set_shader_parameter("sand_roughness", sand_roughness)
         terrain_material.set_shader_parameter("texture_tiling", 15.0)
         terrain_material.set_shader_parameter("normal_strength", 0.58)
         mesh.surface_set_material(0, terrain_material)
     else:
+        # Keep the island visible if a texture or shader resource fails to load.
         var fallback_material := StandardMaterial3D.new()
         fallback_material.vertex_color_use_as_albedo = true
+        fallback_material.cull_mode = BaseMaterial3D.CULL_DISABLED
         fallback_material.roughness = 1.0
         mesh.surface_set_material(0, fallback_material)
+
+    # Render the terrain separately from the StaticBody collision node.
+    var instance := MeshInstance3D.new()
+    instance.name = "TerrainVisual"
+    instance.mesh = mesh
+    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    root.add_child(instance)
+
     var body := StaticBody3D.new()
     body.name = "GroundCollision"
-    var instance := MeshInstance3D.new()
-    instance.mesh = mesh
-    body.add_child(instance)
+    body.collision_layer = 1
+    body.collision_mask = 1
     var collision := CollisionShape3D.new()
+    collision.name = "TerrainShape"
     collision.shape = mesh.create_trimesh_shape()
     body.add_child(collision)
     root.add_child(body)

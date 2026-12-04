@@ -103,3 +103,11 @@ See `GRAPHICS_UPGRADE_RU.md` for the graphics changes and known limitations. The
 Проект ориентирован прежде всего на Android и Godot 4.7. Terrain3D не обязателен: ландшафт генерируется собственным потоковым решением. Существующий прототип и старый формат сохранения сохранены.
 
 Проверка движком и Android-устройством не выполнена в среде подготовки: здесь отсутствует Godot executable и Android export toolchain. Перед использованием откройте проект в Godot 4.7 и проверьте Output; это обязательный следующий этап, а не уже пройденный тест.
+
+
+## Terrain biome textures (2026-12-04)
+
+- Added six seamless CC0 Poly Haven ground materials for coast, forest, meadow, highlands, swamp and industrial biomes.
+- Added color and OpenGL normal maps; ORM maps supply ambient occlusion, roughness and metallic data where available.
+- The mobile terrain shader blends neighboring biome materials and reads the normal/ORM channels. See `assets/textures/biomes/README.md` for the map list and credits.
+- Texture integration is source-reviewed only; Godot shader compilation, import and Android performance still need on-device verification.

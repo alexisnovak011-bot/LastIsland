@@ -42,3 +42,13 @@ static func fit_dimensions(root: Node3D, target_size: Vector3) -> Vector3:
     root.scale *= factor
     root.position -= Vector3(bounds.position.x * factor.x, bounds.position.y * factor.y, bounds.position.z * factor.z)
     return factor
+
+static func fit_longest_dimension(root: Node3D, target_length: float) -> float:
+    var bounds := measure_bounds(root)
+    var longest := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+    if longest <= 0.001 or target_length <= 0.0:
+        return 1.0
+    var factor := target_length / longest
+    root.scale *= Vector3.ONE * factor
+    root.position -= bounds.position * factor
+    return factor

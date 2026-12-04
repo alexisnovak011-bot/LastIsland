@@ -3,6 +3,7 @@ extends CharacterBody3D
 const AcidSpitScript = preload("res://scripts/acid_spit.gd")
 const GROAN_STREAM: AudioStream = preload("res://assets/audio/infected_groan.wav")
 const CharacterVisualScript = preload("res://scripts/character_visual.gd")
+const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
 
 const ZOMBIE_MODELS: Array[String] = [
     "res://assets/models/zombies/zombie-walker.glb",
@@ -98,10 +99,10 @@ func setup(world_node: Node, player_node: CharacterBody3D, kind: String = "runne
 
     var col: CollisionShape3D = CollisionShape3D.new()
     var capsule: CapsuleShape3D = CapsuleShape3D.new()
-    capsule.radius = 0.42
-    capsule.height = 1.7
+    capsule.radius = 0.34
+    capsule.height = 1.8
     col.shape = capsule
-    col.position.y = 0.85
+    col.position.y = 0.9
     body_collision = col
     add_child(col)
 
@@ -128,21 +129,27 @@ func _create_character_visual() -> void:
     is_crawler_model = model_path.ends_with("zombie-crawler.glb")
     if is_crawler_model:
         var crawler_capsule: CapsuleShape3D = CapsuleShape3D.new()
-        crawler_capsule.radius = 0.36
-        crawler_capsule.height = 0.95
+        crawler_capsule.radius = 0.28
+        crawler_capsule.height = 0.72
         body_collision.shape = crawler_capsule
-        body_collision.position.y = 0.48
+        body_collision.position.y = 0.36
     elif model_path.ends_with("zombie-brute.glb"):
         var brute_capsule: CapsuleShape3D = CapsuleShape3D.new()
-        brute_capsule.radius = 0.52
-        brute_capsule.height = 2.0
+        brute_capsule.radius = 0.40
+        brute_capsule.height = 2.05
         body_collision.shape = brute_capsule
-        body_collision.position.y = 1.0
+        body_collision.position.y = 1.025
     var packed_model: PackedScene = load(model_path) as PackedScene
     if packed_model != null:
         var model_instance: Node3D = packed_model.instantiate() as Node3D
         if model_instance != null:
             character_visual.add_child(model_instance)
+            var target_model_height := 1.80
+            if is_crawler_model:
+                target_model_height = 0.68
+            elif model_path.ends_with("zombie-brute.glb"):
+                target_model_height = 2.05
+            ScaleStandards.fit_height(model_instance, target_model_height)
             _set_mobile_visibility_range(model_instance, 55.0)
             # Pack models face +Z; CharacterBody3D faces -Z.
             model_instance.rotation.y = PI

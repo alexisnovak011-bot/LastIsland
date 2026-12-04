@@ -123,7 +123,6 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_tangents()
     var mesh := surface.commit()
     # Use the built-in mobile-friendly material for the terrain surface.
-    # This avoids a failed custom shader making the entire island invisible.
     var ground_albedo: Texture2D = load("res://assets/textures/pbr/forest_soil_albedo.png") as Texture2D
     var ground_normal: Texture2D = load("res://assets/textures/pbr/forest_soil_normal.png") as Texture2D
     var ground_roughness: Texture2D = load("res://assets/textures/pbr/forest_soil_roughness.png") as Texture2D
@@ -138,7 +137,6 @@ func _create_chunk(key: Vector2i) -> Node3D:
     terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     mesh.surface_set_material(0, terrain_material)
 
-    # Render the terrain separately from the StaticBody collision node.
     var instance := MeshInstance3D.new()
     instance.name = "TerrainVisual"
     instance.mesh = mesh
@@ -150,8 +148,13 @@ func _create_chunk(key: Vector2i) -> Node3D:
     body.collision_layer = 1
     body.collision_mask = 1
     var collision := CollisionShape3D.new()
-    collision.name = "TerrainShape"
-    collision.shape = mesh.create_trimesh_shape()
+    # Concave terrain may be approached from either side while the player is
+    # being placed or falling. Enable back-face collision to prevent pass-through
+    # when the mobile renderer/collision mesh winding differs.
+    var terrain_shape := mesh.create_trimesh_shape() as ConcavePolygonShape3D
+    if terrain_shape != null:
+        terrain_shape.backface_collision = true
+        collision.shape = terrain_shape
     body.add_child(collision)
     root.add_child(body)
     _populate_chunk(root, key)

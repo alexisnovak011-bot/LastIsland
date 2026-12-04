@@ -16,6 +16,7 @@ const WildlifeAgentScript = preload("res://scripts/animals/wildlife_agent.gd")
 const PerformanceManagerScript = preload("res://scripts/performance/mobile_performance_manager.gd")
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
+const WorldMapScript = preload("res://scripts/world/world_map_overlay.gd")
 
 var player: Variant
 var hud: Variant
@@ -52,6 +53,9 @@ var environment_node: WorldEnvironment
 var av_director: Node3D
 var weather_tint: Color = Color.WHITE
 var weather_energy_multiplier: float = 1.0
+var weather_tint_target: Color = Color.WHITE
+var weather_energy_target: float = 1.0
+var world_map: Control
 var _material_cache: Dictionary = {}
 var chunk_streamer: Node3D
 var season_manager: Node
@@ -110,6 +114,9 @@ func _process(delta: float) -> void:
 			_finish_reload()
 	day_time += delta
 	GameState.set_world_time(day_time)
+	var weather_blend := 1.0 - exp(-delta * 0.42)
+	weather_tint = weather_tint.lerp(weather_tint_target, weather_blend)
+	weather_energy_multiplier = lerpf(weather_energy_multiplier, weather_energy_target, weather_blend)
 	_update_day_night()
 	if is_instance_valid(av_director):
 		av_director.global_position = player.global_position
@@ -724,8 +731,16 @@ func _make_av_director() -> void:
 	av_director.call("setup", self)
 
 func set_weather_tint(tint: Color, energy: float) -> void:
-	weather_tint = tint
-	weather_energy_multiplier = energy
+	weather_tint_target = tint
+	weather_energy_target = clampf(energy, 0.35, 1.15)
+
+func toggle_world_map() -> void:
+	if not is_instance_valid(world_map):
+		return
+	world_map.visible = not world_map.visible
+	if world_map.visible and is_instance_valid(hud):
+		if hud.has_method("close_world_panels"):
+			hud.call("close_world_panels")
 
 func set_weather_state(weather_index: int) -> void:
 	weather_is_raining = weather_index == 1
@@ -810,6 +825,13 @@ func _make_hud() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(hud)
 	hud.setup(self, player)
+	world_map = Control.new()
+	world_map.name = "WorldMapOverlay"
+	world_map.set_script(WorldMapScript)
+	world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(world_map)
+	world_map.call("setup", self)
+	world_map.hide()
 
 func _spawn_resources() -> void:
 	for i in range(140):

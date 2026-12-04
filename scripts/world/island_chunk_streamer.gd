@@ -117,18 +117,15 @@ func _refresh_chunks(force: bool) -> void:
                 continue
             wanted[key] = true
     _wanted_chunks = wanted
-    for key in chunks.keys():
-        if not wanted.has(key):
-            var node: Node3D = chunks[key]
-            if is_instance_valid(node):
-                node.queue_free()
-            chunks.erase(key)
+    # Keep old terrain and colliders alive until every replacement chunk is ready.
     _pending_chunk_keys.clear()
     for key in wanted.keys():
         if not chunks.has(key):
             _pending_chunk_keys.append(key)
     if force:
         _process_pending_chunks(_pending_chunk_keys.size())
+    elif _pending_chunk_keys.is_empty():
+        _retire_unwanted_chunks()
 
 func _process_pending_chunks(max_to_create: int) -> void:
     var created := 0
@@ -137,6 +134,16 @@ func _process_pending_chunks(max_to_create: int) -> void:
         if _wanted_chunks.has(key) and not chunks.has(key):
             chunks[key] = _create_chunk(key)
             created += 1
+    if _pending_chunk_keys.is_empty():
+        _retire_unwanted_chunks()
+
+func _retire_unwanted_chunks() -> void:
+    for key in chunks.keys():
+        if not _wanted_chunks.has(key):
+            var node: Node3D = chunks[key]
+            if is_instance_valid(node):
+                node.queue_free()
+            chunks.erase(key)
 
 func set_quality_tier(tier: int) -> void:
     var next_radius := 1 if tier <= 1 else 2

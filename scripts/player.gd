@@ -97,6 +97,7 @@ func _create_survivor_model() -> void:
             character_visual.add_child(model_instance)
             # Standard adult survivor height: 1.80 metres.
             ScaleStandards.fit_height(model_instance, 1.80)
+            _add_survivor_equipment(model_instance)
             player_animation_player = _find_animation_player(model_instance)
             player_model_loaded = player_animation_player != null and player_animation_player.get_animation_list().size() > 0
             if player_model_loaded:
@@ -117,6 +118,76 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
         if found != null:
             return found
     return null
+
+func _find_survivor_skeleton(node: Node) -> Skeleton3D:
+    if node is Skeleton3D:
+        return node as Skeleton3D
+    for child in node.get_children():
+        var found := _find_survivor_skeleton(child)
+        if found != null:
+            return found
+    return null
+
+func _add_survivor_equipment(model_instance: Node3D) -> void:
+    var skeleton := _find_survivor_skeleton(model_instance)
+    if skeleton == null:
+        return
+    var inverse_scale := 1.0 / maxf(model_instance.scale.x, 0.001)
+
+    # A compact field vest gives the survivor a clearer, more grounded silhouette.
+    if skeleton.find_bone("Torso") >= 0:
+        var torso_attachment := BoneAttachment3D.new()
+        torso_attachment.bone_name = "Torso"
+        skeleton.add_child(torso_attachment)
+        var vest := MeshInstance3D.new()
+        var vest_mesh := BoxMesh.new()
+        vest_mesh.size = Vector3(0.52, 0.58, 0.22) * inverse_scale
+        vest.mesh = vest_mesh
+        var vest_material := StandardMaterial3D.new()
+        vest_material.albedo_color = Color(0.105, 0.145, 0.105)
+        vest_material.roughness = 0.96
+        vest.material_override = vest_material
+        vest.position = Vector3(0.0, 0.02, 0.105) * inverse_scale
+        torso_attachment.add_child(vest)
+        for pouch_index in range(3):
+            var pouch := MeshInstance3D.new()
+            var pouch_mesh := BoxMesh.new()
+            pouch_mesh.size = Vector3(0.105, 0.13, 0.075) * inverse_scale
+            pouch.mesh = pouch_mesh
+            pouch.material_override = vest_material
+            pouch.position = Vector3((-0.13 + float(pouch_index) * 0.13) * inverse_scale, -0.13 * inverse_scale, 0.225 * inverse_scale)
+            torso_attachment.add_child(pouch)
+
+    # The source survivor has forearm bones but no clearly modelled palms.
+    # Add small gloves to the animated wrist bones so the hands move with the arms.
+    var glove_material := StandardMaterial3D.new()
+    glove_material.albedo_color = Color(0.075, 0.085, 0.075)
+    glove_material.roughness = 1.0
+    for side in ["L", "R"]:
+        var bone_name := "LowerArm." + side
+        if skeleton.find_bone(bone_name) < 0:
+            continue
+        var hand_attachment := BoneAttachment3D.new()
+        hand_attachment.bone_name = bone_name
+        skeleton.add_child(hand_attachment)
+        var palm := MeshInstance3D.new()
+        var palm_mesh := SphereMesh.new()
+        palm_mesh.radius = 0.105 * inverse_scale
+        palm_mesh.height = 0.17 * inverse_scale
+        palm.mesh = palm_mesh
+        palm.material_override = glove_material
+        palm.position = Vector3(0.0, -0.025, 0.12) * inverse_scale
+        hand_attachment.add_child(palm)
+        for finger_index in range(4):
+            var finger := MeshInstance3D.new()
+            var finger_mesh := CapsuleMesh.new()
+            finger_mesh.radius = 0.022 * inverse_scale
+            finger_mesh.height = 0.105 * inverse_scale
+            finger.mesh = finger_mesh
+            finger.material_override = glove_material
+            finger.rotation.x = PI * 0.5
+            finger.position = Vector3((-0.055 + float(finger_index) * 0.037) * inverse_scale, -0.065 * inverse_scale, 0.205 * inverse_scale)
+            hand_attachment.add_child(finger)
 
 func _has_player_animation(animation_name: String) -> bool:
     return player_animation_player != null and player_animation_player.has_animation(animation_name)

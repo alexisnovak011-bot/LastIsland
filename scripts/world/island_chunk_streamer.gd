@@ -281,7 +281,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     crowns.transform_format = MultiMesh.TRANSFORM_3D
     crowns.mesh = crown_mesh
     var tree_positions: Array[Vector3] = []
-    for i in range(7):
+    for i in range(24):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var wx := root.position.x + lx

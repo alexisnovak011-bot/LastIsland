@@ -12,12 +12,20 @@ const BIOME_TEXTURE_INDEX := {
     "swamp": 4,
     "industrial": 5
 }
+const SEASON_TEXTURE_INDEX := {
+    "winter": 0,
+    "spring": 1,
+    "summer": 2,
+    "autumn": 3
+}
 var view_radius := 1
 var _terrain_material: ShaderMaterial
 var _terrain_debug_material: StandardMaterial3D
 const ISLAND_RADIUS := 500.0
 var target: Node3D
 var chunks: Dictionary = {}
+var _wanted_chunks: Dictionary = {}
+var _pending_chunk_keys: Array[Vector2i] = []
 var update_clock := 0.0
 var last_center := Vector2i(999999, 999999)
 var seed_value: int = 8262026
@@ -89,6 +97,8 @@ func _process(delta: float) -> void:
         var center := Vector2i(floori(target.global_position.x / CHUNK_SIZE), floori(target.global_position.z / CHUNK_SIZE))
         if center != last_center:
             _refresh_chunks(false)
+    # Stream at most two new chunks per frame while the safety floor remains underneath.
+    _process_pending_chunks(2)
 
 func _refresh_chunks(force: bool) -> void:
     if not is_instance_valid(target):
@@ -103,14 +113,27 @@ func _refresh_chunks(force: bool) -> void:
             if world_center.length() > ISLAND_RADIUS + 70.0:
                 continue
             wanted[key] = true
-            if not chunks.has(key):
-                chunks[key] = _create_chunk(key)
+    _wanted_chunks = wanted
     for key in chunks.keys():
         if not wanted.has(key):
             var node: Node3D = chunks[key]
             if is_instance_valid(node):
                 node.queue_free()
             chunks.erase(key)
+    _pending_chunk_keys.clear()
+    for key in wanted.keys():
+        if not chunks.has(key):
+            _pending_chunk_keys.append(key)
+    if force:
+        _process_pending_chunks(_pending_chunk_keys.size())
+
+func _process_pending_chunks(max_to_create: int) -> void:
+    var created := 0
+    while created < max_to_create and not _pending_chunk_keys.is_empty():
+        var key: Vector2i = _pending_chunk_keys.pop_front()
+        if _wanted_chunks.has(key) and not chunks.has(key):
+            chunks[key] = _create_chunk(key)
+            created += 1
 
 func set_quality_tier(tier: int) -> void:
     var next_radius := 1 if tier <= 1 else 2
@@ -133,7 +156,7 @@ func height_at(x: float, z: float) -> float:
     var distance := Vector2(x, z).length()
     var broad := sin(x * 0.008 + z * 0.003) * 8.0 + cos(z * 0.009 - x * 0.004) * 6.0
     var ridge := sin(x * 0.0021) * cos(z * 0.0024) * 17.0
-    var hill := exp(-((x - 250.0) * (x - 250.0) + (z + 210.0) * (z + 210.0)) / 90000.0) * 32.0
+    var hill := exp(-((x + 190.0) * (x + 190.0) + (z + 150.0) * (z + 150.0)) / 80000.0) * 38.0
     var inland_height := maxf(4.5, broad * 1.25 + ridge * 1.2 + hill * 1.15 - 4.5)
     var coast_blend := clampf((distance - 370.0) / 130.0, 0.0, 1.0)
     return lerpf(inland_height, -7.5, coast_blend)
@@ -218,8 +241,10 @@ func _vertex(surface: SurfaceTool, p: Vector3, chunk_origin: Vector3) -> void:
     var distance := Vector2(world_x, world_z).length()
     var biome := BiomeCatalogScript.biome_at(world_x, world_z, p.y, distance)
     var biome_index := float(BIOME_TEXTURE_INDEX.get(biome, 1)) / 5.0
-    # Red channel carries a stable biome ID for the terrain shader.
-    surface.set_color(Color(biome_index, 0.0, 0.0, 1.0))
+    var local_season := BiomeCatalogScript.season_at(world_x, world_z)
+    var season_index := float(SEASON_TEXTURE_INDEX.get(local_season, 1)) / 3.0
+    # Red channel carries terrain ID; green carries the geographic season.
+    surface.set_color(Color(biome_index, season_index, 0.0, 1.0))
     surface.set_uv(Vector2(world_x / CHUNK_SIZE, world_z / CHUNK_SIZE))
     surface.add_vertex(p)
 
@@ -234,11 +259,12 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     trunk_material.albedo_color = Color(0.27, 0.17, 0.10)
     trunk_material.roughness = 1.0
     trunk_mesh.material = trunk_material
+    var chunk_season := BiomeCatalogScript.season_at(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
     var crown_mesh := SphereMesh.new()
     crown_mesh.radius = 1.25
     crown_mesh.height = 2.6
     var crown_material := StandardMaterial3D.new()
-    match season_id:
+    match chunk_season:
         "summer": crown_material.albedo_color = Color(0.12, 0.34, 0.12)
         "autumn": crown_material.albedo_color = Color(0.48, 0.25, 0.10)
         "winter": crown_material.albedo_color = Color(0.48, 0.52, 0.48)

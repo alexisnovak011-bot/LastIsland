@@ -27,6 +27,8 @@ var health := 70.0
 var gait_clock := 0.0
 var _model_instance: Node3D
 var _animation_player: AnimationPlayer
+var _skeleton: Skeleton3D
+var _bone_base_rotations: Dictionary = {}
 var _idle_clip := ""
 var _walk_clip := ""
 var _run_clip := ""
@@ -129,7 +131,9 @@ func _build_placeholder_model() -> void:
                 add_child(_model_instance)
                 ScaleStandards.fit_height(_model_instance, _body_dimensions().y)
                 _animation_player = _find_animation_player(_model_instance)
+                _skeleton = _find_skeleton(_model_instance)
                 _cache_animation_clips()
+                _cache_skeleton_pose()
                 _add_wildlife_collision()
                 return
 
@@ -213,6 +217,8 @@ func _update_locomotion(delta: float, horizontal_speed: float) -> void:
             _animation_player.play(desired_clip, 0.18)
         if not desired_clip.is_empty():
             _animation_player.speed_scale = clampf(horizontal_speed / maxf(move_speed, 0.1), 0.75, 1.65) if moving else 1.0
+    if is_instance_valid(_skeleton) and (not moving or (_walk_clip.is_empty() and _run_clip.is_empty())):
+        _animate_skeleton_fallback(moving)
     if is_instance_valid(_procedural_visual):
         var stride := sin(gait_clock)
         var bob := absf(cos(gait_clock * 2.0)) * (0.035 if moving else 0.008)
@@ -234,6 +240,37 @@ func _add_wildlife_collision() -> void:
     shape.shape = capsule
     shape.position.y = dimensions.y * 0.48
     add_child(shape)
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+    if node is Skeleton3D:
+        return node as Skeleton3D
+    for child in node.get_children():
+        var found := _find_skeleton(child)
+        if found != null:
+            return found
+    return null
+
+func _cache_skeleton_pose() -> void:
+    _bone_base_rotations.clear()
+    if not is_instance_valid(_skeleton):
+        return
+    for bone_index in range(_skeleton.get_bone_count()):
+        _bone_base_rotations[bone_index] = _skeleton.get_bone_pose_rotation(bone_index)
+
+func _animate_skeleton_fallback(moving: bool) -> void:
+    if not is_instance_valid(_skeleton):
+        return
+    for bone_index in range(_skeleton.get_bone_count()):
+        var bone_name := String(_skeleton.get_bone_name(bone_index)).to_lower()
+        if not (bone_name.contains("leg") or bone_name.contains("thigh") or bone_name.contains("paw") or bone_name.contains("hoof") or bone_name.contains("ankle")):
+            continue
+        if not _bone_base_rotations.has(bone_index):
+            continue
+        var side_phase := PI if bone_index % 2 == 1 else 0.0
+        var amplitude := 0.20 if moving else 0.0
+        var swing := sin(gait_clock + side_phase) * amplitude
+        var base_rotation: Quaternion = _bone_base_rotations[bone_index]
+        _skeleton.set_bone_pose_rotation(bone_index, base_rotation * Quaternion(Vector3.RIGHT, swing))
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
     if node is AnimationPlayer:

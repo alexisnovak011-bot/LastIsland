@@ -463,6 +463,9 @@ func _on_graphics_changed(_index: int) -> void:
     var fps := fps_option.get_item_id(fps_option.selected)
     Engine.max_fps = fps
     var quality := quality_option.get_item_id(quality_option.selected)
+    # Apply the selected tier to streamed world detail as well as sun shadows.
+    if is_instance_valid(world) and world.has_method("_on_quality_changed"):
+        world.call("_on_quality_changed", mini(quality, 2))
     if is_instance_valid(world.sun_light):
         world.sun_light.shadow_enabled = quality >= 1
         world.sun_light.directional_shadow_max_distance = 42.0 if quality == 0 else (65.0 if quality == 1 else (88.0 if quality == 2 else 115.0))

@@ -10,16 +10,23 @@ const BIOMES := {
     "industrial": {"name":"Промзона", "temperature": 10.0, "color":Color(0.37,0.37,0.34), "resource":"scrap"}
 }
 
-static func biome_at(x: float, z: float, height: float, distance_to_center: float) -> String:
+# The island is divided into large walkable regions. The outer ring is coast;
+# the five inland sectors guarantee that every biome can be reached on foot.
+static func biome_at(x: float, z: float, _height: float, distance_to_center: float) -> String:
     if distance_to_center > 820.0:
         return "coast"
-    if height > 23.0:
-        return "highlands"
-    var zone := sin(x * 0.0017) + cos(z * 0.0013)
-    if zone > 1.65:
-        return "swamp"
-    if absf(x - 180.0) < 115.0 and absf(z + 120.0) < 125.0:
-        return "industrial"
-    if sin(x * 0.004 + z * 0.002) > -0.15:
-        return "forest"
-    return "meadow"
+    if distance_to_center < 145.0:
+        return "meadow"
+    var angle := fposmod(atan2(z, x) + TAU, TAU)
+    var sector := int(floor(angle / (TAU / 5.0))) % 5
+    match sector:
+        0:
+            return "forest"
+        1:
+            return "meadow"
+        2:
+            return "highlands"
+        3:
+            return "swamp"
+        _:
+            return "industrial"

@@ -137,22 +137,27 @@ func _update_player_animation(horizontal_speed: float, moving_fast: bool, crouch
     if not player_model_loaded or player_one_shot != "":
         return
     if not is_on_floor():
-        if not _play_player_clip("Jump_Idle", true):
-            _play_player_clip("Jump", true)
+        if not _play_player_clip("Jump_Idle", true, 0.16):
+            _play_player_clip("Jump", true, 0.16)
         return
     if crouching:
-        if not _play_player_clip("Duck", true):
-            _play_player_clip("Idle", true)
+        if not _play_player_clip("Duck", true, 0.18):
+            _play_player_clip("Idle", true, 0.18)
         return
+
+    # Select locomotion from measured body speed, not just the sprint button.
+    # This prevents the run cycle playing while the character is still accelerating.
     if horizontal_speed > 0.45:
-        if moving_fast:
-            if not _play_player_clip("Run_Gun", true):
-                _play_player_clip("Run", true)
-        else:
-            if not _play_player_clip("Walk", true):
-                _play_player_clip("Run", true)
+        var sprint_animation_ready := moving_fast and horizontal_speed >= 4.8
+        if sprint_animation_ready:
+            if not _play_player_clip("Run_Gun", true, 0.18):
+                _play_player_clip("Run", true, 0.18)
+        elif horizontal_speed >= 5.8 and _has_player_animation("Run"):
+            _play_player_clip("Run", true, 0.18)
+        elif not _play_player_clip("Walk", true, 0.18):
+            _play_player_clip("Run", true, 0.18)
         return
-    _play_player_clip("Idle", true)
+    _play_player_clip("Idle", true, 0.20)
 
 func _physics_process(delta: float) -> void:
     if world.game_over or death_animation_started:

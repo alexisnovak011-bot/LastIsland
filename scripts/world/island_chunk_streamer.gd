@@ -3,7 +3,7 @@ class_name IslandChunkStreamer
 
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const CHUNK_SIZE := 64.0
-const GRID_CELLS := 12
+const GRID_CELLS := 16
 const BIOME_TEXTURE_INDEX := {
     "coast": 0,
     "forest": 1,
@@ -157,10 +157,16 @@ func set_season(value: String) -> void:
 
 func height_at(x: float, z: float) -> float:
     var distance := Vector2(x, z).length()
+    # Large landforms define the island silhouette; medium and fine waves break
+    # the overly smooth procedural surface without creating sharp collision steps.
     var broad := sin(x * 0.008 + z * 0.003) * 8.0 + cos(z * 0.009 - x * 0.004) * 6.0
-    var ridge := sin(x * 0.0021) * cos(z * 0.0024) * 17.0
+    var ridge_field := sin(x * 0.0021) * cos(z * 0.0024)
+    var ridge := ridge_field * 17.0
     var hill := exp(-((x + 190.0) * (x + 190.0) + (z + 150.0) * (z + 150.0)) / 80000.0) * 38.0
-    var inland_height := maxf(4.5, broad * 1.25 + ridge * 1.2 + hill * 1.15 - 4.5)
+    var valley := exp(-((x - 115.0) * (x - 115.0) + (z + 65.0) * (z + 65.0)) / 52000.0) * 10.0
+    var detail := sin(x * 0.025 + cos(z * 0.018) * 1.8) * 1.15
+    detail += sin(z * 0.031 - x * 0.014) * 0.7
+    var inland_height := maxf(4.5, broad * 1.25 + ridge * 1.2 + hill * 1.15 - valley + detail - 4.5)
     var coast_blend := clampf((distance - 370.0) / 130.0, 0.0, 1.0)
     return lerpf(inland_height, -7.5, coast_blend)
 
@@ -263,9 +269,13 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     trunk_material.roughness = 1.0
     trunk_mesh.material = trunk_material
     var chunk_season := BiomeCatalogScript.season_at(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
-    var crown_mesh := SphereMesh.new()
-    crown_mesh.radius = 1.25
-    crown_mesh.height = 2.6
+    # Conifer silhouette replaces the generic spherical canopy in forest chunks.
+    # A low-sided cone keeps the foliage readable while remaining inexpensive on mobile.
+    var crown_mesh := CylinderMesh.new()
+    crown_mesh.top_radius = 0.045
+    crown_mesh.bottom_radius = 1.28
+    crown_mesh.height = 3.25
+    crown_mesh.radial_segments = 7
     var crown_material := StandardMaterial3D.new()
     match chunk_season:
         "summer": crown_material.albedo_color = Color(0.12, 0.34, 0.12)

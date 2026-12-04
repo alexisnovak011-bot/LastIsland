@@ -753,21 +753,48 @@ func _choose_safe_spawn_position() -> Vector3:
 
 func _make_player() -> void:
 	var spawn_position: Vector3 = _choose_safe_spawn_position()
-	# Generate the spawn chunk and its trimesh collision before creating the player.
+	# Build nearby terrain and register its trimesh collision before player creation.
 	if is_instance_valid(chunk_streamer):
 		chunk_streamer.call("preload_area_at", spawn_position)
 		await get_tree().physics_frame
 		await get_tree().physics_frame
+
+	# Prefer the actual physics surface over the height formula alone. This keeps
+	# the player aligned with the collision mesh that CharacterBody3D will stand on.
+	var ground_y: float = float(chunk_streamer.call("height_at", spawn_position.x, spawn_position.z)) if is_instance_valid(chunk_streamer) else 0.0
+	var space_state := get_world_3d().direct_space_state
+	var ray_query := PhysicsRayQueryParameters3D.create(
+		Vector3(spawn_position.x, ground_y + 80.0, spawn_position.z),
+		Vector3(spawn_position.x, ground_y - 120.0, spawn_position.z)
+	)
+	ray_query.collision_mask = 1
+	ray_query.collide_with_areas = false
+	var ground_hit: Dictionary = space_state.intersect_ray(ray_query)
+	if not ground_hit.is_empty():
+		ground_y = (ground_hit["position"] as Vector3).y
+
 	player = CharacterBody3D.new()
 	player.name = "Player"
 	player.set_script(PlayerScript)
-	player.position = spawn_position + Vector3.UP * 2.2
+	player.position = Vector3(spawn_position.x, ground_y + 1.12, spawn_position.z)
 	add_child(player)
 	player.setup(self)
 	if is_instance_valid(chunk_streamer):
 		chunk_streamer.call("configure", player, world_rng.seed)
 		await get_tree().physics_frame
-		player.global_position.y = float(chunk_streamer.call("height_at", spawn_position.x, spawn_position.z)) + 2.2
+		await get_tree().physics_frame
+		# Re-check after the chunk streamer has completed its initial refresh.
+		var final_ground: float = float(chunk_streamer.call("height_at", spawn_position.x, spawn_position.z))
+		var final_query := PhysicsRayQueryParameters3D.create(
+			Vector3(spawn_position.x, final_ground + 8.0, spawn_position.z),
+			Vector3(spawn_position.x, final_ground - 12.0, spawn_position.z)
+		)
+		final_query.collision_mask = 1
+		var final_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(final_query)
+		if not final_hit.is_empty():
+			final_ground = (final_hit["position"] as Vector3).y
+		player.global_position = Vector3(spawn_position.x, final_ground + 1.12, spawn_position.z)
+		player.velocity = Vector3.ZERO
 
 func _make_hud() -> void:
 	hud = Control.new()

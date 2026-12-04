@@ -448,7 +448,7 @@ func _spawn_wildlife() -> void:
 func _spawn_one_wildlife(serial: int) -> void:
 	var animal := CharacterBody3D.new()
 	animal.set_script(WildlifeAgentScript)
-	var wildlife_species: Array[String] = ["deer", "boar", "dog", "duck", "bat"]
+	var wildlife_species: Array[String] = ["deer", "boar", "fox", "wolf", "dog", "duck", "bat"]
 	animal.set("species", wildlife_species[posmod(serial, wildlife_species.size())])
 	var animal_angle := world_rng.randf_range(0.0, TAU)
 	var animal_radius := world_rng.randf_range(55.0, 115.0)
@@ -476,7 +476,7 @@ func _update_wildlife_spawns(delta: float) -> void:
 		_spawn_one_wildlife(wildlife_agents.size() + zombie_wave_index)
 
 func _on_wildlife_died(species_id: String, world_position: Vector3) -> void:
-	var meat_amount := 2 if species_id == "deer" else 1
+	var meat_amount := 2 if species_id == "deer" or species_id == "wolf" else 1
 	resources["meat"] = int(resources.get("meat", 0)) + meat_amount
 	resources["hide"] = int(resources.get("hide", 0)) + 1
 	if is_instance_valid(inventory_system):

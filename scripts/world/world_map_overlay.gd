@@ -15,7 +15,7 @@ var has_selected_marker := false
 var map_center := Vector2.ZERO
 var map_draw_radius := 1.0
 var close_rect := Rect2()
-var _pointer_down := false
+var _is_pointer_down := false
 var _did_drag := false
 var _press_position := Vector2.ZERO
 var _press_pan := Vector2.ZERO
@@ -145,7 +145,7 @@ func _gui_input(event: InputEvent) -> void:
             else:
                 _pointer_up(mouse.position)
             accept_event()
-    elif event is InputEventMouseMotion and _pointer_down:
+    elif event is InputEventMouseMotion and _is_pointer_down:
         _pointer_move((event as InputEventMouseMotion).position)
         accept_event()
     elif event is InputEventScreenTouch:
@@ -164,13 +164,13 @@ func _pointer_down(position: Vector2) -> void:
         hide()
         return
     if position.distance_to(map_center) <= map_draw_radius:
-        _pointer_down = true
+        _is_pointer_down = true
         _did_drag = false
         _press_position = position
         _press_pan = pan_offset
 
 func _pointer_move(position: Vector2) -> void:
-    if not _pointer_down:
+    if not _is_pointer_down:
         return
     if position.distance_to(_press_position) > 7.0:
         _did_drag = true
@@ -191,7 +191,7 @@ func _pointer_up(position: Vector2) -> void:
             has_selected_marker = true
             _save_markers()
             queue_redraw()
-    _pointer_down = false
+    _is_pointer_down = false
 
 func _load_markers() -> void:
     var path := "user://world_map_markers.json"

@@ -514,7 +514,7 @@ func set_weapon_model(weapon_name: String) -> void:
         barrel.position = Vector3(0.0, 0.06, -0.55)
         barrel.material_override = metal
         shotgun_root.add_child(barrel)
-        shotgun_root.scale = Vector3.ONE * 0.75
+        shotgun_root.scale = Vector3.ONE
         shotgun_root.position = Vector3(0.18, -0.29, -0.62)
         first_person_rig.add_child(shotgun_root)
         first_person_weapon = shotgun_root
@@ -526,8 +526,8 @@ func set_weapon_model(weapon_name: String) -> void:
     if instance == null:
         return
     instance.name = "FirstPersonWeapon"
-    instance.scale = Vector3.ONE * (0.16 if weapon_name == "rifle" else 0.13)
     instance.rotation.y = PI * 0.5
-    instance.position = Vector3(0.18, -0.29, -0.62)
     first_person_rig.add_child(instance)
+    ScaleStandards.fit_longest_dimension(instance, 0.90 if weapon_name == "rifle" else 0.24)
+    instance.position = Vector3(0.18, -0.29, -0.62)
     first_person_weapon = instance

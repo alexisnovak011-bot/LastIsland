@@ -3,6 +3,13 @@ class_name WildlifeAgent
 
 signal died(species_id: String, world_position: Vector3)
 enum State { WANDER, FLEE, REST }
+
+const WILDLIFE_MODELS: Dictionary = {
+    "dog": "res://assets/models/wildlife/corgi.glb",
+    "duck": "res://assets/models/wildlife/duck.glb",
+    "bat": "res://assets/models/wildlife/bat.glb"
+}
+
 @export var species := "deer"
 @export var move_speed := 3.5
 @export var flee_speed := 6.0
@@ -46,12 +53,6 @@ func _choose_wander_target() -> void:
     wander_target = global_position + Vector3(rng.randf_range(-18, 18), 0, rng.randf_range(-18, 18))
     state_timer = rng.randf_range(3.0,8.0)
 
-const WILDLIFE_MODELS: Dictionary = {
-    "dog": "res://assets/models/wildlife/corgi.glb",
-    "duck": "res://assets/models/wildlife/duck.glb",
-    "bat": "res://assets/models/wildlife/bat.glb"
-}
-
 func _build_placeholder_model() -> void:
     var model_path := str(WILDLIFE_MODELS.get(species, ""))
     if not model_path.is_empty():
@@ -69,11 +70,6 @@ func _build_placeholder_model() -> void:
                     "bat":
                         model_instance.scale = Vector3.ONE * 0.004
                 add_child(model_instance)
-                var animation_player := _find_animation_player(model_instance)
-                if animation_player != null:
-                    var clips := animation_player.get_animation_list()
-                    if not clips.is_empty():
-                        animation_player.play(String(clips[0]))
                 _add_wildlife_collision()
                 return
 

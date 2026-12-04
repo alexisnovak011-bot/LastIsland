@@ -176,7 +176,7 @@ func _make_world() -> void:
 	ocean_mesh.subdivide_width = 96
 	ocean_mesh.subdivide_depth = 96
 	ocean.mesh = ocean_mesh
-	ocean.position.y = -0.72
+	ocean.position.y = -8.0
 	var ocean_shader := load("res://assets/shaders/island_water.gdshader") as Shader
 	if ocean_shader != null:
 		var water_material := ShaderMaterial.new()

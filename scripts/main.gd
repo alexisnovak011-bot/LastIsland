@@ -15,6 +15,7 @@ const ProgressionSystemScript = preload("res://scripts/progression/progression_s
 const WildlifeAgentScript = preload("res://scripts/animals/wildlife_agent.gd")
 const PerformanceManagerScript = preload("res://scripts/performance/mobile_performance_manager.gd")
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
+const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
 
 var player: Variant
 var hud: Variant
@@ -416,7 +417,7 @@ func _spawn_one_wildlife(serial: int) -> void:
 	var animal_radius := world_rng.randf_range(55.0, 115.0)
 	var animal_x: float = player.global_position.x + cos(animal_angle) * animal_radius
 	var animal_z: float = player.global_position.z + sin(animal_angle) * animal_radius
-	var animal_y := float(chunk_streamer.call("height_at", animal_x, animal_z)) + 1.0
+	var animal_y := float(chunk_streamer.call("height_at", animal_x, animal_z)) + 0.08
 	animal.position = Vector3(animal_x, animal_y, animal_z)
 	animal.set("target", player)
 	animal.connect("died", _on_wildlife_died)
@@ -953,7 +954,36 @@ func _set_asset_visibility_range(root_node: Node, max_distance: float) -> void:
 		_set_asset_visibility_range(child, max_distance)
 
 
-func _spawn_world_asset(path: String, world_position: Vector3, model_scale: float, rotation_y: float, collision_size: Vector3 = Vector3.ZERO, collision_center_y: float = -1.0) -> Node3D:
+func _world_asset_target_size(path: String) -> Vector3:
+	if path.contains("house_suburban"):
+		return Vector3(8.0, 4.8, 7.0)
+	if path.contains("factory_building"):
+		return Vector3(12.0, 7.0, 10.0)
+	if path.contains("car_ambulance"):
+		return Vector3(2.05, 2.6, 5.5)
+	if path.contains("car_suv"):
+		return Vector3(1.95, 1.8, 4.5)
+	if path.contains("tree_pine"):
+		return Vector3(3.8, 10.0, 3.8)
+	if path.contains("tree_oak"):
+		return Vector3(4.5, 8.0, 4.5)
+	if path.contains("tree_default"):
+		return Vector3(4.2, 7.5, 4.2)
+	if path.contains("barrel"):
+		return Vector3(0.62, 0.90, 0.62)
+	if path.contains("bush"):
+		return Vector3(1.8, 1.2, 1.8)
+	if path.contains("rock_large"):
+		return Vector3(1.8, 1.3, 1.6)
+	if path.contains("campfire"):
+		return Vector3(1.1, 0.35, 1.1)
+	if path.contains("supply_box"):
+		return Vector3(0.85, 0.72, 0.85)
+	if path.contains("chest"):
+		return Vector3(1.1, 0.85, 0.75)
+	return Vector3.ONE
+
+func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_scale: float, rotation_y: float, collision_size: Vector3 = Vector3.ZERO, collision_center_y: float = -1.0) -> Node3D:
 	var packed_model: PackedScene = load(path) as PackedScene
 	if packed_model == null:
 		push_warning("World model could not be loaded: " + path)
@@ -964,7 +994,7 @@ func _spawn_world_asset(path: String, world_position: Vector3, model_scale: floa
 	if is_instance_valid(chunk_streamer):
 		grounded_position.y = float(chunk_streamer.call("height_at", world_position.x, world_position.z)) + world_position.y
 	asset_root.position = grounded_position
-	asset_root.scale = Vector3.ONE * model_scale
+	asset_root.scale = Vector3.ONE
 	asset_root.rotation.y = rotation_y
 	add_child(asset_root)
 	var instance: Node3D = packed_model.instantiate() as Node3D
@@ -972,6 +1002,8 @@ func _spawn_world_asset(path: String, world_position: Vector3, model_scale: floa
 		asset_root.queue_free()
 		return null
 	asset_root.add_child(instance)
+	var target_size := _world_asset_target_size(path)
+	ScaleStandards.fit_dimensions(instance, target_size)
 	_set_asset_visibility_range(instance, 90.0)
 	if collision_size != Vector3.ZERO:
 		var static_body: StaticBody3D = StaticBody3D.new()
@@ -979,9 +1011,9 @@ func _spawn_world_asset(path: String, world_position: Vector3, model_scale: floa
 		asset_root.add_child(static_body)
 		var collision: CollisionShape3D = CollisionShape3D.new()
 		var box_shape: BoxShape3D = BoxShape3D.new()
-		box_shape.size = collision_size
+		box_shape.size = target_size
 		collision.shape = box_shape
-		collision.position.y = collision_center_y if collision_center_y >= 0.0 else collision_size.y * 0.5
+		collision.position = target_size * 0.5
 		static_body.add_child(collision)
 	return asset_root
 

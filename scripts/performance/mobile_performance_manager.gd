@@ -33,11 +33,19 @@ func _process(delta: float) -> void:
         if low_fps_samples >= 3:
             quality_tier = maxi(0, quality_tier - 1)
             low_fps_samples = 0
+            _apply_fps_cap()
             quality_changed.emit(quality_tier)
+            print("[MobilePerformance] FPS pressure; quality tier: ", quality_tier)
         if high_fps_samples >= 5:
             quality_tier = mini(2, quality_tier + 1)
             high_fps_samples = 0
+            _apply_fps_cap()
             quality_changed.emit(quality_tier)
+            print("[MobilePerformance] Performance headroom; quality tier: ", quality_tier)
         frame_sample = 0.0
         frame_count = 0
         sample_time = 0.0
+
+func _apply_fps_cap() -> void:
+    # Lower caps reduce heat and power draw on sustained low-performance devices.
+    Engine.max_fps = 30 if quality_tier == 0 else (45 if quality_tier == 1 else 60)

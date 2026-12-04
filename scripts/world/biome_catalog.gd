@@ -33,27 +33,30 @@ static func season_at(x: float, z: float) -> String:
 
 # Terrain types are independent from seasonal regions, so each season can contain
 # forests, meadows and local special areas instead of becoming one uniform biome.
-static func biome_at(x: float, z: float, _height: float, distance_to_center: float) -> String:
+static func biome_at(x: float, z: float, height: float, distance_to_center: float) -> String:
     if distance_to_center > 390.0:
         return "coast"
 
-    # A broad rocky highland in the winter region.
+    # Low-frequency boundary distortion prevents special regions from looking
+    # like perfect ellipses while keeping their locations stable for world generation.
+    var boundary_noise := sin(x * 0.018 + z * 0.011) * 0.055
+    boundary_noise += cos(z * 0.021 - x * 0.008) * 0.045
+
     var highland := Vector2((x + 190.0) / 135.0, (z + 150.0) / 145.0)
-    if highland.length() < 1.0:
+    if highland.length() < 1.0 + boundary_noise or (height > 27.0 and highland.length() < 1.24):
         return "highlands"
 
-    # Wetlands in the autumn region.
     var wetland := Vector2((x + 190.0) / 145.0, (z - 150.0) / 125.0)
-    if wetland.length() < 1.0:
+    if wetland.length() < 1.0 + boundary_noise * 1.15:
         return "swamp"
 
-    # Abandoned industrial district in the summer region.
     var industrial := Vector2((x - 180.0) / 135.0, (z - 100.0) / 120.0)
-    if industrial.length() < 1.0:
+    if industrial.length() < 1.0 + boundary_noise * 0.8:
         return "industrial"
 
-    # Large forest belts alternate with open meadows, using deterministic low-frequency waves.
+    # Forest belts use two overlapping fields to create less repetitive clearings.
     var forest_field := sin(x * 0.009 + z * 0.004) + cos(z * 0.010 - x * 0.003)
-    if distance_to_center > 75.0 and forest_field > 0.18:
+    forest_field += sin(x * 0.017 - z * 0.012) * 0.22
+    if distance_to_center > 75.0 and forest_field > 0.18 + boundary_noise:
         return "forest"
     return "meadow"

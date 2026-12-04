@@ -156,9 +156,9 @@ func _create_post_fx() -> void:
     var shader: Shader = Shader.new()
     shader.code = """
 shader_type canvas_item;
-uniform float vignette_strength : hint_range(0.0, 1.0) = 0.22;
-uniform float grain_strength : hint_range(0.0, 0.1) = 0.018;
-uniform float chroma_strength : hint_range(0.0, 0.02) = 0.0015;
+uniform float vignette_strength : hint_range(0.0, 1.0) = 0.15;
+uniform float grain_strength : hint_range(0.0, 0.1) = 0.009;
+uniform float chroma_strength : hint_range(0.0, 0.02) = 0.00055;
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
 void fragment() {
     vec2 uv = SCREEN_UV;

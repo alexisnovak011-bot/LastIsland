@@ -12,7 +12,8 @@ const BIOME_TEXTURE_INDEX := {
     "swamp": 4,
     "industrial": 5
 }
-var view_radius := 3
+var view_radius := 2
+var _terrain_material: ShaderMaterial
 const ISLAND_RADIUS := 980.0
 var target: Node3D
 var chunks: Dictionary = {}
@@ -20,6 +21,27 @@ var update_clock := 0.0
 var last_center := Vector2i(999999, 999999)
 var seed_value: int = 8262026
 var season_id: String = "spring"
+
+func _ready() -> void:
+    _build_terrain_material()
+
+func _build_terrain_material() -> void:
+    var terrain_shader := load("res://shaders/terrain_biome.gdshader") as Shader
+    _terrain_material = ShaderMaterial.new()
+    _terrain_material.shader = terrain_shader
+    # Load every shared texture once, not once per streamed chunk.
+    _terrain_material.set_shader_parameter("coast_texture", load("res://assets/textures/biomes/coast_color.webp"))
+    _terrain_material.set_shader_parameter("coast_normal", load("res://assets/textures/biomes/coast_normal.webp"))
+    _terrain_material.set_shader_parameter("forest_texture", load("res://assets/textures/biomes/forest_color.webp"))
+    _terrain_material.set_shader_parameter("forest_normal", load("res://assets/textures/biomes/forest_normal.webp"))
+    _terrain_material.set_shader_parameter("meadow_texture", load("res://assets/textures/biomes/meadow_color.webp"))
+    _terrain_material.set_shader_parameter("meadow_normal", load("res://assets/textures/biomes/meadow_normal.webp"))
+    _terrain_material.set_shader_parameter("highlands_texture", load("res://assets/textures/biomes/highlands_color.webp"))
+    _terrain_material.set_shader_parameter("highlands_normal", load("res://assets/textures/biomes/highlands_normal.webp"))
+    _terrain_material.set_shader_parameter("swamp_texture", load("res://assets/textures/biomes/swamp_color.webp"))
+    _terrain_material.set_shader_parameter("swamp_normal", load("res://assets/textures/biomes/swamp_normal.webp"))
+    _terrain_material.set_shader_parameter("industrial_texture", load("res://assets/textures/biomes/industrial_color.webp"))
+    _terrain_material.set_shader_parameter("industrial_normal", load("res://assets/textures/biomes/industrial_normal.webp"))
 
 func preload_area_at(world_position: Vector3) -> void:
     # Build nearby terrain meshes and StaticBody3D collision before the player is spawned.
@@ -130,34 +152,14 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_normals()
     surface.generate_tangents()
     var mesh := surface.commit()
-    # One shared shader blends the available PBR ground sets by biome ID.
-    # This avoids drawing six separate terrain meshes on mobile hardware.
-    var terrain_shader := load("res://shaders/terrain_biome.gdshader") as Shader
-    var terrain_material := ShaderMaterial.new()
-    terrain_material.shader = terrain_shader
-    terrain_material.set_shader_parameter("coast_texture", load("res://assets/textures/biomes/coast_color.webp"))
-    terrain_material.set_shader_parameter("coast_normal", load("res://assets/textures/biomes/coast_normal.webp"))
-    terrain_material.set_shader_parameter("coast_orm", load("res://assets/textures/biomes/coast_orm.webp"))
-    terrain_material.set_shader_parameter("forest_texture", load("res://assets/textures/biomes/forest_color.webp"))
-    terrain_material.set_shader_parameter("forest_normal", load("res://assets/textures/biomes/forest_normal.webp"))
-    terrain_material.set_shader_parameter("meadow_texture", load("res://assets/textures/biomes/meadow_color.webp"))
-    terrain_material.set_shader_parameter("meadow_normal", load("res://assets/textures/biomes/meadow_normal.webp"))
-    terrain_material.set_shader_parameter("meadow_orm", load("res://assets/textures/biomes/meadow_orm.webp"))
-    terrain_material.set_shader_parameter("highlands_texture", load("res://assets/textures/biomes/highlands_color.webp"))
-    terrain_material.set_shader_parameter("highlands_normal", load("res://assets/textures/biomes/highlands_normal.webp"))
-    terrain_material.set_shader_parameter("highlands_orm", load("res://assets/textures/biomes/highlands_orm.webp"))
-    terrain_material.set_shader_parameter("swamp_texture", load("res://assets/textures/biomes/swamp_color.webp"))
-    terrain_material.set_shader_parameter("swamp_normal", load("res://assets/textures/biomes/swamp_normal.webp"))
-    terrain_material.set_shader_parameter("swamp_orm", load("res://assets/textures/biomes/swamp_orm.webp"))
-    terrain_material.set_shader_parameter("industrial_texture", load("res://assets/textures/biomes/industrial_color.webp"))
-    terrain_material.set_shader_parameter("industrial_normal", load("res://assets/textures/biomes/industrial_normal.webp"))
-    terrain_material.set_shader_parameter("industrial_orm", load("res://assets/textures/biomes/industrial_orm.webp"))
+    # All streamed chunks share one ShaderMaterial and its already-loaded textures.
+    var terrain_material := _terrain_material
     mesh.surface_set_material(0, terrain_material)
 
     var instance := MeshInstance3D.new()
     instance.name = "TerrainVisual"
     instance.mesh = mesh
-    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.add_child(instance)
 
     var body := StaticBody3D.new()
@@ -217,14 +219,14 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     crowns.transform_format = MultiMesh.TRANSFORM_3D
     crowns.mesh = crown_mesh
     var tree_positions: Array[Vector3] = []
-    for i in range(7):
+    for i in range(5):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var wx := root.position.x + lx
         var wz := root.position.z + lz
         var h := height_at(wx, wz)
         var biome := BiomeCatalogScript.biome_at(wx, wz, h, Vector2(wx, wz).length())
-        var allowed := biome == "forest" or (biome == "swamp" and i < 3) or (biome == "meadow" and i < 2)
+        var allowed := biome == "forest" or (biome == "swamp" and i < 2) or (biome == "meadow" and i < 1)
         if allowed:
             tree_positions.append(Vector3(lx, h, lz))
     trunks.instance_count = tree_positions.size()
@@ -238,11 +240,13 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     if tree_positions.size() > 0:
         var trunk_instance := MultiMeshInstance3D.new()
         trunk_instance.multimesh = trunks
-        trunk_instance.visibility_range_end = 420.0
+        trunk_instance.visibility_range_end = 300.0
+        trunk_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(trunk_instance)
         var crown_instance := MultiMeshInstance3D.new()
         crown_instance.multimesh = crowns
-        crown_instance.visibility_range_end = 420.0
+        crown_instance.visibility_range_end = 300.0
+        crown_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(crown_instance)
     var grass_mesh := CylinderMesh.new()
     grass_mesh.top_radius = 0.012
@@ -259,17 +263,28 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var grass := MultiMesh.new()
     grass.transform_format = MultiMesh.TRANSFORM_3D
     grass.mesh = grass_mesh
-    grass.instance_count = 28
-    for i in range(grass.instance_count):
+    var grass_positions: Array[Vector3] = []
+    for i in range(14):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var wx := root.position.x + gx
         var wz := root.position.z + gz
         var gh := height_at(wx, wz)
-        var gscale := rng.randf_range(0.6, 1.4)
+        var gbiome := BiomeCatalogScript.biome_at(wx, wz, gh, Vector2(wx, wz).length())
+        if gbiome == "forest" or gbiome == "meadow" or gbiome == "swamp":
+            var gscale := rng.randf_range(0.6, 1.4)
+            var gbasis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(gscale, gscale, gscale))
+            grass_positions.append(Vector3(gx, gh + 0.16 * gscale, gz))
+            # Transform is assigned after the compact instance count is known.
+    grass.instance_count = grass_positions.size()
+    for i in range(grass_positions.size()):
+        var pos: Vector3 = grass_positions[i]
+        var gscale := 1.0
         var gbasis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(gscale, gscale, gscale))
-        grass.set_instance_transform(i, Transform3D(gbasis, Vector3(gx, gh + 0.16 * gscale, gz)))
-    var grass_instance := MultiMeshInstance3D.new()
-    grass_instance.multimesh = grass
-    grass_instance.visibility_range_end = 110.0
-    root.add_child(grass_instance)
+        grass.set_instance_transform(i, Transform3D(gbasis, pos))
+    if grass.instance_count > 0:
+        var grass_instance := MultiMeshInstance3D.new()
+        grass_instance.multimesh = grass
+        grass_instance.visibility_range_end = 80.0
+        grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(grass_instance)

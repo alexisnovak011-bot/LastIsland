@@ -262,6 +262,15 @@ func _build_inventory_panel() -> void:
     inventory_panel.hide()
     add_child(inventory_panel)
 
+func close_world_panels() -> void:
+    utility_panel.hide()
+    settings_panel.hide()
+    craft_panel.hide()
+    game_over_panel.hide()
+    network_panel.hide()
+    inventory_panel.hide()
+    utility_open = false
+
 func _layout_ui() -> void:
     if is_instance_valid(toast_label):
         toast_label.position = Vector2((size.x - toast_label.size.x) * 0.5, 74)

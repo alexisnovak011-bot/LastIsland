@@ -303,6 +303,10 @@ func _physics_process(delta: float) -> void:
             " vy=", snappedf(velocity.y, 0.01),
             " collider=", ground_collider)
     var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
+    camera_bob_time += delta * (9.0 if moving_fast else 5.4)
+    var bob_strength := 0.012 if is_on_floor() and horizontal_speed > 0.45 else 0.003
+    if is_instance_valid(first_person_rig):
+        first_person_rig.position = Vector3(sin(camera_bob_time * 0.5) * bob_strength, absf(sin(camera_bob_time)) * bob_strength * 0.7, 0.0)
 
     if player_model_loaded:
         if last_on_floor and not is_on_floor():

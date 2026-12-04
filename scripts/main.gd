@@ -979,23 +979,32 @@ func _spawn_world_assets() -> void:
 		Vector3(-29, 0, 42), Vector3(-44, 0, 27), Vector3(-44, 0, 8),
 		Vector3(-44, 0, -12), Vector3(-36, 0, 8), Vector3(36, 0, -2)
 	]
+	var valley_oak := "res://assets/models/3dvalley/tree_oak.glb"
+	var valley_pine := "res://assets/models/3dvalley/tree_pine.glb"
 	var tree_paths: Array[String] = [
-		"res://assets/models/world/tree_default.glb",
-		"res://assets/models/world/tree_oak.glb",
-        "res://assets/models/world/tree_pine.glb"
+		valley_oak if ResourceLoader.exists(valley_oak) else "res://assets/models/world/tree_default.glb",
+		valley_oak if ResourceLoader.exists(valley_oak) else "res://assets/models/world/tree_oak.glb",
+		valley_pine if ResourceLoader.exists(valley_pine) else "res://assets/models/world/tree_pine.glb"
 	]
 	for i in range(tree_positions.size()):
 		_spawn_world_asset(tree_paths[i % tree_paths.size()], tree_positions[i], 3.2 if i % 2 == 0 else 3.7, float(i) * 0.71)
+
+	var valley_shrub := "res://assets/models/3dvalley/shrub.glb"
+	var valley_fern := "res://assets/models/3dvalley/fern.glb"
+	var valley_rock := "res://assets/models/3dvalley/mossy_rock.glb"
+	var shrub_path := valley_shrub if ResourceLoader.exists(valley_shrub) else "res://assets/models/world/bush.glb"
+	var fern_path := valley_fern if ResourceLoader.exists(valley_fern) else shrub_path
+	var rock_path := valley_rock if ResourceLoader.exists(valley_rock) else "res://assets/models/world/rock_large.glb"
 
 	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(11, 0, -13), 4.0, 0.2)
 	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(12.5, 0, -12.4), 4.0, -0.3)
 	_spawn_world_asset("res://assets/models/world/supply_box.glb", Vector3(-25, 0, -9), 4.0, 0.6)
 	_spawn_world_asset("res://assets/models/world/chest.glb", Vector3(-27, 0, -10.5), 4.0, -0.2)
 	_spawn_world_asset("res://assets/models/world/campfire_pit.glb", Vector3(-23, 0, -11), 4.0, 0.0)
-	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(23, 0, 8), 3.2, 0.4)
-	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(-31, 0, 22), 2.8, -0.8)
-	_spawn_world_asset("res://assets/models/world/bush.glb", Vector3(6, 0, 28), 4.0, 0.2)
-	_spawn_world_asset("res://assets/models/world/bush.glb", Vector3(8, 0, 29), 3.5, -0.4)
+	_spawn_world_asset(rock_path, Vector3(23, 0, 8), 3.2, 0.4)
+	_spawn_world_asset(rock_path, Vector3(-31, 0, 22), 2.8, -0.8)
+	_spawn_world_asset(shrub_path, Vector3(6, 0, 28), 4.0, 0.2)
+	_spawn_world_asset(fern_path, Vector3(8, 0, 29), 3.5, -0.4)
 
 	# Vegetation clusters are grouped around the perimeter and POI edges, leaving
 	# the main road network and combat lanes readable on a mobile screen.
@@ -1008,12 +1017,13 @@ func _spawn_world_assets() -> void:
 		Vector3(16, 0, -39), Vector3(19, 0, -37), Vector3(22, 0, -40)
 	]
 	for i in range(undergrowth.size()):
-		_spawn_world_asset("res://assets/models/world/bush.glb", undergrowth[i], 2.0 + float(i % 3) * 0.28, float(i) * 0.63)
+		var vegetation_path := fern_path if i % 4 == 0 else shrub_path
+		_spawn_world_asset(vegetation_path, undergrowth[i], 2.0 + float(i % 3) * 0.28, float(i) * 0.63)
 
 	# Small environmental landmarks make the settlement feel inhabited before the outbreak.
 	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(-7, 0, -28), 1.18, -1.2, Vector3(1.35, 1.2, 2.25), 0.36)
-	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(-40, 0, -5), 2.3, 0.7)
-	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(39, 0, 12), 2.1, -0.35)
+	_spawn_world_asset(rock_path, Vector3(-40, 0, -5), 2.3, 0.7)
+	_spawn_world_asset(rock_path, Vector3(39, 0, 12), 2.1, -0.35)
 	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(26, 0, 21), 3.2, 0.2)
 	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(27.1, 0, 20.7), 3.2, -0.4)
 
@@ -1042,6 +1052,12 @@ func _world_asset_target_size(path: String) -> Vector3:
 		return Vector3(4.5, 8.0, 4.5)
 	if path.contains("tree_default"):
 		return Vector3(4.2, 7.5, 4.2)
+	if path.contains("shrub"):
+		return Vector3(1.8, 1.2, 1.8)
+	if path.contains("fern"):
+		return Vector3(1.6, 1.1, 1.6)
+	if path.contains("mossy_rock"):
+		return Vector3(2.0, 1.2, 1.8)
 	if path.contains("barrel"):
 		return Vector3(0.62, 0.90, 0.62)
 	if path.contains("bush"):

@@ -4,7 +4,15 @@ class_name IslandChunkStreamer
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const CHUNK_SIZE := 64.0
 const GRID_CELLS := 16
-var view_radius := 2
+const BIOME_TEXTURE_INDEX := {
+    "coast": 0,
+    "forest": 1,
+    "meadow": 2,
+    "highlands": 3,
+    "swamp": 4,
+    "industrial": 5
+}
+var view_radius := 3
 const ISLAND_RADIUS := 980.0
 var target: Node3D
 var chunks: Dictionary = {}
@@ -122,19 +130,17 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_normals()
     surface.generate_tangents()
     var mesh := surface.commit()
-    # Use the built-in mobile-friendly material for the terrain surface.
-    var ground_albedo: Texture2D = load("res://assets/textures/pbr/forest_soil_albedo.png") as Texture2D
-    var ground_normal: Texture2D = load("res://assets/textures/pbr/forest_soil_normal.png") as Texture2D
-    var ground_roughness: Texture2D = load("res://assets/textures/pbr/forest_soil_roughness.png") as Texture2D
-    var terrain_material := StandardMaterial3D.new()
-    terrain_material.vertex_color_use_as_albedo = true
-    terrain_material.albedo_texture = ground_albedo
-    terrain_material.normal_enabled = ground_normal != null
-    terrain_material.normal_texture = ground_normal
-    terrain_material.roughness_texture = ground_roughness
-    terrain_material.uv1_scale = Vector3(15.0, 15.0, 1.0)
-    terrain_material.roughness = 1.0
-    terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    # One shared shader blends the available PBR ground sets by biome ID.
+    # This avoids drawing six separate terrain meshes on mobile hardware.
+    var terrain_shader := load("res://shaders/terrain_biome.gdshader") as Shader
+    var terrain_material := ShaderMaterial.new()
+    terrain_material.shader = terrain_shader
+    terrain_material.set_shader_parameter("coast_texture", load("res://assets/textures/pbr/sand_albedo.png"))
+    terrain_material.set_shader_parameter("forest_texture", load("res://assets/textures/pbr/forest_soil_albedo.png"))
+    terrain_material.set_shader_parameter("meadow_texture", load("res://assets/textures/ground_albedo.png"))
+    terrain_material.set_shader_parameter("highlands_texture", load("res://assets/textures/pbr/concrete_albedo.png"))
+    terrain_material.set_shader_parameter("swamp_texture", load("res://assets/textures/pbr/forest_soil_albedo.png"))
+    terrain_material.set_shader_parameter("industrial_texture", load("res://assets/textures/pbr/asphalt_albedo.png"))
     mesh.surface_set_material(0, terrain_material)
 
     var instance := MeshInstance3D.new()
@@ -165,9 +171,9 @@ func _vertex(surface: SurfaceTool, p: Vector3, chunk_origin: Vector3) -> void:
     var world_z := p.z + chunk_origin.z
     var distance := Vector2(world_x, world_z).length()
     var biome := BiomeCatalogScript.biome_at(world_x, world_z, p.y, distance)
-    var color: Color = BiomeCatalogScript.BIOMES[biome]["color"]
-    var beach_mask := 1.0 if biome == "coast" else 0.0
-    surface.set_color(Color(color.r, color.g, color.b, beach_mask))
+    var biome_index := float(BIOME_TEXTURE_INDEX.get(biome, 1)) / 5.0
+    # Red channel carries a stable biome ID for the terrain shader.
+    surface.set_color(Color(biome_index, 0.0, 0.0, 1.0))
     surface.set_uv(Vector2(world_x / CHUNK_SIZE, world_z / CHUNK_SIZE))
     surface.add_vertex(p)
 

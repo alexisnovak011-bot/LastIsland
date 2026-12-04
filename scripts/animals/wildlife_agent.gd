@@ -85,13 +85,24 @@ func _build_placeholder_model() -> void:
     mesh.radius = 0.30 if species == "deer" else 0.27
     mesh.height = 1.15 if species == "deer" else 0.88
     body.mesh = mesh
-    body.rotation.z = PI * 0.5
+    body.rotation.x = PI * 0.5
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.42, 0.29, 0.17) if species == "deer" else Color(0.55, 0.52, 0.42)
     mat.roughness = 0.95
     body.material_override = mat
     body.position.y = dimensions.y * 0.52
     add_child(body)
+    for leg_x in [-0.19, 0.19]:
+        for leg_z in [-0.34, 0.34]:
+            var leg := MeshInstance3D.new()
+            var leg_mesh := CylinderMesh.new()
+            leg_mesh.top_radius = 0.055
+            leg_mesh.bottom_radius = 0.075
+            leg_mesh.height = 0.48 if species == "deer" else 0.34
+            leg.mesh = leg_mesh
+            leg.material_override = mat
+            leg.position = Vector3(leg_x, leg_mesh.height * 0.5, leg_z)
+            add_child(leg)
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
     head_mesh.radius = 0.22 if species == "deer" else 0.18

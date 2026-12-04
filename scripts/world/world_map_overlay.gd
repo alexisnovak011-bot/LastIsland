@@ -15,6 +15,8 @@ var has_selected_marker := false
 var map_center := Vector2.ZERO
 var map_draw_radius := 1.0
 var close_rect := Rect2()
+var zoom_in_rect := Rect2()
+var zoom_out_rect := Rect2()
 var _is_pointer_down := false
 var _did_drag := false
 var _press_position := Vector2.ZERO
@@ -109,6 +111,12 @@ func _draw() -> void:
     close_rect = Rect2(panel_position + Vector2(panel_size.x - 48.0, 10.0), Vector2(36.0, 36.0))
     draw_rect(close_rect, Color(0.28, 0.12, 0.10, 0.95), true)
     draw_string(font, close_rect.position + Vector2(11, 25), "×", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+    zoom_in_rect = Rect2(panel_position + Vector2(panel_size.x - 112.0, 58.0), Vector2(36.0, 30.0))
+    zoom_out_rect = Rect2(panel_position + Vector2(panel_size.x - 70.0, 58.0), Vector2(36.0, 30.0))
+    draw_rect(zoom_in_rect, Color(0.13, 0.20, 0.17, 0.96), true)
+    draw_rect(zoom_out_rect, Color(0.13, 0.20, 0.17, 0.96), true)
+    draw_string(font, zoom_in_rect.position + Vector2(12, 22), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+    draw_string(font, zoom_out_rect.position + Vector2(13, 21), "−", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 
 func _world_to_map(position: Vector2) -> Vector2:
     var scale_value := map_draw_radius / 500.0
@@ -162,6 +170,14 @@ func _gui_input(event: InputEvent) -> void:
 func _pointer_down(position: Vector2) -> void:
     if close_rect.has_point(position):
         hide()
+        return
+    if zoom_in_rect.has_point(position):
+        zoom = clampf(zoom * 1.18, 0.65, 2.2)
+        queue_redraw()
+        return
+    if zoom_out_rect.has_point(position):
+        zoom = clampf(zoom / 1.18, 0.65, 2.2)
+        queue_redraw()
         return
     if position.distance_to(map_center) <= map_draw_radius:
         _is_pointer_down = true

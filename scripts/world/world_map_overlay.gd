@@ -24,6 +24,7 @@ func setup(world_node: Node) -> void:
     world = world_node
     mouse_filter = Control.MOUSE_FILTER_STOP
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _load_markers()
     queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -120,7 +121,16 @@ func _map_to_world(position: Vector2) -> Vector2:
 func _gui_input(event: InputEvent) -> void:
     if event is InputEventMouseButton:
         var mouse := event as InputEventMouseButton
-        if mouse.button_index == MOUSE_BUTTON_WHEEL_UP and mouse.pressed:
+        if mouse.button_index == MOUSE_BUTTON_RIGHT and mouse.pressed:
+            if not user_markers.is_empty():
+                user_markers.pop_back()
+                has_selected_marker = not user_markers.is_empty()
+                if has_selected_marker:
+                    selected_marker = user_markers.back()
+                _save_markers()
+                queue_redraw()
+            accept_event()
+        elif mouse.button_index == MOUSE_BUTTON_WHEEL_UP and mouse.pressed:
             zoom = clampf(zoom * 1.12, 0.65, 2.2)
             queue_redraw()
             accept_event()
@@ -178,5 +188,30 @@ func _pointer_up(position: Vector2) -> void:
                 user_markers.pop_front()
             selected_marker = marker
             has_selected_marker = true
+            _save_markers()
             queue_redraw()
     _pointer_down = false
+
+func _load_markers() -> void:
+    var path := "user://world_map_markers.json"
+    if not FileAccess.file_exists(path):
+        return
+    var file := FileAccess.open(path, FileAccess.READ)
+    if file == null:
+        return
+    var parsed: Variant = JSON.parse_string(file.get_as_text())
+    if parsed is Array:
+        for entry in parsed:
+            if entry is Array and entry.size() >= 2:
+                user_markers.append(Vector2(float(entry[0]), float(entry[1])))
+    if not user_markers.is_empty():
+        selected_marker = user_markers.back()
+        has_selected_marker = true
+
+func _save_markers() -> void:
+    var payload: Array = []
+    for marker in user_markers:
+        payload.append([marker.x, marker.y])
+    var file := FileAccess.open("user://world_map_markers.json", FileAccess.WRITE)
+    if file != null:
+        file.store_string(JSON.stringify(payload))

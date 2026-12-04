@@ -88,7 +88,8 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 	if is_instance_valid(season_manager):
-		season_manager.call("update_time", day_time, _biome_temperature_at_player())
+		var region_season := BiomeCatalogScript.season_at(player.global_position.x, player.global_position.z) if is_instance_valid(player) else "spring"
+		season_manager.call("update_region", day_time, region_season, _biome_temperature_at_player())
 	if is_instance_valid(survival_system):
 		survival_system.call("update_survival", delta, day_time, str(season_manager.get("season_id")), current_biome_id, float(season_manager.get("ambient_temperature")), weather_is_raining, _is_player_sheltered(), player)
 	if is_instance_valid(crafting_system) and is_instance_valid(inventory_system):
@@ -310,8 +311,8 @@ func _spawn_island_pois() -> void:
 	for i in range(8):
 		var angle := TAU * float(i) / 8.0 + 0.22
 		var radius := 135.0 + float((i * 73) % 195)
-		var px := cos(angle) * radius
-		var pz := sin(angle) * radius
+		var px := 260.0 if i == 7 else cos(angle) * radius
+		var pz := 130.0 if i == 7 else sin(angle) * radius
 		var ground_y := float(chunk_streamer.call("height_at", px, pz))
 		var base := Vector3(px, ground_y, pz)
 		poi_positions.append(base)

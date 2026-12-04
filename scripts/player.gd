@@ -1,0 +1,432 @@
+extends CharacterBody3D
+
+const CharacterVisualScript = preload("res://scripts/character_visual.gd")
+const SURVIVOR_MODEL_PATH: String = "res://assets/models/player/survivor_soldier.glb"
+
+var world
+var camera_pivot: Node3D
+var camera: Camera3D
+var camera_arm: SpringArm3D
+var aiming: bool = false
+var look_sensitivity: float = 0.0040
+var aim_look_sensitivity: float = 0.0024
+var invert_look_y: bool = false
+var health: float = 100.0
+var hunger: float = 100.0
+var thirst: float = 100.0
+var stamina: float = 100.0
+var has_axe: bool = false
+var speed: float = 5.2
+var sprint_speed: float = 8.0
+var crouch_speed: float = 2.2
+var gravity: float = 9.8
+var yaw: float = 0.0
+var pitch: float = -0.12
+var hud_ref: Control
+var footstep_clock: float = 0.0
+var footstep_interval: float = 0.42
+var character_visual: Node3D
+var first_person_rig: Node3D
+var first_person_weapon: Node3D
+var body_collision: CollisionShape3D
+var body_capsule: CapsuleShape3D
+var player_animation_player: AnimationPlayer
+var player_model_loaded: bool = false
+var player_one_shot: String = ""
+var last_on_floor: bool = true
+var was_crouching: bool = false
+var death_animation_started: bool = false
+var weapon_recoil: float = 0.0
+var camera_bob_time: float = 0.0
+var gyro_enabled: bool = false
+var gyro_sensitivity: float = 1.0
+
+func setup(world_node: Node) -> void:
+    world = world_node
+    body_collision = CollisionShape3D.new()
+    body_capsule = CapsuleShape3D.new()
+    body_capsule.radius = 0.42
+    body_capsule.height = 1.8
+    body_collision.shape = body_capsule
+    body_collision.position.y = 0.9
+    add_child(body_collision)
+
+    character_visual = Node3D.new()
+    character_visual.name = "SurvivorVisual"
+    add_child(character_visual)
+    _create_survivor_model()
+
+    camera_pivot = Node3D.new()
+    camera_pivot.position.y = 1.55
+    add_child(camera_pivot)
+    camera_arm = SpringArm3D.new()
+    camera_arm.name = "ThirdPersonCameraArm"
+    camera_arm.spring_length = 4.6
+    camera_arm.margin = 0.22
+    camera_arm.collision_mask = 1
+    camera_arm.position = Vector3(0.48, 0.0, 0.0)
+    camera_pivot.add_child(camera_arm)
+    camera = Camera3D.new()
+    camera.name = "GameplayCamera"
+    camera.current = true
+    camera.fov = 76.0
+    camera.position = Vector3(0, 0, 0.12)
+    camera_arm.add_child(camera)
+
+    first_person_rig = Node3D.new()
+    first_person_rig.name = "FirstPersonArms"
+    camera.add_child(first_person_rig)
+    _build_first_person_arms()
+    first_person_rig.visible = false
+    add_to_group("player")
+
+func _create_survivor_model() -> void:
+    var packed_model: PackedScene = load(SURVIVOR_MODEL_PATH) as PackedScene
+    if packed_model != null:
+        var model_instance: Node3D = packed_model.instantiate() as Node3D
+        if model_instance != null:
+            model_instance.name = "AnimatedSurvivor"
+            model_instance.rotation.y = PI
+            character_visual.add_child(model_instance)
+            player_animation_player = _find_animation_player(model_instance)
+            player_model_loaded = player_animation_player != null and player_animation_player.get_animation_list().size() > 0
+            if player_model_loaded:
+                player_animation_player.animation_finished.connect(_on_player_animation_finished)
+                _play_player_clip("Idle", true)
+            else:
+                model_instance.queue_free()
+
+    if not player_model_loaded:
+        character_visual.set_script(CharacterVisualScript)
+        character_visual.call("configure", false, "survivor")
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node as AnimationPlayer
+    for child in node.get_children():
+        var found: AnimationPlayer = _find_animation_player(child)
+        if found != null:
+            return found
+    return null
+
+func _has_player_animation(animation_name: String) -> bool:
+    return player_animation_player != null and player_animation_player.has_animation(animation_name)
+
+func _play_player_clip(animation_name: String, looping: bool, blend: float = 0.12) -> bool:
+    if not _has_player_animation(animation_name):
+        return false
+    var clip: Animation = player_animation_player.get_animation(animation_name)
+    clip.loop_mode = Animation.LOOP_LINEAR if looping else Animation.LOOP_NONE
+    if player_animation_player.current_animation == animation_name and player_animation_player.is_playing():
+        return true
+    player_animation_player.play(animation_name, blend)
+    player_one_shot = "" if looping else animation_name
+    return true
+
+func _on_player_animation_finished(animation_name: StringName) -> void:
+    if player_one_shot == String(animation_name):
+        player_one_shot = ""
+
+func _update_player_animation(horizontal_speed: float, moving_fast: bool, crouching: bool) -> void:
+    if not player_model_loaded or player_one_shot != "":
+        return
+    if not is_on_floor():
+        if not _play_player_clip("Jump_Idle", true):
+            _play_player_clip("Jump", true)
+        return
+    if crouching:
+        if not _play_player_clip("Duck", true):
+            _play_player_clip("Idle", true)
+        return
+    if horizontal_speed > 0.45:
+        if moving_fast:
+            if not _play_player_clip("Run_Gun", true):
+                _play_player_clip("Run", true)
+        else:
+            if not _play_player_clip("Walk", true):
+                _play_player_clip("Run", true)
+        return
+    _play_player_clip("Idle", true)
+
+func _physics_process(delta: float) -> void:
+    if world.game_over or death_animation_started:
+        return
+
+    var input_dir: Vector2 = Vector2.ZERO
+    input_dir.x = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+    input_dir.y = Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+    if world.hud:
+        input_dir += world.hud.joystick_vector
+    input_dir = input_dir.limit_length()
+
+    var crouching: bool = Input.is_key_pressed(KEY_C) or (world.hud != null and world.hud.crouch_pressed)
+    var moving_fast: bool = Input.is_key_pressed(KEY_SHIFT) or (world.hud != null and world.hud.sprint_pressed)
+    if crouching or stamina <= 1.0 or input_dir.length() < 0.1:
+        moving_fast = false
+    if moving_fast:
+        stamina = maxf(0.0, stamina - delta * 15.0)
+    else:
+        stamina = minf(100.0, stamina + delta * (9.0 if input_dir.length() > 0.1 else 15.0))
+    var move_speed: float = crouch_speed if crouching else (sprint_speed if moving_fast else speed)
+
+    if crouching != was_crouching:
+        body_capsule.height = 1.25 if crouching else 1.8
+        body_collision.position.y = 0.625 if crouching else 0.9
+        camera_pivot.position.y = 1.12 if crouching else 1.55
+        was_crouching = crouching
+
+    # Smooth body and camera response while keeping movement aligned to the intended heading.
+    rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 15.0))
+    camera_pivot.rotation.x = lerp_angle(camera_pivot.rotation.x, pitch, minf(1.0, delta * 13.0))
+    var target_fov: float = 48.0 if aiming and first_person_rig.visible else (60.0 if aiming else (72.0 if first_person_rig.visible else 76.0))
+    camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 9.0))
+    var target_arm_length: float = 0.0 if first_person_rig.visible else (2.65 if aiming else 4.6)
+    var target_arm_offset: float = 0.0 if first_person_rig.visible else (0.30 if aiming else 0.48)
+    camera_arm.spring_length = lerpf(camera_arm.spring_length, target_arm_length, minf(1.0, delta * 9.0))
+    camera_arm.position.x = lerpf(camera_arm.position.x, target_arm_offset, minf(1.0, delta * 9.0))
+    var basis: Basis = Basis(Vector3.UP, yaw)
+    var dir: Vector3 = (basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+    if not is_on_floor():
+        velocity.y -= gravity * delta
+    else:
+        velocity.y = -0.2
+    var acceleration: float = 18.0 if input_dir.length() > 0.05 else 22.0
+    velocity.x = move_toward(velocity.x, dir.x * move_speed, acceleration * delta)
+    velocity.z = move_toward(velocity.z, dir.z * move_speed, acceleration * delta)
+
+    var jump_pressed: bool = Input.is_action_just_pressed("jump") or (world.hud and world.hud.jump_just_pressed)
+    if jump_pressed and is_on_floor() and not crouching:
+        velocity.y = 5.2
+        _play_player_clip("Jump", false, 0.06)
+
+    move_and_slide()
+    var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
+
+    if player_model_loaded:
+        if last_on_floor and not is_on_floor():
+            _play_player_clip("Jump", false, 0.06)
+        elif not last_on_floor and is_on_floor() and _has_player_animation("Jump_Land"):
+            _play_player_clip("Jump_Land", false, 0.06)
+        _update_player_animation(horizontal_speed, moving_fast, crouching)
+    elif is_instance_valid(character_visual) and character_visual.has_method("animate"):
+        character_visual.call("animate", delta, horizontal_speed, horizontal_speed > 0.45 and is_on_floor(), false)
+    last_on_floor = is_on_floor()
+
+    if is_on_floor() and horizontal_speed > 1.0:
+        footstep_clock -= delta
+        footstep_interval = 0.31 if moving_fast else (0.58 if crouching else 0.46)
+        if footstep_clock <= 0.0:
+            var surface: String = "grass"
+            if absf(global_position.z - 11.0) < 2.2 and absf(global_position.x) < 19.0:
+                surface = "concrete"
+            elif world.av_director != null and int(world.av_director.get("weather_index")) == 2:
+                surface = "sand"
+            if world.av_director != null:
+                world.av_director.call("play_step", global_position, surface)
+            if world.has_method("notify_noise"):
+                world.notify_noise(global_position, 6.0 if moving_fast else (1.8 if crouching else 3.2))
+            footstep_clock = footstep_interval
+    else:
+        footstep_clock = minf(footstep_clock, 0.12)
+
+    if world.hud:
+        world.hud.jump_just_pressed = false
+        if world.hud.reload_just_pressed:
+            world.reload_weapon()
+            world.hud.reload_just_pressed = false
+        if world.hud.switch_weapon_just_pressed:
+            world.switch_weapon()
+            world.hud.switch_weapon_just_pressed = false
+    if Input.is_action_just_pressed("reload"):
+        world.reload_weapon()
+    if Input.is_action_just_pressed("switch_weapon"):
+        world.switch_weapon()
+    if Input.is_action_just_pressed("interact") or (world.hud and world.hud.interact_just_pressed):
+        world.gather_nearest()
+        if world.hud:
+            world.hud.interact_just_pressed = false
+    if Input.is_action_just_pressed("attack") or (world.hud and world.hud.attack_just_pressed):
+        world.attack()
+        if world.hud:
+            world.hud.attack_just_pressed = false
+    if Input.is_key_pressed(KEY_F) or (world.hud and (world.hud.weapon_pressed or world.hud.weapon_just_pressed)):
+        world.fire_weapon()
+        if world.hud:
+            world.hud.weapon_just_pressed = false
+    if Input.is_action_just_pressed("toggle_camera") or (world.hud and world.hud.camera_just_pressed):
+        toggle_camera()
+        if world.hud:
+            world.hud.camera_just_pressed = false
+    if Input.is_action_just_pressed("ui_cancel"):
+        world.save_game()
+
+func _process(delta: float) -> void:
+    if gyro_enabled and OS.has_feature("mobile") and not world.game_over:
+        var gyro_rate: Vector3 = Input.get_gyroscope()
+        if gyro_rate.length() > 0.015:
+            yaw -= gyro_rate.y * gyro_sensitivity * delta
+            pitch = clampf(pitch + gyro_rate.x * gyro_sensitivity * delta, -0.9, 0.55)
+    weapon_recoil = move_toward(weapon_recoil, 0.0, delta * 2.8)
+    if is_instance_valid(first_person_rig) and first_person_rig.visible:
+        var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
+        camera_bob_time += delta * (10.0 if horizontal_speed > 3.0 else 6.0)
+        var bob_strength: float = 0.012 if horizontal_speed > 0.5 else 0.002
+        first_person_rig.position = Vector3(sin(camera_bob_time) * bob_strength, absf(cos(camera_bob_time)) * bob_strength, weapon_recoil * 0.025)
+
+func apply_recoil() -> void:
+    weapon_recoil = minf(1.0, weapon_recoil + (0.28 if aiming else 0.18))
+    pitch = clampf(pitch - (0.012 if aiming else 0.018), -0.9, 0.55)
+
+func look_drag(delta_pixels: Vector2) -> void:
+    var sensitivity: float = aim_look_sensitivity if aiming else look_sensitivity
+    var vertical_direction: float = 1.0 if invert_look_y else -1.0
+    yaw -= delta_pixels.x * sensitivity
+    pitch = clampf(pitch + delta_pixels.y * sensitivity * vertical_direction, -0.9, 0.55)
+
+func configure_look(normal_sensitivity: float, scoped_sensitivity: float, invert_y: bool) -> void:
+    look_sensitivity = clampf(normal_sensitivity, 0.001, 0.012)
+    aim_look_sensitivity = clampf(scoped_sensitivity, 0.0008, 0.008)
+    invert_look_y = invert_y
+
+func configure_gyro(enabled: bool, sensitivity: float) -> void:
+    gyro_enabled = enabled
+    gyro_sensitivity = clampf(sensitivity, 0.2, 3.0)
+
+func toggle_camera() -> void:
+    var entering_first_person: bool = not first_person_rig.visible
+    if entering_first_person:
+        camera_arm.spring_length = 0.0
+        camera_arm.position.x = 0.0
+        camera_pivot.position.y = 1.12 if was_crouching else 1.62
+        character_visual.visible = false
+        first_person_rig.visible = true
+        aiming = false
+        if is_instance_valid(world.hud) and world.hud.has_method("reset_aim"):
+            world.hud.reset_aim()
+    else:
+        camera_arm.spring_length = 4.6
+        camera_arm.position.x = 0.48
+        camera_pivot.position.y = 1.12 if was_crouching else 1.55
+        character_visual.visible = true
+        first_person_rig.visible = false
+    if is_instance_valid(world.hud) and world.hud.has_method("set_camera_mode"):
+        world.hud.set_camera_mode(entering_first_person)
+
+func set_aiming(enabled: bool) -> void:
+    aiming = enabled
+
+func play_melee_attack() -> void:
+    if player_model_loaded:
+        _play_player_clip("Punch", false, 0.06)
+    elif is_instance_valid(character_visual) and character_visual.has_method("animate"):
+        character_visual.call("animate", 0.016, 0.0, false, true)
+
+func play_weapon_action() -> void:
+    if not player_model_loaded:
+        return
+    var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
+    if horizontal_speed > 3.0 and _has_player_animation("Run_Shoot"):
+        _play_player_clip("Run_Shoot", false, 0.05)
+    elif horizontal_speed > 0.45 and _has_player_animation("Walk_Shoot"):
+        _play_player_clip("Walk_Shoot", false, 0.05)
+    elif not _play_player_clip("Idle_Shoot", false, 0.05):
+        _play_player_clip("Punch", false, 0.05)
+
+func play_reload_animation() -> void:
+    if not player_model_loaded:
+        return
+    if _has_player_animation("Reload"):
+        _play_player_clip("Reload", false, 0.08)
+    elif _has_player_animation("Reload_Rifle"):
+        _play_player_clip("Reload_Rifle", false, 0.08)
+    elif _has_player_animation("Reload_Pistol"):
+        _play_player_clip("Reload_Pistol", false, 0.08)
+
+func take_damage(amount: float) -> void:
+    health = maxf(0.0, health - amount)
+    if health <= 0.0:
+        if player_model_loaded and _has_player_animation("Death"):
+            death_animation_started = true
+            _play_player_clip("Death", false, 0.08)
+        return
+    if player_model_loaded and _has_player_animation("HitReact"):
+        _play_player_clip("HitReact", false, 0.05)
+
+func heal(amount: float) -> void:
+    health = minf(100.0, health + amount)
+
+func _build_first_person_arms() -> void:
+    var sleeve_material: StandardMaterial3D = StandardMaterial3D.new()
+    sleeve_material.albedo_color = Color(0.18, 0.22, 0.20)
+    sleeve_material.roughness = 0.95
+    var skin_material: StandardMaterial3D = StandardMaterial3D.new()
+    skin_material.albedo_color = Color(0.43, 0.32, 0.24)
+    skin_material.roughness = 0.92
+    for side: float in [-1.0, 1.0]:
+        var arm: MeshInstance3D = MeshInstance3D.new()
+        var arm_mesh: CapsuleMesh = CapsuleMesh.new()
+        arm_mesh.radius = 0.095
+        arm_mesh.height = 0.48
+        arm.mesh = arm_mesh
+        arm.position = Vector3(side * 0.28, -0.34, -0.42)
+        arm.rotation.z = side * -0.52
+        arm.material_override = sleeve_material
+        first_person_rig.add_child(arm)
+        var hand: MeshInstance3D = MeshInstance3D.new()
+        var hand_mesh: SphereMesh = SphereMesh.new()
+        hand_mesh.radius = 0.09
+        hand_mesh.height = 0.16
+        hand.mesh = hand_mesh
+        hand.position = Vector3(side * 0.39, -0.19, -0.64)
+        hand.material_override = skin_material
+        first_person_rig.add_child(hand)
+
+    set_weapon_model("rifle")
+
+func set_weapon_model(weapon_name: String) -> void:
+    if is_instance_valid(first_person_weapon):
+        first_person_weapon.queue_free()
+        first_person_weapon = null
+    var model_path: String = "res://assets/models/weapons/assault_rifle.glb"
+    if weapon_name == "pistol":
+        model_path = "res://assets/models/weapons/pistol.glb"
+    if weapon_name == "shotgun":
+        # The supplied project has no shotgun model; create an original low-poly silhouette.
+        var shotgun_root := Node3D.new()
+        shotgun_root.name = "ProceduralShotgun"
+        var stock := MeshInstance3D.new()
+        var stock_mesh := BoxMesh.new()
+        stock_mesh.size = Vector3(0.13, 0.13, 0.68)
+        stock.mesh = stock_mesh
+        var metal := StandardMaterial3D.new()
+        metal.albedo_color = Color(0.12, 0.14, 0.14)
+        stock.material_override = metal
+        stock.position = Vector3(0.0, 0.0, -0.15)
+        shotgun_root.add_child(stock)
+        var barrel := MeshInstance3D.new()
+        var barrel_mesh := CylinderMesh.new()
+        barrel_mesh.top_radius = 0.035
+        barrel_mesh.bottom_radius = 0.035
+        barrel_mesh.height = 0.78
+        barrel.mesh = barrel_mesh
+        barrel.rotation.x = PI * 0.5
+        barrel.position = Vector3(0.0, 0.06, -0.55)
+        barrel.material_override = metal
+        shotgun_root.add_child(barrel)
+        shotgun_root.scale = Vector3.ONE * 0.75
+        shotgun_root.position = Vector3(0.18, -0.29, -0.62)
+        first_person_rig.add_child(shotgun_root)
+        first_person_weapon = shotgun_root
+        return
+    var packed_weapon: PackedScene = load(model_path) as PackedScene
+    if packed_weapon == null:
+        return
+    var instance: Node3D = packed_weapon.instantiate() as Node3D
+    if instance == null:
+        return
+    instance.name = "FirstPersonWeapon"
+    instance.scale = Vector3.ONE * (0.16 if weapon_name == "rifle" else 0.13)
+    instance.rotation.y = PI * 0.5
+    instance.position = Vector3(0.18, -0.29, -0.62)
+    first_person_rig.add_child(instance)
+    first_person_weapon = instance

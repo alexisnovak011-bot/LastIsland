@@ -1,0 +1,112 @@
+extends Node
+## Versioned slot storage for new systems. The existing survival_save.json
+## remains untouched and loadable during the migration.
+
+const SAVE_DIRECTORY: String = "user://saves"
+const SAVE_VERSION: int = 1
+
+func _ready() -> void:
+    _ensure_save_directory()
+
+func _ensure_save_directory() -> void:
+    var absolute_dir: String = ProjectSettings.globalize_path(SAVE_DIRECTORY)
+    DirAccess.make_dir_recursive_absolute(absolute_dir)
+
+func _is_valid_slot_id(slot_id: String) -> bool:
+    var expression := RegEx.new()
+    expression.compile("^[A-Za-z0-9_-]{1,32}$")
+    return expression.search(slot_id) != null
+
+func _slot_path(slot_id: String) -> String:
+    if not _is_valid_slot_id(slot_id):
+        return ""
+    return "%s/%s.json" % [SAVE_DIRECTORY, slot_id]
+
+func save_slot(slot_id: String, payload: Dictionary) -> Error:
+    var destination: String = _slot_path(slot_id)
+    if destination.is_empty():
+        EventBus.save_completed.emit(slot_id, false)
+        return ERR_INVALID_PARAMETER
+
+    _ensure_save_directory()
+    var data: Dictionary = {
+        "save_version": SAVE_VERSION,
+        "saved_at_unix": int(Time.get_unix_time_from_system()),
+        "payload": payload
+    }
+    var temporary_path: String = destination + ".tmp"
+    var file := FileAccess.open(temporary_path, FileAccess.WRITE)
+    if file == null:
+        var open_error: Error = FileAccess.get_open_error()
+        EventBus.save_completed.emit(slot_id, false)
+        return open_error
+
+    file.store_string(JSON.stringify(data))
+    file.flush()
+    var write_error: Error = file.get_error()
+    file.close()
+    if write_error != OK:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+        EventBus.save_completed.emit(slot_id, false)
+        return write_error
+
+    var absolute_destination: String = ProjectSettings.globalize_path(destination)
+    var absolute_temporary: String = ProjectSettings.globalize_path(temporary_path)
+    if FileAccess.file_exists(destination):
+        DirAccess.remove_absolute(absolute_destination)
+    var rename_error: Error = DirAccess.rename_absolute(absolute_temporary, absolute_destination)
+    EventBus.save_completed.emit(slot_id, rename_error == OK)
+    return rename_error
+
+func load_slot(slot_id: String) -> Dictionary:
+    var path: String = _slot_path(slot_id)
+    if path.is_empty() or not FileAccess.file_exists(path):
+        EventBus.load_completed.emit(slot_id, false)
+        return {}
+
+    var file := FileAccess.open(path, FileAccess.READ)
+    if file == null:
+        EventBus.load_completed.emit(slot_id, false)
+        return {}
+
+    var parsed: Variant = JSON.parse_string(file.get_as_text())
+    file.close()
+    if not (parsed is Dictionary):
+        EventBus.load_completed.emit(slot_id, false)
+        return {}
+
+    var data: Dictionary = parsed
+    if int(data.get("save_version", -1)) != SAVE_VERSION:
+        EventBus.load_completed.emit(slot_id, false)
+        return {}
+    var payload: Variant = data.get("payload", {})
+    if not (payload is Dictionary):
+        EventBus.load_completed.emit(slot_id, false)
+        return {}
+
+    EventBus.load_completed.emit(slot_id, true)
+    return payload
+
+func list_slots() -> PackedStringArray:
+    _ensure_save_directory()
+    var slots := PackedStringArray()
+    var directory := DirAccess.open(SAVE_DIRECTORY)
+    if directory == null:
+        return slots
+    directory.list_dir_begin()
+    var file_name: String = directory.get_next()
+    while not file_name.is_empty():
+        if not directory.current_is_dir() and file_name.ends_with(".json"):
+            slots.append(file_name.trim_suffix(".json"))
+        file_name = directory.get_next()
+    directory.list_dir_end()
+    slots.sort()
+    return slots
+
+func delete_slot(slot_id: String) -> Error:
+    var path: String = _slot_path(slot_id)
+    if path.is_empty():
+        return ERR_INVALID_PARAMETER
+    if not FileAccess.file_exists(path):
+        return ERR_FILE_NOT_FOUND
+    return DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

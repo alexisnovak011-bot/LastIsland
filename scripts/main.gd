@@ -1,0 +1,1676 @@
+extends Node3D
+
+const PlayerScript = preload("res://scripts/player.gd")
+const ZombieScript = preload("res://scripts/zombie.gd")
+const HUDScript = preload("res://scripts/mobile_hud.gd")
+const BuildingScript = preload("res://scripts/building_piece.gd")
+const AVDirectorScript = preload("res://scripts/av_director.gd")
+const NetworkSessionScript = preload("res://scripts/network_session.gd")
+const ChunkStreamerScript = preload("res://scripts/world/island_chunk_streamer.gd")
+const SeasonManagerScript = preload("res://scripts/world/season_manager.gd")
+const SurvivalSystemScript = preload("res://scripts/survival/survival_system.gd")
+const InventorySystemScript = preload("res://scripts/inventory/inventory_system.gd")
+const CraftingSystemScript = preload("res://scripts/crafting/crafting_system.gd")
+const ProgressionSystemScript = preload("res://scripts/progression/progression_system.gd")
+const WildlifeAgentScript = preload("res://scripts/animals/wildlife_agent.gd")
+const PerformanceManagerScript = preload("res://scripts/performance/mobile_performance_manager.gd")
+const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
+
+var player: Variant
+var hud: Variant
+var resources: Dictionary = {"wood": 0, "stone": 0, "berries": 0, "water": 0, "medkit": 0, "scrap": 0, "cloth": 0, "herbs": 0, "bandage": 0, "stone_axe": 0, "campfire": 0, "reinforced_wall": 0, "warm_jacket": 0, "meat": 0, "hide": 0, "rifle_ammo": 120, "pistol_ammo": 48, "shells": 20}
+var built_count: int = 0
+var day_time: float = 0.0
+var game_over: bool = false
+var resource_nodes: Array[Node3D] = []
+var zombies: Array = []
+var loot_containers: Array[Node3D] = []
+var network_session: Node
+var weapon_definitions: Dictionary = {
+	"rifle": {"name": "Штурмовая винтовка", "damage": 30.0, "interval": 0.105, "magazine": 30, "reserve_key": "rifle_ammo", "reload": 2.15, "range": 75.0},
+	"pistol": {"name": "Пистолет", "damage": 22.0, "interval": 0.28, "magazine": 12, "reserve_key": "pistol_ammo", "reload": 1.45, "range": 45.0},
+	"shotgun": {"name": "Дробовик", "damage": 13.0, "interval": 0.78, "magazine": 5, "reserve_key": "shells", "reload": 2.8, "range": 24.0}
+}
+var current_weapon: String = "rifle"
+var magazine_ammo: int = 30
+var magazine_ammo_by_weapon: Dictionary = {"rifle": 30, "pistol": 12, "shotgun": 5}
+var reload_timer: float = 0.0
+var is_reloading: bool = false
+var weapon_fire_cooldown: float = 0.0
+var build_rotation: float = 0.0
+var hud_update_clock: float = 0.0
+var zombie_spawn_serial: int = 0
+var zombie_wave_clock: float = 0.0
+var zombie_wave_index: int = 0
+const MAX_ACTIVE_ZOMBIES: int = 5
+var world_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var status_label: Label
+var sun_light: DirectionalLight3D
+var built_pieces: Array[Node3D] = []
+var environment_node: WorldEnvironment
+var av_director: Node3D
+var weather_tint: Color = Color.WHITE
+var weather_energy_multiplier: float = 1.0
+var _material_cache: Dictionary = {}
+var chunk_streamer: Node3D
+var season_manager: Node
+var survival_system: Node
+var inventory_system: Node
+var crafting_system: Node
+var progression_system: Node
+var performance_manager: Node
+var wildlife_agents: Array[Node3D] = []
+var campfires: Array[Node3D] = []
+var current_biome_id: String = "meadow"
+var weather_is_raining: bool = false
+var wildlife_spawn_clock: float = 0.0
+
+func _ready() -> void:
+	# Fixed world seed keeps POI/resource placement consistent across LAN clients in this prototype.
+	world_rng.seed = 8262026
+	GameState.begin_session(world_rng.seed, self)
+	_make_world()
+	_create_gameplay_systems()
+	_make_av_director()
+	await _make_player()
+	_make_hud()
+	network_session = Node.new()
+	network_session.name = "NetworkSession"
+	network_session.set_script(NetworkSessionScript)
+	add_child(network_session)
+	network_session.call("setup", self, player)
+	_spawn_resources()
+	_spawn_wildlife()
+	_spawn_zombies()
+	_update_hud()
+
+func _process(delta: float) -> void:
+	if game_over:
+		return
+	if is_instance_valid(season_manager):
+		season_manager.call("update_time", day_time, _biome_temperature_at_player())
+	if is_instance_valid(survival_system):
+		survival_system.call("update_survival", delta, day_time, str(season_manager.get("season_id")), current_biome_id, float(season_manager.get("ambient_temperature")), weather_is_raining, _is_player_sheltered(), player)
+	if is_instance_valid(crafting_system) and is_instance_valid(inventory_system):
+		crafting_system.call("tick", delta, inventory_system)
+		_sync_legacy_resources_from_inventory()
+	_update_wildlife_spawns(delta)
+	if zombies.is_empty():
+		zombie_wave_clock += delta
+		if zombie_wave_clock >= 10.0:
+			_spawn_zombie_wave(true)
+	else:
+		zombie_wave_clock = 0.0
+	weapon_fire_cooldown = maxf(0.0, weapon_fire_cooldown - delta)
+	if is_reloading:
+		reload_timer = maxf(0.0, reload_timer - delta)
+		if reload_timer <= 0.0:
+			_finish_reload()
+	day_time += delta
+	GameState.set_world_time(day_time)
+	_update_day_night()
+	if is_instance_valid(av_director):
+		av_director.global_position = player.global_position
+	if player.hunger <= 0.0 or player.thirst <= 0.0:
+		player.take_damage(delta * 1.5)
+	if player.health <= 0.0:
+		_show_game_over()
+	hud_update_clock += delta
+	if hud and hud_update_clock >= 0.12:
+		hud_update_clock = 0.0
+		hud.set_stats(player.health, player.hunger, player.thirst, resources, int(day_time / 120.0) + 1, magazine_ammo, int(weapon_definitions[current_weapon]["magazine"]), current_weapon, int(resources.get(str(weapon_definitions[current_weapon]["reserve_key"]), 0)), player.stamina)
+		if hud.has_method("set_environment_status") and is_instance_valid(survival_system):
+			hud.call("set_environment_status", str(GameState.current_season_id), current_biome_id, survival_system.call("get_status"), float(inventory_system.call("get_weight")) if is_instance_valid(inventory_system) else 0.0, int(progression_system.get("level")) if is_instance_valid(progression_system) else 1)
+
+func _make_world() -> void:
+	var env: WorldEnvironment = WorldEnvironment.new()
+	env.name = "WorldEnvironment"
+	var environment: Environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.075, 0.19, 0.34)
+	sky_material.sky_horizon_color = Color(0.62, 0.72, 0.79)
+	sky_material.ground_bottom_color = Color(0.10, 0.13, 0.12)
+	sky_material.ground_horizon_color = Color(0.48, 0.52, 0.47)
+	sky_material.sun_angle_max = 18.0
+	sky_material.sun_curve = 0.22
+	environment.sky.sky_material = sky_material
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.82
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Compatibility renderer is retained for broad Android support. Screen-space effects
+	# are intentionally avoided; surface detail comes from PBR textures and normal maps.
+	environment.glow_enabled = false
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.48, 0.55, 0.57)
+	environment.fog_density = 0.00115
+	environment.fog_sky_affect = 0.18
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.02
+	environment.adjustment_contrast = 1.075
+	environment.adjustment_saturation = 1.075
+	env.environment = environment
+	environment_node = env
+	add_child(env)
+
+	sun_light = DirectionalLight3D.new()
+	sun_light.rotation_degrees = Vector3(-48, -32, 0)
+	sun_light.light_energy = 1.32
+	sun_light.light_color = Color(1.0, 0.91, 0.79)
+	sun_light.shadow_enabled = true
+	sun_light.directional_shadow_max_distance = 88.0
+	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun_light.directional_shadow_split_1 = 0.08
+	sun_light.directional_shadow_split_2 = 0.22
+	sun_light.directional_shadow_split_3 = 0.48
+	sun_light.shadow_bias = 0.045
+	sun_light.shadow_normal_bias = 1.15
+	sun_light.light_angular_distance = 0.72
+	add_child(sun_light)
+
+	var ocean := MeshInstance3D.new()
+	ocean.name = "Island Ocean"
+	var ocean_mesh := PlaneMesh.new()
+	ocean_mesh.size = Vector2(2200.0, 2200.0)
+	ocean_mesh.subdivide_width = 96
+	ocean_mesh.subdivide_depth = 96
+	ocean.mesh = ocean_mesh
+	ocean.position.y = -0.72
+	var ocean_shader := load("res://assets/shaders/island_water.gdshader") as Shader
+	if ocean_shader != null:
+		var water_material := ShaderMaterial.new()
+		water_material.shader = ocean_shader
+		ocean.material_override = water_material
+	add_child(ocean)
+	_make_terrain_surface()
+	_make_island_boundary_ring()
+	# Scattered low-poly hills and ruined structures
+	for i in range(34):
+		var x: float = world_rng.randf_range(-43, 43)
+		var z: float = world_rng.randf_range(-43, 43)
+		if Vector2(x, z).length() < 7:
+			continue
+		var h: float = world_rng.randf_range(1.0, 4.5)
+		var rock_ground := float(chunk_streamer.call("height_at", x, z))
+		var rock: Node3D = _box(self, Vector3(x, rock_ground + h * 0.5, z), Vector3(world_rng.randf_range(2, 5), h, world_rng.randf_range(2, 5)), Color(0.38, 0.39, 0.34), true, "Ruin")
+		rock.rotation.y = world_rng.randf_range(0, TAU)
+	# A rusty shelter / landmark
+	var bunker_ground := float(chunk_streamer.call("height_at", 8.0, -9.0))
+	_box(self, Vector3(8, bunker_ground + 1.5, -9), Vector3(8, 3, 5), Color(0.34, 0.22, 0.15), true, "Abandoned bunker")
+	_box(self, Vector3(8, bunker_ground + 3.2, -9), Vector3(8.5, 0.35, 5.5), Color(0.20, 0.22, 0.20), false, "Roof")
+	for x in [-2.0, 2.0, 6.0, 10.0, 14.0, 18.0]:
+		var tree_z := -20.0 + sin(x) * 4.0
+		var tree_y := float(chunk_streamer.call("height_at", x, tree_z))
+		_make_tree(Vector3(x, tree_y, tree_z))
+	_make_ruin_details()
+	_make_island_roads_and_landmarks()
+	_spawn_world_assets()
+	_spawn_island_pois()
+	_make_grass_cover()
+
+
+func _make_island_boundary_ring() -> void:
+	var segments := 48
+	var radius := 915.0
+	var segment_length := TAU * radius / float(segments)
+	for i in range(segments):
+		var angle := TAU * float(i) / float(segments)
+		var position := Vector3(cos(angle) * radius, 2.0, sin(angle) * radius)
+		var boundary := StaticBody3D.new()
+		boundary.name = "Invisible Island Boundary"
+		boundary.position = position
+		boundary.rotation.y = -angle
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(2.5, 9.0, segment_length + 1.0)
+		collision.shape = shape
+		boundary.add_child(collision)
+		add_child(boundary)
+
+func _terrain_height(x: float, z: float) -> float:
+	# Low-amplitude rolling terrain: visually breaks the flat test-map silhouette
+	# while keeping existing POI and collision placement compatible.
+	var broad := sin(x * 0.075 + z * 0.028) * 0.16 + cos(z * 0.082 - x * 0.035) * 0.13
+	var ridge_a := exp(-((x + 31.0) * (x + 31.0) + (z + 28.0) * (z + 28.0)) / 250.0) * 0.48
+	var ridge_b := exp(-((x - 34.0) * (x - 34.0) + (z - 31.0) * (z - 31.0)) / 210.0) * 0.40
+	return broad + ridge_a + ridge_b
+
+func _make_terrain_surface() -> void:
+	chunk_streamer = Node3D.new()
+	chunk_streamer.name = "IslandChunkStreamer"
+	chunk_streamer.set_script(ChunkStreamerScript)
+	add_child(chunk_streamer)
+
+func _create_gameplay_systems() -> void:
+	season_manager = SeasonManagerScript.new()
+	season_manager.name = "SeasonManager"
+	add_child(season_manager)
+	season_manager.connect("season_changed", _on_season_changed)
+	survival_system = SurvivalSystemScript.new()
+	survival_system.name = "SurvivalSystem"
+	add_child(survival_system)
+	survival_system.connect("status_changed", _on_survival_status_changed)
+	inventory_system = InventorySystemScript.new()
+	inventory_system.name = "InventorySystem"
+	add_child(inventory_system)
+	inventory_system.connect("inventory_changed", _on_inventory_changed)
+	crafting_system = CraftingSystemScript.new()
+	crafting_system.name = "CraftingSystem"
+	add_child(crafting_system)
+	crafting_system.connect("recipe_completed", _on_recipe_completed)
+	progression_system = ProgressionSystemScript.new()
+	progression_system.name = "ProgressionSystem"
+	add_child(progression_system)
+	performance_manager = PerformanceManagerScript.new()
+	performance_manager.name = "MobilePerformanceManager"
+	add_child(performance_manager)
+	performance_manager.connect("quality_changed", _on_quality_changed)
+	for item_id in resources.keys():
+		inventory_system.call("add_item", str(item_id), int(resources[item_id]))
+
+func _on_survival_status_changed(data: Dictionary) -> void:
+	EventBus.player_stats_changed.emit(data)
+
+func _on_inventory_changed(items: Dictionary, weight: float) -> void:
+	EventBus.player_stats_changed.emit({"inventory":items, "inventory_weight":weight})
+
+func _on_recipe_completed(recipe_id: String, output_id: String, amount: int) -> void:
+	EventBus.recipe_crafted.emit(recipe_id, output_id, amount)
+	if is_instance_valid(hud):
+		hud.toast("Готово: %s ×%d" % [output_id, amount])
+	if is_instance_valid(progression_system):
+		progression_system.call("award", 6, "crafting:" + recipe_id)
+
+func _on_quality_changed(tier: int) -> void:
+	if is_instance_valid(chunk_streamer):
+		chunk_streamer.call("set_quality_tier", tier)
+	if is_instance_valid(sun_light):
+		sun_light.shadow_enabled = tier >= 1
+
+func _on_season_changed(season_id: String, ambient_temperature: float) -> void:
+	var season_was := str(GameState.current_season_id)
+	GameState.current_season_id = StringName(season_id)
+	if season_was != season_id and is_instance_valid(chunk_streamer):
+		chunk_streamer.call("set_season", season_id)
+	EventBus.season_changed.emit(StringName(season_was), StringName(season_id), 1.0)
+
+func _biome_temperature_at_player() -> float:
+	if not is_instance_valid(player):
+		return 0.0
+	var x: float = player.global_position.x
+	var z: float = player.global_position.z
+	var height := float(chunk_streamer.call("height_at", x, z)) if is_instance_valid(chunk_streamer) else 0.0
+	current_biome_id = BiomeCatalogScript.biome_at(x, z, height, Vector2(x, z).length())
+	return float(BiomeCatalogScript.BIOMES[current_biome_id]["temperature"]) - 12.0
+
+func _spawn_island_pois() -> void:
+	# Eight persistent landmarks spread across the 1.96 km island.
+	var poi_positions: Array[Vector3] = []
+	for i in range(8):
+		var angle := TAU * float(i) / 8.0 + 0.22
+		var radius := 270.0 + float((i * 137) % 390)
+		var px := cos(angle) * radius
+		var pz := sin(angle) * radius
+		var ground_y := float(chunk_streamer.call("height_at", px, pz))
+		var base := Vector3(px, ground_y, pz)
+		poi_positions.append(base)
+		var landmark_name: String = ["Северный лагерь", "Старая лесопилка", "Радиовышка", "Заброшенный склад", "Охотничий пост", "Южный блокпост", "Метеостанция", "Промышленный двор"][i]
+		var color := Color(0.30, 0.25, 0.18) if i % 2 == 0 else Color(0.31, 0.34, 0.32)
+		var building := Node3D.new()
+		building.name = landmark_name
+		building.position = base
+		building.set_meta("poi_id", "poi_%02d" % i)
+		add_child(building)
+		_box(building, Vector3(0, 1.25, -3.9), Vector3(10, 2.5, 0.2), color, true, "POI north wall")
+		_box(building, Vector3(0, 1.25, 3.9), Vector3(10, 2.5, 0.2), color, true, "POI south wall")
+		_box(building, Vector3(-4.9, 1.25, 0), Vector3(0.2, 2.5, 8), color, true, "POI west wall")
+		_box(building, Vector3(4.9, 1.25, -2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
+		_box(building, Vector3(4.9, 1.25, 2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
+		_box(building, Vector3(4.9, 2.45, 0), Vector3(0.2, 0.3, 2.8), color, true, "POI doorway lintel")
+		_box(building, Vector3(0, 2.65, 0), Vector3(10.8, 0.3, 8.8), Color(0.18, 0.20, 0.19), true, "POI roof")
+		_set_asset_visibility_range(building, 520.0)
+		if i == 2 or i == 6:
+			for level in range(4):
+				_box(self, base + Vector3(-7.0, 2.0 + float(level) * 2.1, -3.0), Vector3(0.35, 4.0, 0.35), Color(0.20, 0.21, 0.19), true, "Radio tower leg")
+			_box(self, base + Vector3(-7.0, 9.0, -3.0), Vector3(5.0, 0.25, 0.25), Color(0.20, 0.21, 0.19), true, "Radio antenna")
+		var crate := _make_supply_crate(base + Vector3(7.5, 0.65, 5.5))
+		crate.set_meta("poi_id", "poi_%02d_cache" % i)
+		for barrel_index in range(2):
+			_cylinder(self, base + Vector3(-6.5 + float(barrel_index) * 2.0, 0.65, 5.0), 0.48, 1.3, Color(0.34, 0.20, 0.13), true, "POI supply barrel")
+	var road_surface := SurfaceTool.new()
+	road_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for poi_position in poi_positions:
+		var poi_direction := Vector2(poi_position.x, poi_position.z).normalized()
+		var road_end := poi_direction * maxf(0.0, Vector2(poi_position.x, poi_position.z).length() - 12.0)
+		_add_road_strip(road_surface, Vector2.ZERO, road_end)
+	road_surface.generate_normals()
+	road_surface.generate_tangents()
+	var road_mesh := road_surface.commit()
+	road_mesh.surface_set_material(0, _mat(Color(0.22, 0.23, 0.21), "asphalt"))
+	var road_body := StaticBody3D.new()
+	road_body.name = "Island POI Roads"
+	var road_instance := MeshInstance3D.new()
+	road_instance.mesh = road_mesh
+	road_body.add_child(road_instance)
+	var road_collision := CollisionShape3D.new()
+	road_collision.shape = road_mesh.create_trimesh_shape()
+	road_body.add_child(road_collision)
+	add_child(road_body)
+
+func _add_road_strip(surface: SurfaceTool, start: Vector2, finish: Vector2) -> void:
+	var direction := (finish - start).normalized()
+	var side := Vector2(-direction.y, direction.x) * 2.4
+	var distance := start.distance_to(finish)
+	var segments := maxi(2, ceili(distance / 12.0))
+	for segment in range(segments):
+		var t0 := float(segment) / float(segments)
+		var t1 := float(segment + 1) / float(segments)
+		var center0 := start.lerp(finish, t0)
+		var center1 := start.lerp(finish, t1)
+		var left0 := center0 + side
+		var right0 := center0 - side
+		var left1 := center1 + side
+		var right1 := center1 - side
+		var y_left0 := float(chunk_streamer.call("height_at", left0.x, left0.y)) + 0.13
+		var y_right0 := float(chunk_streamer.call("height_at", right0.x, right0.y)) + 0.13
+		var y_left1 := float(chunk_streamer.call("height_at", left1.x, left1.y)) + 0.13
+		var y_right1 := float(chunk_streamer.call("height_at", right1.x, right1.y)) + 0.13
+		var a := Vector3(left0.x, y_left0, left0.y)
+		var b := Vector3(left1.x, y_left1, left1.y)
+		var c := Vector3(right0.x, y_right0, right0.y)
+		var d := Vector3(right1.x, y_right1, right1.y)
+		surface.set_uv(Vector2(t0 * distance / 8.0, 0.0))
+		surface.add_vertex(a)
+		surface.set_uv(Vector2(t1 * distance / 8.0, 0.0))
+		surface.add_vertex(b)
+		surface.set_uv(Vector2(t0 * distance / 8.0, 1.0))
+		surface.add_vertex(c)
+		surface.set_uv(Vector2(t0 * distance / 8.0, 1.0))
+		surface.add_vertex(c)
+		surface.set_uv(Vector2(t1 * distance / 8.0, 0.0))
+		surface.add_vertex(b)
+		surface.set_uv(Vector2(t1 * distance / 8.0, 1.0))
+		surface.add_vertex(d)
+
+func _is_player_sheltered() -> bool:
+	for piece in built_pieces:
+		if is_instance_valid(piece) and player.global_position.distance_to(piece.global_position) < 4.5:
+			return true
+	for fire in campfires:
+		if is_instance_valid(fire) and player.global_position.distance_to(fire.global_position) < 6.0:
+			return true
+	return false
+
+func _spawn_wildlife() -> void:
+	for i in range(8):
+		_spawn_one_wildlife(i)
+
+func _spawn_one_wildlife(serial: int) -> void:
+	var animal := CharacterBody3D.new()
+	animal.set_script(WildlifeAgentScript)
+	animal.set("species", "deer" if serial % 2 == 0 else "boar")
+	var animal_angle := world_rng.randf_range(0.0, TAU)
+	var animal_radius := world_rng.randf_range(55.0, 115.0)
+	var animal_x: float = player.global_position.x + cos(animal_angle) * animal_radius
+	var animal_z: float = player.global_position.z + sin(animal_angle) * animal_radius
+	var animal_y := float(chunk_streamer.call("height_at", animal_x, animal_z)) + 1.0
+	animal.position = Vector3(animal_x, animal_y, animal_z)
+	animal.set("target", player)
+	animal.connect("died", _on_wildlife_died)
+	add_child(animal)
+	wildlife_agents.append(animal)
+
+func _update_wildlife_spawns(delta: float) -> void:
+	wildlife_spawn_clock += delta
+	if wildlife_spawn_clock < 5.0:
+		return
+	wildlife_spawn_clock = 0.0
+	for i in range(wildlife_agents.size() - 1, -1, -1):
+		var animal: Node3D = wildlife_agents[i]
+		if not is_instance_valid(animal) or animal.global_position.distance_to(player.global_position) > 145.0:
+			if is_instance_valid(animal):
+				animal.queue_free()
+			wildlife_agents.remove_at(i)
+	while wildlife_agents.size() < 8:
+		_spawn_one_wildlife(wildlife_agents.size() + zombie_wave_index)
+
+func _on_wildlife_died(species_id: String, world_position: Vector3) -> void:
+	var meat_amount := 2 if species_id == "deer" else 1
+	resources["meat"] = int(resources.get("meat", 0)) + meat_amount
+	resources["hide"] = int(resources.get("hide", 0)) + 1
+	if is_instance_valid(inventory_system):
+		inventory_system.call("add_item", "meat", meat_amount)
+		inventory_system.call("add_item", "hide", 1)
+	if is_instance_valid(progression_system): progression_system.call("award", 18, "hunting")
+	EventBus.resource_gathered.emit("meat", meat_amount, world_position)
+
+func _terrain_add_vertex(surface: SurfaceTool, vertex: Vector3, uv: Vector2) -> void:
+	var tint := Color(0.72, 0.82, 0.62)
+	var edge := clampf((50.0 - maxf(absf(vertex.x), absf(vertex.z))) / 8.0, 0.0, 1.0)
+	tint = tint.lerp(Color(0.82, 0.76, 0.59), 1.0 - edge)
+	var slope_hint := absf(_terrain_height(vertex.x + 0.4, vertex.z) - _terrain_height(vertex.x, vertex.z + 0.4))
+	if slope_hint > 0.035:
+		tint = tint.lerp(Color(0.55, 0.56, 0.50), clampf(slope_hint * 3.0, 0.0, 0.30))
+	surface.set_color(Color(tint.r, tint.g, tint.b, 1.0 - edge))
+	surface.set_uv(uv)
+	surface.add_vertex(vertex)
+
+func _make_grass_cover() -> void:
+	# One MultiMesh keeps hundreds of grass tufts inexpensive compared with
+	# hundreds of independent MeshInstance3D nodes.
+	var blade_surface := SurfaceTool.new()
+	blade_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blade_colors: Array[Color] = [Color(0.20, 0.34, 0.13), Color(0.34, 0.46, 0.18), Color(0.15, 0.27, 0.11)]
+	for blade_index in range(3):
+		var angle := float(blade_index) * TAU / 3.0
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var side := Vector3(-direction.z, 0.0, direction.x) * 0.075
+		var tip := direction * 0.12 + Vector3(0.0, 0.42 + float(blade_index % 2) * 0.10, 0.0)
+		blade_surface.set_color(blade_colors[blade_index])
+		blade_surface.add_vertex(-side)
+		blade_surface.set_color(blade_colors[blade_index].lightened(0.12))
+		blade_surface.add_vertex(side)
+		blade_surface.set_color(blade_colors[blade_index].darkened(0.08))
+		blade_surface.add_vertex(tip)
+	blade_surface.generate_normals()
+	var blade_mesh := blade_surface.commit()
+	var grass_material := ShaderMaterial.new()
+	grass_material.shader = load("res://assets/shaders/island_grass.gdshader") as Shader
+	blade_mesh.surface_set_material(0, grass_material)
+
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_custom_data = true
+	multi.mesh = blade_mesh
+	multi.instance_count = 460
+	var placed := 0
+	var attempts := 0
+	while placed < multi.instance_count and attempts < 1400:
+		attempts += 1
+		var x := world_rng.randf_range(-45.0, 45.0)
+		var z := world_rng.randf_range(-45.0, 45.0)
+		# Keep road lanes, settlement footprints, and the central combat approach clear.
+		if absf(x) < 3.2 or absf(z - 11.0) < 2.7 or (absf(x - 24.0) < 2.2 and z > 7.0 and z < 28.0):
+			continue
+		if Vector2(x + 29.0, z + 13.0).length() < 7.5 or Vector2(x + 25.0, z - 28.0).length() < 7.0:
+			continue
+		if Vector2(x - 29.0, z - 19.0).length() < 9.0 or Vector2(x - 8.0, z + 9.0).length() < 6.0:
+			continue
+		var scale := world_rng.randf_range(0.72, 1.28)
+		var rotation := world_rng.randf_range(0.0, TAU)
+		var basis := Basis(Vector3.UP, rotation).scaled(Vector3(scale, scale, scale))
+		var grass_ground := float(chunk_streamer.call("height_at", x, z)) if is_instance_valid(chunk_streamer) else _terrain_height(x, z)
+		var transform := Transform3D(basis, Vector3(x, grass_ground + 0.015, z))
+		multi.set_instance_transform(placed, transform)
+		multi.set_instance_custom_data(placed, Color(world_rng.randf(), 0.0, 0.0, 1.0))
+		placed += 1
+	multi.visible_instance_count = placed
+	var grass_instance := MultiMeshInstance3D.new()
+	grass_instance.name = "Wind Swaying Grass Multimesh"
+	grass_instance.multimesh = multi
+	grass_instance.custom_aabb = AABB(Vector3(-50.0, -0.5, -50.0), Vector3(100.0, 2.0, 100.0))
+	grass_instance.visibility_range_end = 48.0
+	grass_instance.visibility_range_end_margin = 6.0
+	add_child(grass_instance)
+
+func _make_shoreline_details() -> void:
+	# Four layered beach shelves soften the square playable boundary and visually
+	# transition the grass island into the surrounding water.
+	var sand := StandardMaterial3D.new()
+	sand.albedo_color = Color(0.76, 0.69, 0.52)
+	sand.albedo_texture = load("res://assets/textures/ground_albedo.png") as Texture2D
+	sand.normal_enabled = true
+	sand.normal_texture = load("res://assets/textures/ground_normal.png") as Texture2D
+	sand.normal_scale = 0.32
+	sand.roughness = 0.96
+	sand.uv1_scale = Vector3(9.0, 9.0, 9.0)
+	for side in range(4):
+		var beach := MeshInstance3D.new()
+		beach.name = "Sandy Shore Shelf"
+		var beach_mesh := BoxMesh.new()
+		beach_mesh.size = Vector3(100.0, 0.16, 3.2) if side < 2 else Vector3(3.2, 0.16, 100.0)
+		beach.mesh = beach_mesh
+		beach.material_override = sand
+		match side:
+			0:
+				beach.position = Vector3(0, -0.035, -48.2)
+			1:
+				beach.position = Vector3(0, -0.035, 48.2)
+			2:
+				beach.position = Vector3(-48.2, -0.035, 0)
+			3:
+				beach.position = Vector3(48.2, -0.035, 0)
+		add_child(beach)
+
+func _make_island_boundary(boundary_position: Vector3, boundary_size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = "IslandBoundary"
+	body.position = boundary_position
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = boundary_size
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+
+func _make_island_roads_and_landmarks() -> void:
+	# Small paved settlement hub; the larger radial road network links the eight POIs.
+	var ground_y := float(chunk_streamer.call("height_at", 0.0, 0.0)) if is_instance_valid(chunk_streamer) else 0.0
+	_box(self, Vector3(0, ground_y + 0.08, 0), Vector3(4.2, 0.10, 78.0), Color(0.19, 0.20, 0.19), false, "North South Island Road")
+	_box(self, Vector3(0, ground_y + 0.08, 11.0), Vector3(76.0, 0.10, 3.8), Color(0.20, 0.21, 0.20), false, "East West Island Road")
+	_box(self, Vector3(24.0, ground_y + 0.08, 17.0), Vector3(3.0, 0.10, 18.0), Color(0.18, 0.19, 0.18), false, "Factory Access Road")
+	for x in [-1.4, 1.4]:
+		for z in range(-34, 36, 8):
+			_box(self, Vector3(x, ground_y + 0.14, float(z)), Vector3(0.08, 0.025, 2.8), Color(0.72, 0.66, 0.43), false, "Road Edge Marking")
+	_box(self, Vector3(-29, ground_y + 0.5, -13), Vector3(0.55, 1.0, 0.55), Color(0.12, 0.30, 0.22), false, "Village Landmark")
+	_box(self, Vector3(29, ground_y + 0.5, 19), Vector3(0.55, 1.0, 0.55), Color(0.35, 0.24, 0.12), false, "Industrial Landmark")
+
+func _update_day_night() -> void:
+	if not is_instance_valid(sun_light):
+		return
+	var cycle: float = fmod(day_time, 240.0) / 240.0
+	var daylight: float = clampf(0.5 + 0.5 * sin(cycle * TAU - PI * 0.5), 0.12, 1.0)
+	sun_light.rotation_degrees = Vector3(-15.0 - daylight * 55.0, -32.0 + cycle * 360.0, 0.0)
+	sun_light.light_energy = (0.12 + daylight * 1.05) * weather_energy_multiplier
+	var seasonal_tint := Color(0.96, 1.0, 0.92)
+	match str(GameState.current_season_id):
+		"summer": seasonal_tint = Color(1.0, 1.02, 0.94)
+		"autumn": seasonal_tint = Color(1.0, 0.82, 0.66)
+		"winter": seasonal_tint = Color(0.82, 0.90, 1.08)
+	sun_light.light_color = Color(0.48, 0.56, 0.78).lerp(Color(1.0, 0.86, 0.68), daylight) * weather_tint * seasonal_tint
+	if environment_node and environment_node.environment:
+		environment_node.environment.ambient_light_energy = 0.28 + daylight * 0.55
+		var weather_mode: int = 0
+		if is_instance_valid(av_director):
+			weather_mode = int(av_director.get("weather_index"))
+		if weather_mode == 1:
+			environment_node.environment.fog_density = 0.0032 - daylight * 0.0005
+		elif weather_mode == 2:
+			environment_node.environment.fog_density = 0.008
+		else:
+			environment_node.environment.fog_density = 0.0022 - daylight * 0.0007
+
+
+func _make_ruin_details() -> void:
+	# Broken road slabs, abandoned crates and rusted drums give the island a stronger silhouette.
+	var road_mat: Color = Color(0.22, 0.23, 0.21)
+	for i in range(7):
+		var road_x := -17.0 + float(i) * 5.2
+		var road_y := float(chunk_streamer.call("height_at", road_x, 11.0)) + 0.08
+		var road_piece: Node3D = _box(self, Vector3(road_x, road_y, 11.0), Vector3(4.6, 0.12, 2.8), road_mat, true, "Cracked asphalt")
+		road_piece.rotation.y = world_rng.randf_range(-0.06, 0.06)
+	for i in range(8):
+		var crate_x := world_rng.randf_range(-34.0, 34.0)
+		var crate_z := world_rng.randf_range(-34.0, 34.0)
+		if Vector2(crate_x, crate_z).length() < 10.0:
+			crate_x += 16.0
+		var crate_pos := Vector3(crate_x, float(chunk_streamer.call("height_at", crate_x, crate_z)) + 0.65, crate_z)
+		var crate: Node3D = _make_supply_crate(crate_pos)
+		crate.rotation.y = world_rng.randf_range(0.0, TAU)
+	for i in range(7):
+		var drum_x := world_rng.randf_range(-38.0, 38.0)
+		var drum_z := world_rng.randf_range(-38.0, 38.0)
+		if Vector2(drum_x, drum_z).length() < 12.0:
+			drum_z -= 17.0
+		var drum_pos := Vector3(drum_x, float(chunk_streamer.call("height_at", drum_x, drum_z)) + 0.65, drum_z)
+		_cylinder(self, drum_pos, 0.42, 1.3, Color(0.36, 0.19, 0.12), true, "Rusty barrel")
+	_make_helicopter_wreck(Vector3(-25.0, float(chunk_streamer.call("height_at", -25.0, -23.0)), -23.0))
+	_make_blood_stains()
+	# A collapsed fence line around the old military position.
+	for i in range(6):
+		var fence_x := 18.0 + float(i) * 1.7
+		var fence: Node3D = _box(self, Vector3(fence_x, float(chunk_streamer.call("height_at", fence_x, -13.0)) + 0.55, -13.0), Vector3(1.45, 1.1, 0.14), Color(0.25, 0.20, 0.15), true, "Broken fence")
+		fence.rotation.z = world_rng.randf_range(-0.16, 0.16)
+
+
+func _make_supply_crate(pos: Vector3) -> Node3D:
+	var crate: Node3D = Node3D.new()
+	crate.name = "Detailed abandoned supply crate"
+	crate.position = pos
+	crate.set_meta("loot_container", true)
+	crate.set_meta("looted", false)
+	add_child(crate)
+	loot_containers.append(crate)
+	_box(crate, Vector3.ZERO, Vector3(1.18, 1.12, 1.18), Color(0.26, 0.19, 0.13), true, "Crate collision")
+	for plank_index: int in range(5):
+		var offset: float = -0.46 + float(plank_index) * 0.23
+		_box(crate, Vector3(offset, 0.59, -0.60), Vector3(0.20, 0.10, 0.055), Color(0.38, 0.27, 0.16), false)
+		_box(crate, Vector3(offset, 0.59, 0.60), Vector3(0.20, 0.10, 0.055), Color(0.34, 0.23, 0.14), false)
+		_box(crate, Vector3(-0.60, offset + 0.55, 0), Vector3(0.055, 0.20, 1.16), Color(0.32, 0.23, 0.15), false)
+		_box(crate, Vector3(0.60, offset + 0.55, 0), Vector3(0.055, 0.20, 1.16), Color(0.32, 0.23, 0.15), false)
+	for brace_x: float in [-0.48, 0.48]:
+		_box(crate, Vector3(brace_x, 0.0, -0.615), Vector3(0.07, 1.05, 0.045), Color(0.19, 0.18, 0.15), false)
+		for nail_y: float in [-0.42, 0.0, 0.42]:
+			_sphere(crate, Vector3(brace_x, nail_y, -0.645), Vector3(0.025, 0.025, 0.012), Color(0.25, 0.26, 0.23), false)
+	_box(crate, Vector3(0, 1.16, 0), Vector3(1.24, 0.10, 1.24), Color(0.30, 0.21, 0.13), false)
+	_box(crate, Vector3(0, 1.22, 0), Vector3(0.58, 0.025, 0.12), Color(0.16, 0.16, 0.13), false)
+	return crate
+
+func _make_helicopter_wreck(pos: Vector3) -> void:
+	var fuselage: Node3D = _sphere(self, pos + Vector3(0, 1.0, 0), Vector3(2.4, 0.72, 0.9), Color(0.25, 0.22, 0.16), true)
+	fuselage.name = "Crashed helicopter fuselage"
+	fuselage.rotation.z = -0.12
+	# Layered cockpit glazing, engine cowling, riveted panels and damaged landing skids.
+	var cockpit: Node3D = _sphere(self, pos + Vector3(-1.35, 1.12, -0.02), Vector3(0.78, 0.48, 0.82), Color(0.10, 0.18, 0.19), false)
+	cockpit.name = "Cracked cockpit glass"
+	var cockpit_glass: MeshInstance3D = cockpit.get_child(0) as MeshInstance3D
+	var glass_material: StandardMaterial3D = StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.10, 0.20, 0.22, 0.72)
+	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_material.metallic = 0.35
+	glass_material.roughness = 0.24
+	cockpit_glass.material_override = glass_material
+	var engine_cowling: Node3D = _box(self, pos + Vector3(0.25, 1.65, 0), Vector3(1.25, 0.30, 0.72), Color(0.20, 0.19, 0.15), false, "Damaged engine cowling")
+	engine_cowling.rotation.z = -0.08
+	for panel_index: int in range(6):
+		var panel_x: float = -0.8 + float(panel_index) * 0.34
+		_cylinder(self, pos + Vector3(panel_x, 1.56, -0.57), 0.025, 0.025, Color(0.48, 0.38, 0.23), false)
+	var tail: Node3D = _box(self, pos + Vector3(2.5, 1.35, 0), Vector3(3.2, 0.16, 0.2), Color(0.29, 0.22, 0.15), false, "Broken tail boom")
+	tail.rotation.z = 0.18
+	var rotor_mast: Node3D = _cylinder(self, pos + Vector3(-0.15, 1.92, 0), 0.12, 0.72, Color(0.20, 0.19, 0.16), false)
+	var rotor: Node3D = _box(self, pos + Vector3(-0.15, 2.28, 0), Vector3(0.18, 0.08, 7.0), Color(0.19, 0.18, 0.15), false, "Bent rotor")
+	rotor.rotation.y = 0.35
+	_box(self, pos + Vector3(0.0, 2.22, 0.0), Vector3(0.12, 0.08, 3.8), Color(0.18, 0.17, 0.14), false, "Broken rotor blade")
+	var tail_fin: Node3D = _box(self, pos + Vector3(3.75, 1.50, 0), Vector3(0.18, 0.85, 0.22), Color(0.22, 0.20, 0.16), false, "Bent tail fin")
+	tail_fin.rotation.z = 0.22
+	_box(self, pos + Vector3(3.82, 1.58, 0.0), Vector3(0.10, 1.25, 0.08), Color(0.18, 0.17, 0.14), false, "Tail rotor")
+	_box(self, pos + Vector3(-1.5, 0.45, 0.0), Vector3(1.1, 0.55, 1.1), Color(0.22, 0.20, 0.16), false, "Detached landing gear")
+	for skid_side: float in [-0.62, 0.62]:
+		var skid: Node3D = _cylinder(self, pos + Vector3(-0.25, 0.32, skid_side), 0.055, 3.6, Color(0.17, 0.17, 0.15), false)
+		skid.rotation.z = PI * 0.5
+
+func _make_blood_stains() -> void:
+	for i in range(6):
+		var stain_x := 8.0 + world_rng.randf_range(-4.5, 4.5)
+		var stain_z := -9.0 + world_rng.randf_range(-3.0, 3.0)
+		var stain_pos := Vector3(stain_x, float(chunk_streamer.call("height_at", stain_x, stain_z)) + 0.015, stain_z)
+		var stain: Node3D = _sphere(self, stain_pos, Vector3(world_rng.randf_range(0.18, 0.55), 0.012, world_rng.randf_range(0.14, 0.42)), Color(0.19, 0.035, 0.025), false)
+		stain.name = "Dried blood stain"
+
+func _make_tree(pos: Vector3) -> void:
+	var dead_tree: bool = world_rng.randf() < 0.34
+	var trunk_color: Color = Color(0.20, 0.16, 0.12) if dead_tree else Color(0.28, 0.17, 0.10)
+	var leaf_color: Color = Color(0.12, 0.16, 0.13) if dead_tree else Color(0.15, 0.29, 0.14)
+	var trunk: Node3D = _cylinder(self, pos + Vector3(0, 1.35, 0), 0.24, 2.7, trunk_color, true)
+	trunk.name = "Dead tree trunk" if dead_tree else "Tree trunk"
+	trunk.rotation.z = world_rng.randf_range(-0.08, 0.08)
+	for branch_index: int in range(4):
+		var side: float = -1.0 if branch_index % 2 == 0 else 1.0
+		var branch_height: float = 1.25 + float(branch_index) * 0.34
+		var branch: Node3D = _cylinder(self, pos + Vector3(side * 0.42, branch_height, 0), 0.085, 1.45, trunk_color, false)
+		branch.rotation.z = side * -0.72
+		branch.rotation.x = world_rng.randf_range(-0.18, 0.18)
+		if not dead_tree:
+			_sphere(self, pos + Vector3(side * 0.74, branch_height + 0.48, 0), Vector3(0.72, 0.85, 0.72), leaf_color, false)
+	if not dead_tree:
+		_sphere(self, pos + Vector3(0, 3.05, 0), Vector3(1.12, 1.35, 1.10), leaf_color, false)
+		_sphere(self, pos + Vector3(-0.52, 2.72, 0.22), Vector3(0.72, 0.90, 0.76), leaf_color.darkened(0.12), false)
+		_sphere(self, pos + Vector3(0.48, 3.20, -0.20), Vector3(0.78, 0.96, 0.80), leaf_color.lightened(0.06), false)
+	else:
+		for twig_index: int in range(3):
+			var twig_side: float = -1.0 if twig_index % 2 == 0 else 1.0
+			var twig: Node3D = _cylinder(self, pos + Vector3(twig_side * 0.7, 2.2 + float(twig_index) * 0.28, 0), 0.035, 1.2, trunk_color, false)
+			twig.rotation.z = twig_side * -1.0
+
+func _make_av_director() -> void:
+	av_director = Node3D.new()
+	av_director.name = "AVDirector"
+	av_director.set_script(AVDirectorScript)
+	add_child(av_director)
+	av_director.call("setup", self)
+
+func set_weather_tint(tint: Color, energy: float) -> void:
+	weather_tint = tint
+	weather_energy_multiplier = energy
+
+func set_weather_state(weather_index: int) -> void:
+	weather_is_raining = weather_index == 1
+
+func _choose_safe_spawn_position() -> Vector3:
+	var spawn_rng := RandomNumberGenerator.new()
+	spawn_rng.randomize()
+	var chosen := Vector3.ZERO
+	var found := false
+	for attempt in range(48):
+		var angle: float = spawn_rng.randf_range(0.0, TAU)
+		var radius: float = spawn_rng.randf_range(180.0, 620.0)
+		var x: float = cos(angle) * radius
+		var z: float = sin(angle) * radius
+		var candidate := Vector3(x, 0.0, z)
+		if GameState.has_last_death_position and candidate.distance_to(GameState.last_death_position) < 220.0:
+			continue
+		# Avoid the very edge of the island and the main fixed POI cluster.
+		if Vector2(x, z).length() > 760.0 or Vector2(x, z).length() < 150.0:
+			continue
+		chosen = candidate
+		found = true
+		break
+	if not found:
+		chosen = Vector3(260.0, 0.0, -180.0)
+	chosen.y = float(chunk_streamer.call("height_at", chosen.x, chosen.z)) if is_instance_valid(chunk_streamer) else 0.0
+	return chosen
+
+func _make_player() -> void:
+	var spawn_position: Vector3 = _choose_safe_spawn_position()
+	# Generate the spawn chunk and its trimesh collision before creating the player.
+	if is_instance_valid(chunk_streamer):
+		chunk_streamer.call("preload_area_at", spawn_position)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	player = CharacterBody3D.new()
+	player.name = "Player"
+	player.set_script(PlayerScript)
+	player.position = spawn_position + Vector3.UP * 2.2
+	add_child(player)
+	player.setup(self)
+	if is_instance_valid(chunk_streamer):
+		chunk_streamer.call("configure", player, world_rng.seed)
+		await get_tree().physics_frame
+		player.global_position.y = float(chunk_streamer.call("height_at", spawn_position.x, spawn_position.z)) + 2.2
+
+func _make_hud() -> void:
+	hud = Control.new()
+	hud.set_script(HUDScript)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(hud)
+	hud.setup(self, player)
+
+func _spawn_resources() -> void:
+	for i in range(140):
+		var angle := world_rng.randf_range(0.0, TAU)
+		var radius := world_rng.randf_range(45.0, 835.0)
+		var x := cos(angle) * radius
+		var z := sin(angle) * radius
+		var ground_y := float(chunk_streamer.call("height_at", x, z))
+		var biome := BiomeCatalogScript.biome_at(x, z, ground_y, radius)
+		var kind := str(BiomeCatalogScript.BIOMES[biome]["resource"])
+		if i % 9 == 0:
+			kind = ["wood", "stone", "berries", "scrap", "herbs"][i % 5]
+		var node := Node3D.new()
+		node.name = kind.capitalize() + "Node"
+		node.position = Vector3(x, ground_y, z)
+		node.set_meta("kind", kind)
+		node.set_meta("hp", 3)
+		node.set_meta("max_hp", 3)
+		add_child(node)
+		match kind:
+			"wood":
+				_cylinder(node, Vector3(0, 0.8, 0), 0.35, 1.6, Color(0.38, 0.22, 0.12), false)
+				_sphere(node, Vector3(0, 2.0, 0), Vector3(1.0, 1.2, 1.0), Color(0.18, 0.39, 0.17), false)
+			"stone":
+				var rock := _sphere(node, Vector3(0, 0.65, 0), Vector3(0.9, 0.65, 0.8), Color(0.48, 0.49, 0.47), false)
+				rock.rotation.y = world_rng.randf_range(0, TAU)
+			"berries":
+				_sphere(node, Vector3(0, 0.55, 0), Vector3(0.55, 0.55, 0.55), Color(0.55, 0.18, 0.16), false)
+			"water":
+				_sphere(node, Vector3(0, 0.28, 0), Vector3(0.45, 0.28, 0.45), Color(0.16, 0.42, 0.68), false)
+			"herbs":
+				_sphere(node, Vector3(0, 0.42, 0), Vector3(0.35, 0.55, 0.35), Color(0.26, 0.52, 0.20), false)
+			_:
+				_box(node, Vector3(0, 0.45, 0), Vector3(0.75, 0.9, 0.65), Color(0.40, 0.25, 0.15), false, "Scrap resource")
+		_set_asset_visibility_range(node, 180.0)
+		resource_nodes.append(node)
+
+func _spawn_zombies() -> void:
+	_spawn_zombie_wave(false)
+
+func _spawn_zombie_wave(show_message: bool = true) -> void:
+	zombie_wave_index += 1
+	zombie_wave_clock = 0.0
+	for i in range(MAX_ACTIVE_ZOMBIES):
+		var z: CharacterBody3D = CharacterBody3D.new()
+		z.set_script(ZombieScript)
+		var angle: float = TAU * float(i) / float(MAX_ACTIVE_ZOMBIES) + float(zombie_wave_index - 1) * 0.37
+		var spawn_radius := world_rng.randf_range(22.0, 38.0)
+		var spawn_x: float = player.global_position.x + cos(angle) * spawn_radius
+		var spawn_z: float = player.global_position.z + sin(angle) * spawn_radius
+		var spawn_y := float(chunk_streamer.call("height_at", spawn_x, spawn_z)) + 1.0
+		z.position = Vector3(spawn_x, spawn_y, spawn_z)
+		add_child(z)
+		var model_variant: int = zombie_spawn_serial % 12
+		zombie_spawn_serial += 1
+		var archetype: String = _zombie_archetype_for_model(model_variant, i)
+		z.setup(self, player, archetype)
+		zombies.append(z)
+	if show_message and is_instance_valid(hud):
+		hud.toast("Новая волна заражённых · " + str(zombie_wave_index))
+
+func _zombie_archetype_for_model(model_index: int, fallback_index: int) -> String:
+	match model_index:
+		2:
+			return "runner"
+		3:
+			return "crawler"
+		4:
+			return "brute"
+		9:
+			return "ravager"
+		10:
+			return "toxic"
+		_:
+			return "walker"
+
+func _spawn_world_assets() -> void:
+	# CC0 models from the bundled Kenney / Quaternius Shooter Asset Library.
+	_spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(-29, 0, -13), 4.8, 0.35, Vector3(1.3, 0.84, 1.03), 0.42)
+	_spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(-25, 0, 28), 4.1, -0.7, Vector3(1.2, 0.82, 1.0), 0.41)
+	_spawn_world_asset("res://assets/models/world/factory_building.glb", Vector3(29, 0, 19), 4.2, -0.55, Vector3(2.08, 1.47, 1.24), 0.74)
+	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(-14, 0, 17), 1.45, 0.8, Vector3(1.5, 1.4, 2.55), 0.40)
+	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(33, 0, -9), 1.3, 2.1, Vector3(1.4, 1.3, 2.4), 0.38)
+	_spawn_world_asset("res://assets/models/world/car_ambulance.glb", Vector3(19, 0, -24), 1.12, -0.35, Vector3(1.5, 1.9, 3.25), 0.65)
+
+	var tree_positions: Array[Vector3] = [
+		Vector3(-38, 0, -31), Vector3(-20, 0, -35), Vector3(2, 0, -36),
+		Vector3(35, 0, -33), Vector3(39, 0, 2), Vector3(34, 0, 34),
+		Vector3(-35, 0, 31), Vector3(-7, 0, 39),
+		Vector3(-44, 0, -40), Vector3(-31, 0, -43), Vector3(-15, 0, -44),
+		Vector3(4, 0, -44), Vector3(20, 0, -43), Vector3(43, 0, -34),
+		Vector3(44, 0, -18), Vector3(44, 0, 17), Vector3(42, 0, 38),
+		Vector3(24, 0, 44), Vector3(7, 0, 44), Vector3(-12, 0, 44),
+		Vector3(-29, 0, 42), Vector3(-44, 0, 27), Vector3(-44, 0, 8),
+		Vector3(-44, 0, -12), Vector3(-36, 0, 8), Vector3(36, 0, -2)
+	]
+	var tree_paths: Array[String] = [
+		"res://assets/models/world/tree_default.glb",
+		"res://assets/models/world/tree_oak.glb",
+        "res://assets/models/world/tree_pine.glb"
+	]
+	for i in range(tree_positions.size()):
+		_spawn_world_asset(tree_paths[i % tree_paths.size()], tree_positions[i], 3.2 if i % 2 == 0 else 3.7, float(i) * 0.71)
+
+	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(11, 0, -13), 4.0, 0.2)
+	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(12.5, 0, -12.4), 4.0, -0.3)
+	_spawn_world_asset("res://assets/models/world/supply_box.glb", Vector3(-25, 0, -9), 4.0, 0.6)
+	_spawn_world_asset("res://assets/models/world/chest.glb", Vector3(-27, 0, -10.5), 4.0, -0.2)
+	_spawn_world_asset("res://assets/models/world/campfire_pit.glb", Vector3(-23, 0, -11), 4.0, 0.0)
+	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(23, 0, 8), 3.2, 0.4)
+	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(-31, 0, 22), 2.8, -0.8)
+	_spawn_world_asset("res://assets/models/world/bush.glb", Vector3(6, 0, 28), 4.0, 0.2)
+	_spawn_world_asset("res://assets/models/world/bush.glb", Vector3(8, 0, 29), 3.5, -0.4)
+
+	# Vegetation clusters are grouped around the perimeter and POI edges, leaving
+	# the main road network and combat lanes readable on a mobile screen.
+	var undergrowth: Array[Vector3] = [
+		Vector3(-40, 0, -24), Vector3(-37, 0, -22), Vector3(-33, 0, -25),
+		Vector3(-40, 0, 18), Vector3(-37, 0, 20), Vector3(-33, 0, 18),
+		Vector3(38, 0, -27), Vector3(35, 0, -24), Vector3(40, 0, -21),
+		Vector3(37, 0, 28), Vector3(40, 0, 31), Vector3(34, 0, 32),
+		Vector3(-17, 0, 38), Vector3(-14, 0, 36), Vector3(-11, 0, 39),
+		Vector3(16, 0, -39), Vector3(19, 0, -37), Vector3(22, 0, -40)
+	]
+	for i in range(undergrowth.size()):
+		_spawn_world_asset("res://assets/models/world/bush.glb", undergrowth[i], 2.0 + float(i % 3) * 0.28, float(i) * 0.63)
+
+	# Small environmental landmarks make the settlement feel inhabited before the outbreak.
+	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(-7, 0, -28), 1.18, -1.2, Vector3(1.35, 1.2, 2.25), 0.36)
+	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(-40, 0, -5), 2.3, 0.7)
+	_spawn_world_asset("res://assets/models/world/rock_large.glb", Vector3(39, 0, 12), 2.1, -0.35)
+	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(26, 0, 21), 3.2, 0.2)
+	_spawn_world_asset("res://assets/models/world/barrel.glb", Vector3(27.1, 0, 20.7), 3.2, -0.4)
+
+func _set_asset_visibility_range(root_node: Node, max_distance: float) -> void:
+	# Apply distance culling to every rendered mesh inside imported GLB scenes.
+	if root_node is GeometryInstance3D:
+		var geometry: GeometryInstance3D = root_node as GeometryInstance3D
+		geometry.visibility_range_end = max_distance
+		geometry.visibility_range_end_margin = 5.0
+	for child: Node in root_node.get_children():
+		_set_asset_visibility_range(child, max_distance)
+
+
+func _spawn_world_asset(path: String, world_position: Vector3, model_scale: float, rotation_y: float, collision_size: Vector3 = Vector3.ZERO, collision_center_y: float = -1.0) -> Node3D:
+	var packed_model: PackedScene = load(path) as PackedScene
+	if packed_model == null:
+		push_warning("World model could not be loaded: " + path)
+		return null
+	var asset_root: Node3D = Node3D.new()
+	asset_root.name = path.get_file().get_basename()
+	var grounded_position := world_position
+	if is_instance_valid(chunk_streamer):
+		grounded_position.y = float(chunk_streamer.call("height_at", world_position.x, world_position.z)) + world_position.y
+	asset_root.position = grounded_position
+	asset_root.scale = Vector3.ONE * model_scale
+	asset_root.rotation.y = rotation_y
+	add_child(asset_root)
+	var instance: Node3D = packed_model.instantiate() as Node3D
+	if instance == null:
+		asset_root.queue_free()
+		return null
+	asset_root.add_child(instance)
+	_set_asset_visibility_range(instance, 90.0)
+	if collision_size != Vector3.ZERO:
+		var static_body: StaticBody3D = StaticBody3D.new()
+		static_body.name = "AssetCollision"
+		asset_root.add_child(static_body)
+		var collision: CollisionShape3D = CollisionShape3D.new()
+		var box_shape: BoxShape3D = BoxShape3D.new()
+		box_shape.size = collision_size
+		collision.shape = box_shape
+		collision.position.y = collision_center_y if collision_center_y >= 0.0 else collision_size.y * 0.5
+		static_body.add_child(collision)
+	return asset_root
+
+func _box(parent: Node, pos: Vector3, size: Vector3, color: Color, collision: bool, label: String = "") -> Node3D:
+	var body: Node3D = StaticBody3D.new() if collision else Node3D.new()
+	body.position = pos
+	body.name = label
+	parent.add_child(body)
+	var mesh: MeshInstance3D = MeshInstance3D.new()
+	var shape: BoxMesh = BoxMesh.new()
+	shape.size = size
+	mesh.mesh = shape
+	mesh.material_override = _mat(color, _material_category(label, color))
+	body.add_child(mesh)
+	if collision:
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var box: BoxShape3D = BoxShape3D.new()
+		box.size = size
+		col.shape = box
+		body.add_child(col)
+	return body
+
+func _cylinder(parent: Node, pos: Vector3, radius: float, height: float, color: Color, collision: bool, label: String = "") -> Node3D:
+	var body: Node3D = StaticBody3D.new() if collision else Node3D.new()
+	body.position = pos
+	body.name = label
+	parent.add_child(body)
+	var mesh: MeshInstance3D = MeshInstance3D.new()
+	var shape: CylinderMesh = CylinderMesh.new()
+	shape.top_radius = radius
+	shape.bottom_radius = radius
+	shape.height = height
+	mesh.mesh = shape
+	mesh.material_override = _mat(color, _material_category(label, color))
+	body.add_child(mesh)
+	if collision:
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var c: CylinderShape3D = CylinderShape3D.new()
+		c.radius = radius
+		c.height = height
+		col.shape = c
+		body.add_child(col)
+	return body
+
+func _sphere(parent: Node, pos: Vector3, scale_value: Vector3, color: Color, collision: bool, label: String = "") -> Node3D:
+	var body: Node3D = StaticBody3D.new() if collision else Node3D.new()
+	body.position = pos
+	body.scale = scale_value
+	body.name = label
+	parent.add_child(body)
+	var mesh: MeshInstance3D = MeshInstance3D.new()
+	mesh.mesh = SphereMesh.new()
+	mesh.material_override = _mat(color, _material_category(label, color))
+	body.add_child(mesh)
+	if collision:
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var s: SphereShape3D = SphereShape3D.new()
+		s.radius = 1.0
+		col.shape = s
+		body.add_child(col)
+	return body
+
+func _material_category(label: String, color: Color) -> String:
+	var key := label.to_lower()
+	if key.contains("road") or key.contains("asphalt"):
+		return "asphalt"
+	if key.contains("shore") or key.contains("sand") or key.contains("beach"):
+		return "sand"
+	if key.contains("crate") or key.contains("wood") or key.contains("fence") or key.contains("trunk") or key.contains("branch"):
+		return "weathered_wood"
+	if key.contains("barrel") or key.contains("metal") or key.contains("rotor") or key.contains("panel") or key.contains("engine"):
+		return "rusted_metal"
+	if key.contains("ruin") or key.contains("bunker") or key.contains("concrete") or key.contains("factory"):
+		return "concrete"
+	if key.contains("ground") or key.contains("soil") or key.contains("grass"):
+		return "forest_soil"
+	if color.r > 0.25 and color.g < 0.32 and color.b < 0.22:
+		return "weathered_wood"
+	if color.r > color.g * 1.22 and color.r > 0.27:
+		return "rusted_metal"
+	if color.g > color.r * 1.08:
+		return "foliage"
+	return "concrete"
+
+func _mat(color: Color, category: String = "concrete") -> StandardMaterial3D:
+	var cache_key := category + "_" + color.to_html(false)
+	if _material_cache.has(cache_key):
+		return _material_cache[cache_key] as StandardMaterial3D
+	var base_path := "res://assets/textures/pbr/" + category + "_"
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.albedo_texture = load(base_path + "albedo.png") as Texture2D
+	m.normal_enabled = true
+	m.normal_texture = load(base_path + "normal.png") as Texture2D
+	m.normal_scale = 0.72
+	m.roughness = 0.88
+	m.roughness_texture = load(base_path + "roughness.png") as Texture2D
+	m.metallic = 0.12 if category == "rusted_metal" else 0.0
+	m.metallic_texture = load(base_path + "metallic.png") as Texture2D
+	# Keep UV mapping on mobile: triplanar requires three texture samples per channel.
+	m.uv1_scale = Vector3(1.6, 1.6, 1.6)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_material_cache[cache_key] = m
+	return m
+
+func gather_nearest() -> void:
+	var best: Node3D = null
+	var best_dist: float = 3.2
+	for n in resource_nodes:
+		if not is_instance_valid(n) or bool(n.get_meta("depleted", false)):
+			continue
+		var d: float = player.global_position.distance_to(n.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = n
+	for container in loot_containers:
+		if not is_instance_valid(container) or bool(container.get_meta("looted", false)):
+			continue
+		var container_distance: float = player.global_position.distance_to(container.global_position)
+		if container_distance < best_dist:
+			best_dist = container_distance
+			best = container
+	if best == null:
+		hud.toast("Рядом нет ресурсов или контейнеров")
+		return
+	if bool(best.get_meta("loot_container", false)):
+		loot_nearest_container(best)
+		return
+	var kind: String = str(best.get_meta("kind", "wood"))
+	var hit_power: int = 2 if player.has_axe and kind != "berries" else 1
+	var hp: int = int(best.get_meta("hp")) - hit_power
+	best.set_meta("hp", hp)
+	if hp <= 0:
+		var yield_amount: int = 4 if kind == "wood" and player.has_axe else (3 if kind == "wood" else 2)
+		var accepted_amount := yield_amount
+		if is_instance_valid(inventory_system):
+			accepted_amount = int(inventory_system.call("add_item", kind, yield_amount))
+		resources[kind] = int(resources.get(kind, 0)) + accepted_amount
+		yield_amount = accepted_amount
+		if yield_amount <= 0:
+			hud.toast("Рюкзак перегружен")
+			return
+		if is_instance_valid(progression_system):
+			progression_system.call("award", 8, "gather:" + kind)
+		EventBus.resource_gathered.emit(kind, yield_amount, best.global_position)
+		best.set_meta("depleted", true)
+		best.visible = false
+		_update_hud()
+		if is_instance_valid(av_director):
+			av_director.call("play_world_sound", load("res://assets/audio/resource_pickup.wav"), player.global_position, -5.0)
+		hud.toast("Получено: " + kind)
+	else:
+		hud.toast("Удар! Осталось прочности: " + str(hp))
+
+func fire_weapon() -> void:
+	if game_over or is_reloading or weapon_fire_cooldown > 0.0:
+		return
+	var weapon: Dictionary = weapon_definitions.get(current_weapon, weapon_definitions["rifle"])
+	if magazine_ammo <= 0:
+		hud.toast("Магазин пуст · нажмите ПЕРЕЗАРЯДКА")
+		return
+	weapon_fire_cooldown = float(weapon["interval"])
+	SoundManager.play_sfx(current_weapon, -2.0 if current_weapon == "shotgun" else 0.0, randf_range(0.96, 1.04))
+	magazine_ammo -= 1
+	magazine_ammo_by_weapon[current_weapon] = magazine_ammo
+	notify_noise(player.global_position, 32.0 if current_weapon == "shotgun" else 24.0)
+	_spawn_muzzle_flash()
+	if is_instance_valid(player) and player.has_method("play_weapon_action"):
+		player.play_weapon_action()
+		if player.has_method("apply_recoil"):
+			player.apply_recoil()
+	var ray_origin: Vector3 = player.camera.global_position
+	var ray_direction: Vector3 = -player.camera.global_transform.basis.z
+	var ray_end: Vector3 = ray_origin + ray_direction * float(weapon["range"])
+	var hit_count: int = 1
+	if current_weapon == "shotgun":
+		hit_count = 5
+	var hit_any: bool = false
+	for pellet in range(hit_count):
+		var spread: Vector3 = Vector3.ZERO
+		if current_weapon == "shotgun":
+			spread = Vector3(randf_range(-0.035, 0.035), randf_range(-0.035, 0.035), 0.0)
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ray_origin, ray_end + player.camera.global_transform.basis * spread * 30.0)
+		query.exclude = [player.get_rid()]
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		hit_any = true
+		var collider: Object = hit.get("collider")
+		if collider is Node and (collider as Node).has_method("take_damage"):
+			var damage: float = float(weapon["damage"])
+			if current_weapon == "shotgun":
+				damage *= 0.42
+			var health_before := float((collider as Node).get("health")) if (collider as Node).get("health") != null else 1.0
+			(collider as Node).call("take_damage", damage)
+			var health_after := float((collider as Node).get("health")) if (collider as Node).get("health") != null else health_before
+			if health_before > 0.0 and health_after <= 0.0 and not (collider as Node).get_meta("xp_awarded", false):
+				(collider as Node).set_meta("xp_awarded", true)
+				if is_instance_valid(progression_system): progression_system.call("award", 25, "combat")
+			if is_instance_valid(av_director):
+				av_director.call("play_world_sound", load("res://assets/audio/impact_thud.wav"), hit.get("position", ray_origin), -3.0)
+	if hit_any:
+		hud.toast("Попадание · %s · %d/%d" % [weapon["name"], magazine_ammo, int(weapon["magazine"])])
+	_update_hud()
+
+func _spawn_muzzle_flash() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(player.camera):
+		return
+	var flash := OmniLight3D.new()
+	flash.name = "WeaponMuzzleFlash"
+	flash.light_color = Color(1.0, 0.66, 0.28)
+	flash.light_energy = 1.8
+	flash.omni_range = 3.2
+	flash.shadow_enabled = false
+	flash.global_position = player.camera.global_position + (-player.camera.global_transform.basis.z * 0.55)
+	add_child(flash)
+	var timer := Timer.new()
+	timer.one_shot = true
+	timer.wait_time = 0.055
+	add_child(timer)
+	timer.timeout.connect(func(): flash.queue_free(); timer.queue_free())
+	timer.start()
+
+func reload_weapon() -> void:
+	if is_reloading:
+		return
+	var weapon: Dictionary = weapon_definitions.get(current_weapon, weapon_definitions["rifle"])
+	var reserve_key: String = str(weapon["reserve_key"])
+	var reserve: int = int(resources.get(reserve_key, 0))
+	var capacity: int = int(weapon["magazine"])
+	if magazine_ammo >= capacity or reserve <= 0:
+		hud.toast("Перезарядка не требуется или нет патронов")
+		return
+	is_reloading = true
+	reload_timer = float(weapon["reload"])
+	SoundManager.play_sfx("reload", -3.0, randf_range(0.94, 1.06))
+	if is_instance_valid(player) and player.has_method("play_reload_animation"):
+		player.play_reload_animation()
+	hud.toast("Перезарядка: " + weapon["name"])
+	_update_hud()
+
+func _finish_reload() -> void:
+	var weapon: Dictionary = weapon_definitions.get(current_weapon, weapon_definitions["rifle"])
+	var reserve_key: String = str(weapon["reserve_key"])
+	var capacity: int = int(weapon["magazine"])
+	var needed: int = capacity - magazine_ammo
+	var available: int = int(resources.get(reserve_key, 0))
+	var loaded: int = mini(needed, available)
+	magazine_ammo += loaded
+	magazine_ammo_by_weapon[current_weapon] = magazine_ammo
+	resources[reserve_key] = available - loaded
+	if is_instance_valid(inventory_system): inventory_system.call("remove_item", reserve_key, loaded)
+	is_reloading = false
+	reload_timer = 0.0
+	hud.toast("Заряжено: %d патронов" % loaded)
+	_update_hud()
+
+func switch_weapon() -> void:
+	var order: Array[String] = ["rifle", "pistol", "shotgun"]
+	var index: int = order.find(current_weapon)
+	magazine_ammo_by_weapon[current_weapon] = magazine_ammo
+	current_weapon = order[(index + 1) % order.size()]
+	magazine_ammo = int(magazine_ammo_by_weapon.get(current_weapon, 0))
+	is_reloading = false
+	reload_timer = 0.0
+	if is_instance_valid(player) and player.has_method("set_weapon_model"):
+		player.set_weapon_model(current_weapon)
+	hud.toast("Оружие: " + str(weapon_definitions[current_weapon]["name"]))
+	_update_hud()
+
+func drink_water() -> void:
+	if int(resources.get("water", 0)) <= 0:
+		hud.toast("Нет чистой воды")
+		return
+	if player.thirst >= 98.0:
+		hud.toast("Жажда уже утолена")
+		return
+	resources["water"] = int(resources["water"]) - 1
+	if is_instance_valid(inventory_system): inventory_system.call("remove_item", "water", 1)
+	player.thirst = minf(100.0, player.thirst + 42.0)
+	_update_hud()
+	hud.toast("Вы выпили воду")
+
+func use_medkit() -> void:
+	if int(resources.get("medkit", 0)) <= 0 or player.health >= 98.0:
+		hud.toast("Аптечка недоступна")
+		return
+	resources["medkit"] = int(resources["medkit"]) - 1
+	if is_instance_valid(inventory_system): inventory_system.call("remove_item", "medkit", 1)
+	player.heal(45.0)
+	_update_hud()
+	hud.toast("Здоровье восстановлено")
+
+func loot_nearest_container(container: Node3D) -> void:
+	if not is_instance_valid(container) or bool(container.get_meta("looted", false)):
+		return
+	container.set_meta("looted", true)
+	var drops: Dictionary = {"wood": randi_range(1, 4), "stone": randi_range(0, 3), "berries": randi_range(0, 2), "water": randi_range(0, 2), "medkit": 1 if randf() < 0.16 else 0, "scrap": randi_range(1, 3), "cloth": randi_range(0, 2), "herbs": randi_range(0, 3), "rifle_ammo": randi_range(4, 16), "pistol_ammo": randi_range(0, 10)}
+	var summary: String = ""
+	for item in drops.keys():
+		var amount: int = int(drops[item])
+		if amount > 0:
+			var accepted_amount := amount
+			if is_instance_valid(inventory_system):
+				accepted_amount = int(inventory_system.call("add_item", str(item), amount))
+			resources[item] = int(resources.get(item, 0)) + accepted_amount
+			if accepted_amount <= 0:
+				continue
+			if not summary.is_empty():
+				summary += ", "
+			summary += "%s +%d" % [str(item), amount]
+	if is_instance_valid(progression_system): progression_system.call("award", 5, "loot")
+	hud.toast("Найдено: " + summary)
+	_update_hud()
+
+func notify_noise(noise_position: Vector3, radius: float) -> void:
+	for zombie in zombies:
+		if is_instance_valid(zombie) and zombie.has_method("hear_noise"):
+			zombie.call("hear_noise", noise_position, radius)
+
+func attack() -> void:
+	SoundManager.play_sfx("impact", -5.0, randf_range(0.9, 1.12))
+	if is_instance_valid(player) and player.has_method("play_melee_attack"):
+		player.play_melee_attack()
+	var target: Variant = null
+	var nearest: float = 2.8
+	for z in zombies:
+		if is_instance_valid(z):
+			var d: float = player.global_position.distance_to(z.global_position)
+			if d < nearest:
+				nearest = d
+				target = z
+	if target:
+		var health_before := float(target.get("health")) if target.get("health") != null else 1.0
+		target.take_damage(35)
+		var health_after := float(target.get("health")) if target.get("health") != null else health_before
+		if health_before > 0.0 and health_after <= 0.0 and not target.get_meta("xp_awarded", false):
+			target.set_meta("xp_awarded", true)
+			if is_instance_valid(progression_system): progression_system.call("award", 25, "melee")
+		if is_instance_valid(av_director):
+			av_director.call("play_world_sound", load("res://assets/audio/impact_thud.wav"), target.global_position, -2.0)
+		hud.toast("Удар по заражённому")
+	else:
+		gather_nearest()
+
+func _sync_legacy_resources_from_inventory() -> void:
+	if not is_instance_valid(inventory_system):
+		return
+	var inventory_items: Dictionary = inventory_system.get("items")
+	for item_id in ["wood", "stone", "berries", "water", "medkit", "scrap", "cloth", "herbs", "bandage", "stone_axe", "campfire", "reinforced_wall", "warm_jacket", "rifle_ammo", "pistol_ammo", "shells", "meat", "hide"]:
+		resources[item_id] = int(inventory_items.get(item_id, 0))
+
+func craft(item: String) -> void:
+	if item in ["cloth_bandage", "stone_axe", "campfire", "reinforced_wall", "ammo_bundle", "warm_jacket"]:
+		if is_instance_valid(crafting_system) and crafting_system.call("enqueue", item, inventory_system, int(progression_system.get("level")) - 1):
+			_sync_legacy_resources_from_inventory()
+			hud.toast("Рецепт добавлен в очередь")
+		else:
+			hud.toast("Не хватает материалов или уровня рецепта")
+		return
+	match item:
+		"axe":
+			if int(resources.wood) >= 2 and int(resources.stone) >= 1:
+				resources.wood -= 2
+				resources.stone -= 1
+				if is_instance_valid(inventory_system):
+					inventory_system.call("remove_item", "wood", 2)
+					inventory_system.call("remove_item", "stone", 1)
+				player.has_axe = true
+				hud.toast("Топор создан · сбор быстрее")
+			else:
+				hud.toast("Нужно 2 дерева и 1 камень")
+		"wall", "foundation", "door", "storage":
+			var costs: Dictionary = {"wall": {"wood": 5, "stone": 1}, "foundation": {"wood": 4, "stone": 2}, "door": {"wood": 6, "stone": 0}, "storage": {"wood": 8, "stone": 1}}
+			var recipe: Dictionary = costs[item]
+			if int(resources.get("wood", 0)) < int(recipe.wood) or int(resources.get("stone", 0)) < int(recipe.stone):
+				hud.toast("Недостаточно материалов для постройки")
+			else:
+				resources.wood -= int(recipe.wood)
+				resources.stone -= int(recipe.stone)
+				if is_instance_valid(inventory_system):
+					inventory_system.call("remove_item", "wood", int(recipe.wood))
+					inventory_system.call("remove_item", "stone", int(recipe.stone))
+				_build_piece(item)
+		_:
+			hud.toast("Неизвестный рецепт")
+	_update_hud()
+
+func _build_piece(piece_type: String = "wall") -> void:
+	var forward: Vector3 = -player.global_transform.basis.z
+	var p: Vector3 = player.global_position + forward * 3.0
+	var ground_y := float(chunk_streamer.call("height_at", p.x, p.z)) if is_instance_valid(chunk_streamer) else 0.0
+	p.y = ground_y + (0.15 if piece_type == "foundation" else (0.75 if piece_type == "storage" else 1.0))
+	var size: Vector3 = Vector3(3.0, 2.0, 0.35)
+	var color: Color = Color(0.42, 0.29, 0.18)
+	if piece_type == "foundation":
+		size = Vector3(3.0, 0.3, 3.0)
+		color = Color(0.34, 0.32, 0.27)
+	elif piece_type == "door":
+		size = Vector3(1.0, 2.1, 0.22)
+		color = Color(0.30, 0.20, 0.12)
+	elif piece_type == "storage":
+		size = Vector3(1.2, 1.1, 1.2)
+		color = Color(0.26, 0.19, 0.13)
+	var piece: Node3D = _box(self, p, size, color, true, "Player " + piece_type.capitalize())
+	piece.rotation.y = player.rotation.y
+	piece.set_script(BuildingScript)
+	piece.call("setup")
+	piece.set_meta("piece_type", piece_type)
+	built_pieces.append(piece)
+	built_count += 1
+	EventBus.building_placed.emit(piece_type, piece.global_position)
+	SoundManager.play_sfx("build", -5.0, randf_range(0.94, 1.06))
+	if is_instance_valid(progression_system):
+		progression_system.call("award", 12, "building:" + piece_type)
+	hud.toast("Постройка создана: " + piece_type)
+
+func repair_nearest() -> void:
+	if resources.wood < 2 or resources.stone < 1:
+		hud.toast("Для ремонта нужно 2 дерева и 1 камень")
+		return
+	var closest: Node3D = null
+	var closest_distance: float = 4.5
+	for piece in built_pieces:
+		if not is_instance_valid(piece):
+			continue
+		var distance_to_piece: float = player.global_position.distance_to(piece.global_position)
+		if distance_to_piece < closest_distance:
+			closest_distance = distance_to_piece
+			closest = piece
+	if closest == null:
+		hud.toast("Рядом нет построек для ремонта")
+		return
+	resources["wood"] = int(resources["wood"]) - 2
+	resources["stone"] = int(resources["stone"]) - 1
+	if is_instance_valid(inventory_system):
+		inventory_system.call("remove_item", "wood", 2)
+		inventory_system.call("remove_item", "stone", 1)
+	closest.call("repair", 45.0)
+	_update_hud()
+	hud.toast("Постройка отремонтирована")
+
+
+func use_bandage() -> void:
+	if int(resources.get("bandage", 0)) <= 0 or player.health >= 98.0:
+		hud.toast("Нет бинтов или здоровье полное")
+		return
+	resources["bandage"] = int(resources.get("bandage", 0)) - 1
+	inventory_system.call("remove_item", "bandage", 1)
+	player.heal(22.0)
+	_update_hud()
+
+func equip_warm_jacket() -> void:
+	if int(resources.get("warm_jacket", 0)) <= 0:
+		hud.toast("Тёплая куртка не найдена")
+		return
+	resources["warm_jacket"] = int(resources["warm_jacket"]) - 1
+	inventory_system.call("remove_item", "warm_jacket", 1)
+	survival_system.set("insulation", 8.0)
+	hud.toast("Тёплая куртка надета")
+	_update_hud()
+
+func equip_stone_axe() -> void:
+	if int(resources.get("stone_axe", 0)) <= 0:
+		hud.toast("Каменный топор не найден")
+		return
+	resources["stone_axe"] = int(resources.get("stone_axe", 0)) - 1
+	inventory_system.call("remove_item", "stone_axe", 1)
+	player.has_axe = true
+	hud.toast("Каменный топор экипирован")
+	_update_hud()
+
+func place_campfire() -> void:
+	if int(resources.get("campfire", 0)) <= 0:
+		hud.toast("Нет готового костра")
+		return
+	resources["campfire"] = int(resources.get("campfire", 0)) - 1
+	inventory_system.call("remove_item", "campfire", 1)
+	var forward: Vector3 = -player.global_transform.basis.z
+	var position: Vector3 = player.global_position + forward * 2.2
+	position.y = float(chunk_streamer.call("height_at", position.x, position.z)) + 0.25
+	_create_campfire(position)
+	_update_hud()
+	hud.toast("Костёр установлен")
+
+func _create_campfire(world_position: Vector3) -> Node3D:
+	var fire := Node3D.new()
+	fire.name = "Placed Campfire"
+	fire.position = world_position
+	add_child(fire)
+	_cylinder(fire, Vector3.ZERO, 0.55, 0.35, Color(0.22, 0.19, 0.15), true, "Campfire stones")
+	_sphere(fire, Vector3(0, 0.48, 0), Vector3(0.28, 0.58, 0.28), Color(1.0, 0.34, 0.06), false, "Campfire flame")
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.48, 0.18)
+	light.light_energy = 1.8
+	light.omni_range = 9.0
+	light.position.y = 1.0
+	fire.add_child(light)
+	campfires.append(fire)
+	return fire
+
+func _serialize_campfires() -> Array:
+	var result: Array = []
+	for fire in campfires:
+		if is_instance_valid(fire):
+			result.append([fire.position.x, fire.position.y, fire.position.z])
+	return result
+
+func _restore_campfires(saved: Array) -> void:
+	for fire in campfires:
+		if is_instance_valid(fire): fire.queue_free()
+	campfires.clear()
+	for entry in saved:
+		if entry is Array and entry.size() >= 3:
+			_create_campfire(Vector3(float(entry[0]), float(entry[1]), float(entry[2])))
+
+func place_reinforced_wall() -> void:
+	if int(resources.get("reinforced_wall", 0)) <= 0:
+		hud.toast("Нет укреплённой стены")
+		return
+	resources["reinforced_wall"] = int(resources.get("reinforced_wall", 0)) - 1
+	inventory_system.call("remove_item", "reinforced_wall", 1)
+	_build_piece("wall")
+	if not built_pieces.is_empty():
+		built_pieces.back().set("max_health", 420.0)
+		built_pieces.back().call("set_health", 420.0)
+	_update_hud()
+
+func consume_meat() -> void:
+	if int(resources.get("meat", 0)) <= 0 or player.hunger >= 98.0:
+		hud.toast("Нет мяса или вы не голодны")
+		return
+	resources["meat"] = int(resources.get("meat", 0)) - 1
+	if is_instance_valid(inventory_system): inventory_system.call("remove_item", "meat", 1)
+	player.hunger = minf(100.0, player.hunger + 30.0)
+	_update_hud()
+	hud.toast("Съедено сырое мясо")
+
+func consume_berries() -> void:
+	if int(resources.get("berries", 0)) <= 0:
+		hud.toast("Нет ягод в инвентаре")
+		return
+	if player.hunger >= 98.0:
+		hud.toast("Вы не голодны")
+		return
+	resources["berries"] = int(resources["berries"]) - 1
+	if is_instance_valid(inventory_system): inventory_system.call("remove_item", "berries", 1)
+	player.hunger = minf(100.0, player.hunger + 24.0)
+	player.health = minf(100.0, player.health + 3.0)
+	_update_hud()
+	hud.toast("Съедены ягоды · голод восстановлен")
+
+
+func _update_hud() -> void:
+	if hud:
+		hud.set_stats(player.health, player.hunger, player.thirst, resources, int(day_time / 120.0) + 1, magazine_ammo, int(weapon_definitions[current_weapon]["magazine"]), current_weapon, int(resources.get(str(weapon_definitions[current_weapon]["reserve_key"]), 0)), player.stamina)
+		if hud.has_method("set_environment_status") and is_instance_valid(survival_system):
+			hud.call("set_environment_status", str(GameState.current_season_id), current_biome_id, survival_system.call("get_status"), float(inventory_system.call("get_weight")) if is_instance_valid(inventory_system) else 0.0, int(progression_system.get("level")) if is_instance_valid(progression_system) else 1)
+
+func _show_game_over() -> void:
+	if game_over:
+		return
+	game_over = true
+	GameState.last_death_position = player.global_position
+	GameState.has_last_death_position = true
+	hud.show_game_over(int(day_time))
+
+func host_multiplayer() -> void:
+	if is_instance_valid(network_session):
+		network_session.call("host_game", 2456)
+
+func join_multiplayer(address: String) -> void:
+	if is_instance_valid(network_session):
+		network_session.call("join_game", address, 2456)
+
+func leave_multiplayer() -> void:
+	if is_instance_valid(network_session):
+		network_session.call("leave_game")
+
+func restart() -> void:
+	get_tree().reload_current_scene()
+
+func _serialize_built_pieces() -> Array:
+	var result: Array = []
+	for piece in built_pieces:
+		if not is_instance_valid(piece):
+			continue
+		result.append({"type": str(piece.get_meta("piece_type", "wall")), "position": [piece.position.x, piece.position.y, piece.position.z], "rotation": piece.rotation.y, "health": float(piece.get("health"))})
+	return result
+
+func _restore_built_pieces(saved: Array) -> void:
+	for piece in built_pieces:
+		if is_instance_valid(piece):
+			piece.queue_free()
+	built_pieces.clear()
+	for entry in saved:
+		if not (entry is Dictionary):
+			continue
+		var position_data: Array = entry.get("position", [0.0, 1.0, 0.0])
+		var piece_type: String = str(entry.get("type", "wall"))
+		var size: Vector3 = Vector3(3.0, 2.0, 0.35)
+		var color: Color = Color(0.42, 0.29, 0.18)
+		if piece_type == "foundation":
+			size = Vector3(3.0, 0.3, 3.0)
+			color = Color(0.34, 0.32, 0.27)
+		elif piece_type == "door":
+			size = Vector3(1.0, 2.1, 0.22)
+			color = Color(0.30, 0.20, 0.12)
+		elif piece_type == "storage":
+			size = Vector3(1.2, 1.1, 1.2)
+			color = Color(0.26, 0.19, 0.13)
+		var piece: Node3D = _box(self, Vector3(float(position_data[0]), float(position_data[1]), float(position_data[2])), size, color, true, "Player " + piece_type.capitalize())
+		piece.rotation.y = float(entry.get("rotation", 0.0))
+		piece.set_script(BuildingScript)
+		piece.call("setup")
+		piece.set_meta("piece_type", piece_type)
+		if piece.has_method("set_health"):
+			piece.call("set_health", float(entry.get("health", 250.0)))
+		built_pieces.append(piece)
+
+func _serialize_resource_nodes() -> Array:
+	var result: Array = []
+	for resource_node in resource_nodes:
+		if not is_instance_valid(resource_node):
+			result.append({"depleted": true})
+			continue
+		result.append({"kind": str(resource_node.get_meta("kind", "wood")), "hp": int(resource_node.get_meta("hp", 1)), "depleted": bool(resource_node.get_meta("depleted", false)), "position": [resource_node.position.x, resource_node.position.y, resource_node.position.z]})
+	return result
+
+func _restore_resource_nodes(saved: Array) -> void:
+	for index in range(mini(saved.size(), resource_nodes.size())):
+		var resource_node: Node3D = resource_nodes[index]
+		if not is_instance_valid(resource_node) or not (saved[index] is Dictionary):
+			continue
+		var entry: Dictionary = saved[index]
+		var pos: Array = entry.get("position", [resource_node.position.x, resource_node.position.y, resource_node.position.z])
+		resource_node.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		resource_node.set_meta("kind", str(entry.get("kind", "wood")))
+		resource_node.set_meta("hp", int(entry.get("hp", 1)))
+		var depleted: bool = bool(entry.get("depleted", false))
+		resource_node.set_meta("depleted", depleted)
+		resource_node.visible = not depleted
+
+func _serialize_loot_containers() -> Array:
+	var result: Array = []
+	for container in loot_containers:
+		if is_instance_valid(container):
+			result.append({"looted": bool(container.get_meta("looted", false)), "position": [container.position.x, container.position.y, container.position.z], "rotation": container.rotation.y})
+	return result
+
+func _restore_loot_containers(saved: Array) -> void:
+	for index in range(mini(saved.size(), loot_containers.size())):
+		var container: Node3D = loot_containers[index]
+		if not is_instance_valid(container) or not (saved[index] is Dictionary):
+			continue
+		var entry: Dictionary = saved[index]
+		var pos: Array = entry.get("position", [container.position.x, container.position.y, container.position.z])
+		container.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		container.rotation.y = float(entry.get("rotation", container.rotation.y))
+		container.set_meta("looted", bool(entry.get("looted", false)))
+
+func save_game() -> void:
+	var data: Dictionary = {"version": 4, "pos": [player.global_position.x, player.global_position.y, player.global_position.z], "resources": resources, "health": player.health, "hunger": player.hunger, "thirst": player.thirst, "stamina": player.stamina, "day_time": day_time, "ammo": magazine_ammo, "weapon": current_weapon, "magazines": magazine_ammo_by_weapon, "is_reloading": false, "built_count": built_count, "built_pieces": _serialize_built_pieces(), "looted_containers": _serialize_loot_containers(), "resource_nodes": _serialize_resource_nodes(), "inventory": inventory_system.call("serialize") if is_instance_valid(inventory_system) else {}, "survival": survival_system.call("get_status") if is_instance_valid(survival_system) else {}, "progression": progression_system.call("serialize") if is_instance_valid(progression_system) else {}, "crafting": crafting_system.call("serialize") if is_instance_valid(crafting_system) else {}, "campfires": _serialize_campfires(), "world_seed": GameState.world_seed, "season": str(GameState.current_season_id)}
+	var f: FileAccess = FileAccess.open("user://survival_save.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		f.flush()
+	SaveManager.save_slot("autosave", data)
+
+func load_game() -> void:
+	var data: Variant = null
+	if FileAccess.file_exists("user://survival_save.json"):
+		var f: FileAccess = FileAccess.open("user://survival_save.json", FileAccess.READ)
+		data = JSON.parse_string(f.get_as_text()) if f else null
+	else:
+		data = SaveManager.load_slot("autosave")
+	if data == null or not (data is Dictionary) or data.is_empty():
+		data = SaveManager.load_slot("autosave")
+	if data == null or not (data is Dictionary) or data.is_empty():
+		hud.toast("Сохранение не найдено или повреждено")
+		return
+	if data is Dictionary:
+		var saved_pos: Array = data.get("pos", [0.0, 1.2, 0.0])
+		player.global_position = Vector3(float(saved_pos[0]), float(saved_pos[1]), float(saved_pos[2]))
+		var saved_resources: Dictionary = data.get("resources", resources)
+		resources = saved_resources
+		player.health = float(data.get("health", 100))
+		player.hunger = float(data.get("hunger", 100))
+		player.thirst = float(data.get("thirst", 100))
+		player.stamina = float(data.get("stamina", 100))
+		day_time = float(data.get("day_time", day_time))
+		GameState.set_world_time(day_time)
+		magazine_ammo = int(data.get("ammo", magazine_ammo))
+		current_weapon = str(data.get("weapon", current_weapon))
+		if not weapon_definitions.has(current_weapon):
+			current_weapon = "rifle"
+		magazine_ammo_by_weapon = data.get("magazines", magazine_ammo_by_weapon)
+		magazine_ammo = int(magazine_ammo_by_weapon.get(current_weapon, magazine_ammo))
+		if is_instance_valid(player) and player.has_method("set_weapon_model"):
+			player.set_weapon_model(current_weapon)
+		_restore_built_pieces(data.get("built_pieces", []))
+		_restore_loot_containers(data.get("looted_containers", []))
+		_restore_resource_nodes(data.get("resource_nodes", []))
+		if is_instance_valid(inventory_system):
+			if data.has("inventory"):
+				inventory_system.call("restore", data.get("inventory", {}))
+			else:
+				inventory_system.set("items", {})
+				for legacy_item in resources.keys():
+					inventory_system.call("add_item", str(legacy_item), int(resources[legacy_item]))
+		if is_instance_valid(survival_system):
+			survival_system.call("restore", data.get("survival", {}))
+		if is_instance_valid(progression_system):
+			progression_system.call("restore", data.get("progression", {}))
+		if is_instance_valid(crafting_system):
+			crafting_system.call("restore", data.get("crafting", {}))
+		_restore_campfires(data.get("campfires", []))
+		if data.has("season"):
+			var restored_season := str(data["season"])
+			GameState.current_season_id = StringName(restored_season)
+			if is_instance_valid(season_manager): season_manager.set("season_id", restored_season)
+			if is_instance_valid(chunk_streamer): chunk_streamer.call("set_season", restored_season)
+		built_count = int(data.get("built_count", built_count))
+		_update_day_night()
+		_update_hud()
+		hud.toast("Игра загружена")

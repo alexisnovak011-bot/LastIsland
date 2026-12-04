@@ -321,6 +321,44 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.instance_count = grass_transforms.size()
     for i in range(grass_transforms.size()):
         grass.set_instance_transform(i, grass_transforms[i])
+    # Biome-aware bush clusters; MultiMesh keeps the mobile draw-call cost low.
+    var bush_mesh := SphereMesh.new()
+    bush_mesh.radius = 0.72
+    bush_mesh.height = 1.05
+    bush_mesh.radial_segments = 7
+    bush_mesh.rings = 4
+    var bush_material := StandardMaterial3D.new()
+    bush_material.roughness = 1.0
+    match season_id:
+        "autumn": bush_material.albedo_color = Color(0.42, 0.29, 0.12)
+        "winter": bush_material.albedo_color = Color(0.30, 0.34, 0.28)
+        _: bush_material.albedo_color = Color(0.12, 0.29, 0.10)
+    bush_mesh.material = bush_material
+    var bushes := MultiMesh.new()
+    bushes.transform_format = MultiMesh.TRANSFORM_3D
+    bushes.mesh = bush_mesh
+    var bush_transforms: Array[Transform3D] = []
+    for i in range(rng.randi_range(2, 5)):
+        var bx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var bz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var bwx := root.position.x + bx
+        var bwz := root.position.z + bz
+        var bh := height_at(bwx, bwz)
+        var bbiome := BiomeCatalogScript.biome_at(bwx, bwz, bh, Vector2(bwx, bwz).length())
+        if bbiome == "forest" or bbiome == "meadow" or bbiome == "swamp":
+            var bush_scale := Vector3(rng.randf_range(0.75, 1.35), rng.randf_range(0.65, 1.0), rng.randf_range(0.75, 1.35))
+            var bush_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(bush_scale)
+            bush_transforms.append(Transform3D(bush_basis, Vector3(bx, bh + 0.42 * bush_scale.y, bz)))
+    bushes.instance_count = bush_transforms.size()
+    for i in range(bush_transforms.size()):
+        bushes.set_instance_transform(i, bush_transforms[i])
+    if bushes.instance_count > 0:
+        var bush_instance := MultiMeshInstance3D.new()
+        bush_instance.multimesh = bushes
+        bush_instance.visibility_range_end = 145.0
+        bush_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(bush_instance)
+
     # Small biome-aware rock groups add ground-level detail with one draw call per chunk.
     var rock_mesh := SphereMesh.new()
     rock_mesh.radius = 0.62

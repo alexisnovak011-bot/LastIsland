@@ -29,6 +29,7 @@ var footstep_interval: float = 0.42
 var character_visual: Node3D
 var first_person_rig: Node3D
 var first_person_weapon: Node3D
+var first_person_weapon_mount: Node3D
 var body_collision: CollisionShape3D
 var body_capsule: CapsuleShape3D
 var player_animation_player: AnimationPlayer
@@ -457,32 +458,137 @@ func heal(amount: float) -> void:
     health = minf(100.0, health + amount)
 
 func _build_first_person_arms() -> void:
-    var sleeve_material: StandardMaterial3D = StandardMaterial3D.new()
-    sleeve_material.albedo_color = Color(0.18, 0.22, 0.20)
-    sleeve_material.roughness = 0.95
-    var skin_material: StandardMaterial3D = StandardMaterial3D.new()
-    skin_material.albedo_color = Color(0.43, 0.32, 0.24)
-    skin_material.roughness = 0.92
-    for side: float in [-1.0, 1.0]:
-        var arm: MeshInstance3D = MeshInstance3D.new()
-        var arm_mesh: CapsuleMesh = CapsuleMesh.new()
-        arm_mesh.radius = 0.095
-        arm_mesh.height = 0.48
-        arm.mesh = arm_mesh
-        arm.position = Vector3(side * 0.28, -0.34, -0.42)
-        arm.rotation.z = side * -0.52
-        arm.material_override = sleeve_material
-        first_person_rig.add_child(arm)
-        var hand: MeshInstance3D = MeshInstance3D.new()
-        var hand_mesh: SphereMesh = SphereMesh.new()
-        hand_mesh.radius = 0.09
-        hand_mesh.height = 0.16
-        hand.mesh = hand_mesh
-        hand.position = Vector3(side * 0.39, -0.19, -0.64)
-        hand.material_override = skin_material
-        first_person_rig.add_child(hand)
+    # First-person arms are built as two articulated-looking segments per side.
+    # The weapon is mounted at the dominant hand instead of floating independently.
+    var sleeve_material := StandardMaterial3D.new()
+    sleeve_material.albedo_color = Color(0.16, 0.20, 0.18)
+    sleeve_material.roughness = 0.96
+    var cuff_material := StandardMaterial3D.new()
+    cuff_material.albedo_color = Color(0.075, 0.09, 0.08)
+    cuff_material.roughness = 1.0
+    var glove_material := StandardMaterial3D.new()
+    glove_material.albedo_color = Color(0.12, 0.105, 0.085)
+    glove_material.roughness = 0.94
 
+    for side: float in [-1.0, 1.0]:
+        var arm_root := Node3D.new()
+        arm_root.name = "LeftArm" if side < 0.0 else "RightArm"
+        first_person_rig.add_child(arm_root)
+
+        var upper := MeshInstance3D.new()
+        var upper_mesh := CapsuleMesh.new()
+        upper_mesh.radius = 0.105
+        upper_mesh.height = 0.42
+        upper.mesh = upper_mesh
+        upper.material_override = sleeve_material
+        upper.position = Vector3(side * 0.37, -0.255, -0.31)
+        upper.rotation.z = side * -0.52
+        arm_root.add_child(upper)
+
+        var forearm := MeshInstance3D.new()
+        var forearm_mesh := CapsuleMesh.new()
+        forearm_mesh.radius = 0.082
+        forearm_mesh.height = 0.38
+        forearm.mesh = forearm_mesh
+        forearm.material_override = sleeve_material
+        forearm.position = Vector3(side * 0.27, -0.31, -0.53)
+        forearm.rotation.z = side * 0.36
+        arm_root.add_child(forearm)
+
+        var cuff := MeshInstance3D.new()
+        var cuff_mesh := CylinderMesh.new()
+        cuff_mesh.top_radius = 0.086
+        cuff_mesh.bottom_radius = 0.086
+        cuff_mesh.height = 0.075
+        cuff.mesh = cuff_mesh
+        cuff.material_override = cuff_material
+        cuff.position = Vector3(side * 0.255, -0.30, -0.665)
+        cuff.rotation.x = PI * 0.5
+        arm_root.add_child(cuff)
+
+        var palm := MeshInstance3D.new()
+        var palm_mesh := BoxMesh.new()
+        palm_mesh.size = Vector3(0.14, 0.085, 0.18)
+        palm.mesh = palm_mesh
+        palm.material_override = glove_material
+        palm.position = Vector3(side * 0.245, -0.285, -0.705)
+        arm_root.add_child(palm)
+
+        for finger_index in range(4):
+            var finger := MeshInstance3D.new()
+            var finger_mesh := CapsuleMesh.new()
+            finger_mesh.radius = 0.018
+            finger_mesh.height = 0.095
+            finger.mesh = finger_mesh
+            finger.material_override = glove_material
+            finger.rotation.x = PI * 0.5
+            finger.position = Vector3(side * 0.245 + (float(finger_index) - 1.5) * 0.032, -0.325, -0.79)
+            arm_root.add_child(finger)
+
+    first_person_weapon_mount = Node3D.new()
+    first_person_weapon_mount.name = "RightHandWeaponGrip"
+    first_person_weapon_mount.position = Vector3(0.245, -0.29, -0.66)
+    first_person_rig.add_child(first_person_weapon_mount)
     set_weapon_model("rifle")
+
+func set_weapon_model(weapon_name: String) -> void:
+    if is_instance_valid(first_person_weapon):
+        first_person_weapon.queue_free()
+        first_person_weapon = null
+    if not is_instance_valid(first_person_weapon_mount):
+        return
+
+    if weapon_name == "shotgun":
+        var shotgun_root := Node3D.new()
+        shotgun_root.name = "ProceduralShotgun"
+        var metal := StandardMaterial3D.new()
+        metal.albedo_color = Color(0.12, 0.14, 0.14)
+        metal.metallic = 0.52
+        metal.roughness = 0.62
+        var stock := MeshInstance3D.new()
+        var stock_mesh := BoxMesh.new()
+        stock_mesh.size = Vector3(0.13, 0.13, 0.68)
+        stock.mesh = stock_mesh
+        stock.material_override = metal
+        stock.position = Vector3(-0.08, 0.015, 0.12)
+        shotgun_root.add_child(stock)
+        var barrel := MeshInstance3D.new()
+        var barrel_mesh := CylinderMesh.new()
+        barrel_mesh.top_radius = 0.035
+        barrel_mesh.bottom_radius = 0.035
+        barrel_mesh.height = 0.78
+        barrel.mesh = barrel_mesh
+        barrel.rotation.x = PI * 0.5
+        barrel.position = Vector3(-0.08, 0.075, -0.30)
+        barrel.material_override = metal
+        shotgun_root.add_child(barrel)
+        var foregrip := MeshInstance3D.new()
+        var foregrip_mesh := BoxMesh.new()
+        foregrip_mesh.size = Vector3(0.10, 0.12, 0.22)
+        foregrip.mesh = foregrip_mesh
+        foregrip.position = Vector3(-0.08, -0.015, -0.16)
+        foregrip.material_override = cuff_material if is_instance_valid(cuff_material) else metal
+        shotgun_root.add_child(foregrip)
+        first_person_weapon_mount.add_child(shotgun_root)
+        first_person_weapon = shotgun_root
+        return
+
+    var model_path := "res://assets/models/weapons/assault_rifle.glb"
+    if weapon_name == "pistol":
+        model_path = "res://assets/models/weapons/pistol.glb"
+    var packed_weapon := load(model_path) as PackedScene
+    if packed_weapon == null:
+        push_warning("First-person weapon model missing: " + model_path)
+        return
+    var instance := packed_weapon.instantiate() as Node3D
+    if instance == null:
+        return
+    instance.name = "FirstPersonWeapon"
+    instance.rotation.y = PI * 0.5
+    instance.position = Vector3(-0.08, 0.015, 0.08)
+    first_person_weapon_mount.add_child(instance)
+    ScaleStandards.fit_longest_dimension(instance, 0.90 if weapon_name == "rifle" else 0.24)
+    first_person_weapon = instance
 
 func set_weapon_model(weapon_name: String) -> void:
     if is_instance_valid(first_person_weapon):

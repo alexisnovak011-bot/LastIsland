@@ -324,11 +324,11 @@ func _spawn_island_pois() -> void:
 		var ground_y := float(chunk_streamer.call("height_at", px, pz))
 		var base := Vector3(px, ground_y, pz)
 		poi_positions.append(base)
-		var landmark_name: String = ["Северный лагерь", "Старая лесопилка", "Радиовышка", "Заброшенный склад", "Охотничий пост", "Южный блокпост", "Метеостанция", "Промышленный двор"][i]
+		var landmark_name: String = ["Северное поселение", "Старая лесопилка", "Радиовышка", "Заброшенный склад", "Охотничий пост", "Старая железнодорожная станция", "Метеостанция", "Промышленный двор"][i]
 		var color := Color(0.30, 0.25, 0.18) if i % 2 == 0 else Color(0.31, 0.34, 0.32)
 		var landmark_model := ""
 		match i:
-			0, 4, 6:
+			0, 4, 5, 6:
 				landmark_model = "res://assets/models/world/house_suburban.glb"
 			1, 3, 7:
 				landmark_model = "res://assets/models/world/factory_building.glb"
@@ -361,6 +361,22 @@ func _spawn_island_pois() -> void:
 		crate.set_meta("poi_id", "poi_%02d_cache" % i)
 		for barrel_index in range(2):
 			_cylinder(self, base + Vector3(-6.5 + float(barrel_index) * 2.0, 0.65, 5.0), 0.48, 1.3, Color(0.34, 0.20, 0.13), true, "POI supply barrel")
+		if i == 0:
+			# A small rural settlement around the northern landmark.
+			for house_offset in [Vector3(-13.0, 0.0, 10.0), Vector3(13.0, 0.0, -9.0)]:
+				_spawn_world_asset("res://assets/models/world/house_suburban.glb", base + house_offset, 1.0, world_rng.randf_range(-0.3, 0.3))
+		if i == 5:
+			# A compact abandoned rail stop with sleepers, steel rails and a platform.
+			var platform_y := float(chunk_streamer.call("height_at", base.x - 5.0, base.z)) + 0.18
+			_box(self, Vector3(base.x - 5.0, platform_y, base.z), Vector3(3.2, 0.36, 12.0), Color(0.34, 0.34, 0.29), true, "Abandoned station platform")
+			for sleeper_index in range(14):
+				var track_z := base.z - 18.0 + float(sleeper_index) * 2.7
+				var sleeper_y := float(chunk_streamer.call("height_at", base.x, track_z)) + 0.10
+				_box(self, Vector3(base.x, sleeper_y, track_z), Vector3(3.0, 0.16, 0.24), Color(0.25, 0.18, 0.12), false, "Railway sleeper")
+				for rail_side in [-1.0, 1.0]:
+					var rail_x := base.x + rail_side * 1.0
+					var rail_y := float(chunk_streamer.call("height_at", rail_x, track_z)) + 0.23
+					_box(self, Vector3(rail_x, rail_y, track_z), Vector3(0.12, 0.22, 2.7), Color(0.29, 0.31, 0.30), false, "Rail steel")
 	var road_surface := SurfaceTool.new()
 	road_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for poi_position in poi_positions:

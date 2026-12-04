@@ -59,6 +59,25 @@ func serialize() -> Dictionary:
     return {"items":items.duplicate(true), "max_weight":max_weight}
 
 func restore(data: Dictionary) -> void:
-    items = data.get("items", {}).duplicate(true)
-    max_weight = float(data.get("max_weight", 55.0))
+    # Save files are user data: reject unknown IDs and clamp stacks/weight
+    # instead of trusting potentially old or edited inventory dictionaries.
+    max_weight = clampf(float(data.get("max_weight", 55.0)), 1.0, 250.0)
+    var restored: Variant = data.get("items", {})
+    items.clear()
+    if restored is Dictionary:
+        var item_ids: Array = restored.keys()
+        item_ids.sort()
+        for raw_item_id in item_ids:
+            var item_id := str(raw_item_id)
+            if not DEFINITIONS.has(item_id):
+                continue
+            var amount := maxi(0, int(restored[raw_item_id]))
+            if amount <= 0:
+                continue
+            var weight_per_item := float(DEFINITIONS[item_id]["weight"])
+            var stack_limit := int(DEFINITIONS[item_id]["stack"])
+            var weight_room := floori((max_weight - get_weight()) / weight_per_item)
+            var accepted := mini(amount, mini(stack_limit, maxi(0, weight_room)))
+            if accepted > 0:
+                items[item_id] = accepted
     inventory_changed.emit(items.duplicate(true), get_weight())

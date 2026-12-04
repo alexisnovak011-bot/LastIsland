@@ -527,7 +527,7 @@ func set_weapon_model(weapon_name: String) -> void:
         return
     instance.name = "FirstPersonWeapon"
     instance.rotation.y = PI * 0.5
+    instance.position = Vector3(0.18, -0.29, -0.62)
     first_person_rig.add_child(instance)
     ScaleStandards.fit_longest_dimension(instance, 0.90 if weapon_name == "rifle" else 0.24)
-    instance.position = Vector3(0.18, -0.29, -0.62)
     first_person_weapon = instance

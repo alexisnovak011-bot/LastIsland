@@ -48,7 +48,7 @@ func _draw() -> void:
     map_draw_radius = map_diameter * 0.5 * zoom
     map_center = panel_position + Vector2(24.0 + map_diameter * 0.5, panel_size.y * 0.54) + pan_offset
     draw_circle(map_center, map_draw_radius, Color(0.22, 0.29, 0.24))
-    draw_circle(map_center, map_draw_radius, Color(0.70, 0.75, 0.61), false, 2.0)
+    draw_arc(map_center, map_draw_radius, 0.0, TAU, 96, Color(0.70, 0.75, 0.61), 2.0)
     for ring in range(1, 5):
         draw_arc(map_center, map_draw_radius * float(ring) / 5.0, 0.0, TAU, 64, Color(0.64, 0.70, 0.58, 0.22), 1.0)
     for axis in [-1.0, 1.0]:
@@ -65,7 +65,7 @@ func _draw() -> void:
         var point := _world_to_map(Vector2(px, pz))
         draw_line(map_center, point, Color(0.68, 0.63, 0.43, 0.34), maxf(1.0, 2.0 * zoom))
         draw_circle(point, 5.5, Color(0.88, 0.72, 0.34))
-        draw_circle(point, 8.0, Color(0.95, 0.84, 0.54, 0.55), false, 1.0)
+        draw_arc(point, 8.0, 0.0, TAU, 32, Color(0.95, 0.84, 0.54, 0.55), 1.0)
 
     for i in range(poi_positions.size()):
         var point := _world_to_map(poi_positions[i])
@@ -75,7 +75,7 @@ func _draw() -> void:
         var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
         var player_point := _world_to_map(player_position)
         draw_circle(player_point, 8.0, Color(0.25, 0.86, 0.62))
-        draw_circle(player_point, 12.0, Color(0.25, 0.86, 0.62, 0.35), false, 2.0)
+        draw_arc(player_point, 12.0, 0.0, TAU, 32, Color(0.25, 0.86, 0.62, 0.35), 2.0)
         draw_line(player_point, player_point + Vector2(sin(world.player.rotation.y), -cos(world.player.rotation.y)) * 20.0 * zoom, Color(0.35, 0.95, 0.72), 2.0)
         draw_string(font, player_point + Vector2(11, 16), "ВЫ", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.50, 1.0, 0.78))
 

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-// Mobile terrain path: one albedo sample per pixel, no six normal-map samples.
+// Six terrain albedo maps are shared by all streamed chunks.
 uniform sampler2D coast_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D forest_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D meadow_texture : source_color, filter_linear_mipmap, repeat_enable;
@@ -10,9 +10,11 @@ uniform sampler2D swamp_texture : source_color, filter_linear_mipmap, repeat_ena
 uniform sampler2D industrial_texture : source_color, filter_linear_mipmap, repeat_enable;
 
 varying float biome_value;
+varying float season_value;
 
 void vertex() {
     biome_value = COLOR.r * 5.0;
+    season_value = COLOR.g * 3.0;
 }
 
 void fragment() {
@@ -31,7 +33,19 @@ void fragment() {
     } else {
         terrain_color = texture(industrial_texture, terrain_uv).rgb;
     }
-    ALBEDO = terrain_color;
+
+    // Seasonal tint is encoded per terrain vertex; no extra texture samplers.
+    vec3 seasonal_tint = vec3(1.0);
+    if (season_value < 0.5) {
+        seasonal_tint = vec3(0.78, 0.86, 1.08); // winter
+    } else if (season_value < 1.5) {
+        seasonal_tint = vec3(0.94, 1.08, 0.88); // spring
+    } else if (season_value < 2.5) {
+        seasonal_tint = vec3(1.02, 1.06, 0.90); // summer
+    } else {
+        seasonal_tint = vec3(1.12, 0.88, 0.68); // autumn
+    }
+    ALBEDO = terrain_color * seasonal_tint;
     ROUGHNESS = 0.96;
     METALLIC = 0.0;
 }

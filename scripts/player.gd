@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const CharacterVisualScript = preload("res://scripts/character_visual.gd")
+const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
 const SURVIVOR_MODEL_PATH: String = "res://assets/models/player/survivor_soldier.glb"
 
 var world
@@ -51,7 +52,7 @@ func setup(world_node: Node) -> void:
     safe_margin = 0.04
     body_collision = CollisionShape3D.new()
     body_capsule = CapsuleShape3D.new()
-    body_capsule.radius = 0.42
+    body_capsule.radius = 0.34
     body_capsule.height = 1.8
     body_collision.shape = body_capsule
     body_collision.position.y = 0.9
@@ -94,6 +95,8 @@ func _create_survivor_model() -> void:
             model_instance.name = "AnimatedSurvivor"
             model_instance.rotation.y = PI
             character_visual.add_child(model_instance)
+            # Standard adult survivor height: 1.80 metres.
+            ScaleStandards.fit_height(model_instance, 1.80)
             player_animation_player = _find_animation_player(model_instance)
             player_model_loaded = player_animation_player != null and player_animation_player.get_animation_list().size() > 0
             if player_model_loaded:
@@ -457,5 +460,3 @@ func set_weapon_model(weapon_name: String) -> void:
     instance.position = Vector3(0.18, -0.29, -0.62)
     first_person_rig.add_child(instance)
     first_person_weapon = instance
-
-# scale pass marker

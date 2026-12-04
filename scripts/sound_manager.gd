@@ -17,6 +17,8 @@ var sound_paths: Dictionary = {
 func _ready() -> void:
     _ensure_bus("SFX")
     _ensure_bus("Ambience")
+    # Reduce natural ambience and weather loops to half their original level.
+    set_bus_volume("Ambience", 0.5)
     _ensure_bus("Music")
     for i in range(10):
         var player := AudioStreamPlayer.new()

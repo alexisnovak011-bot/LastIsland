@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx, cull_back;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 uniform sampler2D ground_albedo : source_color, repeat_enable;
 uniform sampler2D ground_normal : repeat_enable;

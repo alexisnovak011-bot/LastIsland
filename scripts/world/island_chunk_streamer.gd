@@ -61,7 +61,11 @@ func _build_terrain_material() -> void:
     _terrain_material.set_shader_parameter("industrial_normal", load("res://assets/textures/biomes/industrial_normal.webp"))
     # Temporary render diagnostic: bypass the custom biome shader while preserving a real ground texture.
     _terrain_debug_material = StandardMaterial3D.new()
-    _terrain_debug_material.albedo_texture = load("res://assets/textures/biomes/meadow_color.webp") as Texture2D
+    # Solid opaque diagnostic material: no texture alpha, no shader, and render both sides.
+    _terrain_debug_material.albedo_color = Color(0.48, 0.34, 0.20, 1.0)
+    _terrain_debug_material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+    _terrain_debug_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    _terrain_debug_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
     _terrain_debug_material.roughness = 1.0
 
 func preload_area_at(world_position: Vector3) -> void:

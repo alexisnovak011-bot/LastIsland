@@ -1682,7 +1682,8 @@ func load_game() -> void:
 			ground_query.exclude = [player.get_rid()]
 			var ground_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ground_query)
 			if not ground_hit.is_empty():
-				ground_y = (ground_hit["position"] as Vector3).y
+				var hit_position: Vector3 = ground_hit["position"]
+				ground_y = hit_position.y
 			destination.y = ground_y + 1.12
 		player.global_position = destination
 		player.velocity = Vector3.ZERO

@@ -34,7 +34,7 @@ static func season_at(x: float, z: float) -> String:
 # Terrain types are independent from seasonal regions, so each season can contain
 # forests, meadows and local special areas instead of becoming one uniform biome.
 static func biome_at(x: float, z: float, _height: float, distance_to_center: float) -> String:
-    if distance_to_center > 430.0:
+    if distance_to_center > 390.0:
         return "coast"
 
     # A broad rocky highland in the winter region.

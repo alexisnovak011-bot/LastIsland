@@ -290,11 +290,11 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var tier_scales := [1.0, 0.82, 0.62]
     var crown_multimeshes: Array[MultiMesh] = []
     for tier in range(3):
-        var crown_mesh := CylinderMesh.new()
-        crown_mesh.top_radius = 0.025
-        crown_mesh.bottom_radius = tier_radii[tier]
+        var crown_mesh := SphereMesh.new()
+        crown_mesh.radius = tier_radii[tier]
         crown_mesh.height = tier_heights[tier]
-        crown_mesh.radial_segments = 9
+        crown_mesh.radial_segments = 12
+        crown_mesh.rings = 8
         crown_mesh.material = crown_material
         var crown_multi := MultiMesh.new()
         crown_multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -356,15 +356,15 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.transform_format = MultiMesh.TRANSFORM_3D
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    for i in range(180):
+    for i in range(520):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var wx := root.position.x + gx
         var wz := root.position.z + gz
         var gh := height_at(wx, wz)
         var gbiome := BiomeCatalogScript.biome_at(wx, wz, gh, Vector2(wx, wz).length())
-        if gbiome == "forest" or gbiome == "meadow" or gbiome == "swamp":
-            var grass_scale := rng.randf_range(0.6, 1.4)
+        if gbiome == "forest" or gbiome == "meadow" or gbiome == "swamp" or gbiome == "highlands":
+            var grass_scale := rng.randf_range(0.55, 1.55)
             var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(grass_scale, grass_scale, grass_scale))
             var grass_transform := Transform3D(grass_basis, Vector3(gx, gh + 0.27 * grass_scale, gz))
             grass_transforms.append(grass_transform)

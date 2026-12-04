@@ -40,6 +40,7 @@ var weapon_recoil: float = 0.0
 var camera_bob_time: float = 0.0
 var gyro_enabled: bool = false
 var gyro_sensitivity: float = 1.0
+var _ground_debug_clock: float = 0.0
 
 func setup(world_node: Node) -> void:
     world = world_node
@@ -209,6 +210,18 @@ func _physics_process(delta: float) -> void:
     # the player hovering just above the generated ground collision.
     if not is_on_floor() and velocity.y <= 0.0:
         apply_floor_snap()
+    _ground_debug_clock += delta
+    if _ground_debug_clock >= 1.0:
+        _ground_debug_clock = 0.0
+        var ground_collider := "none"
+        if get_slide_collision_count() > 0:
+            var ground_collision := get_slide_collision(0)
+            if is_instance_valid(ground_collision.get_collider()):
+                ground_collider = str(ground_collision.get_collider().name)
+        print("[GROUND_DEBUG] y=", snappedf(global_position.y, 0.01),
+            " floor=", is_on_floor(),
+            " vy=", snappedf(velocity.y, 0.01),
+            " collider=", ground_collider)
     var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
 
     if player_model_loaded:

@@ -182,8 +182,9 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_normals()
     surface.generate_tangents()
     var mesh := surface.commit()
-    # All streamed chunks share one ShaderMaterial and its already-loaded textures.
-    var terrain_material := _terrain_debug_material
+    # All streamed chunks share the full six-biome shader and its already-loaded textures.
+    # Keep the corrected upward-facing triangle winding from the terrain fix.
+    var terrain_material := _terrain_material
     mesh.surface_set_material(0, terrain_material)
 
     var instance := MeshInstance3D.new()

@@ -98,23 +98,17 @@ func set_quality_tier(tier: int) -> void:
     if next_radius == view_radius:
         return
     view_radius = next_radius
-    for key in chunks.keys():
-        var node: Node3D = chunks[key]
-        if is_instance_valid(node):
-            node.queue_free()
-    chunks.clear()
-    _refresh_chunks(true)
+    # Keep currently registered ground bodies alive. Refresh only adds missing
+    # chunks and removes chunks outside the new radius; it never tears down the
+    # collision directly beneath a stationary player.
+    _refresh_chunks(false)
 
 func set_season(value: String) -> void:
     if value == season_id:
         return
+    # Existing terrain collision is season-independent. Keep loaded chunks in
+    # place so a season transition cannot briefly remove the floor under players.
     season_id = value
-    for key in chunks.keys():
-        var node: Node3D = chunks[key]
-        if is_instance_valid(node):
-            node.queue_free()
-    chunks.clear()
-    _refresh_chunks(true)
 
 func height_at(x: float, z: float) -> float:
     var distance := Vector2(x, z).length()

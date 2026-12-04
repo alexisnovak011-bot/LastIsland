@@ -1097,7 +1097,7 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 		return null
 	asset_root.add_child(instance)
 	var target_size := _world_asset_target_size(path)
-	ScaleStandards.fit_dimensions(instance, target_size)
+	ScaleStandards.fit_within_dimensions(instance, target_size)
 	_set_asset_visibility_range(instance, 90.0)
 	if collision_size != Vector3.ZERO:
 		var static_body: StaticBody3D = StaticBody3D.new()

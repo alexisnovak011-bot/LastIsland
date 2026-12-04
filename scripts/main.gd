@@ -172,7 +172,7 @@ func _make_world() -> void:
 	var ocean := MeshInstance3D.new()
 	ocean.name = "Island Ocean"
 	var ocean_mesh := PlaneMesh.new()
-	ocean_mesh.size = Vector2(2200.0, 2200.0)
+	ocean_mesh.size = Vector2(1200.0, 1200.0)
 	ocean_mesh.subdivide_width = 96
 	ocean_mesh.subdivide_depth = 96
 	ocean.mesh = ocean_mesh
@@ -212,7 +212,7 @@ func _make_world() -> void:
 
 func _make_island_boundary_ring() -> void:
 	var segments := 48
-	var radius := 915.0
+	var radius := 465.0
 	var segment_length := TAU * radius / float(segments)
 	for i in range(segments):
 		var angle := TAU * float(i) / float(segments)
@@ -305,11 +305,11 @@ func _biome_temperature_at_player() -> float:
 	return float(BiomeCatalogScript.BIOMES[current_biome_id]["temperature"]) - 12.0
 
 func _spawn_island_pois() -> void:
-	# Eight persistent landmarks spread across the 1.96 km island.
+	# Eight persistent landmarks spread across the compact 1 km island.
 	var poi_positions: Array[Vector3] = []
 	for i in range(8):
 		var angle := TAU * float(i) / 8.0 + 0.22
-		var radius := 270.0 + float((i * 137) % 390)
+		var radius := 135.0 + float((i * 73) % 195)
 		var px := cos(angle) * radius
 		var pz := sin(angle) * radius
 		var ground_y := float(chunk_streamer.call("height_at", px, pz))
@@ -329,7 +329,7 @@ func _spawn_island_pois() -> void:
 		_box(building, Vector3(4.9, 1.25, 2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
 		_box(building, Vector3(4.9, 2.45, 0), Vector3(0.2, 0.3, 2.8), color, true, "POI doorway lintel")
 		_box(building, Vector3(0, 2.65, 0), Vector3(10.8, 0.3, 8.8), Color(0.18, 0.20, 0.19), true, "POI roof")
-		_set_asset_visibility_range(building, 520.0)
+		_set_asset_visibility_range(building, 360.0)
 		if i == 2 or i == 6:
 			for level in range(4):
 				_box(self, base + Vector3(-7.0, 2.0 + float(level) * 2.1, -3.0), Vector3(0.35, 4.0, 0.35), Color(0.20, 0.21, 0.19), true, "Radio tower leg")
@@ -734,20 +734,20 @@ func _choose_safe_spawn_position() -> Vector3:
 	var found := false
 	for attempt in range(48):
 		var angle: float = spawn_rng.randf_range(0.0, TAU)
-		var radius: float = spawn_rng.randf_range(180.0, 620.0)
+		var radius: float = spawn_rng.randf_range(90.0, 330.0)
 		var x: float = cos(angle) * radius
 		var z: float = sin(angle) * radius
 		var candidate := Vector3(x, 0.0, z)
 		if GameState.has_last_death_position and candidate.distance_to(GameState.last_death_position) < 220.0:
 			continue
 		# Avoid the very edge of the island and the main fixed POI cluster.
-		if Vector2(x, z).length() > 760.0 or Vector2(x, z).length() < 150.0:
+		if Vector2(x, z).length() > 400.0 or Vector2(x, z).length() < 80.0:
 			continue
 		chosen = candidate
 		found = true
 		break
 	if not found:
-		chosen = Vector3(260.0, 0.0, -180.0)
+		chosen = Vector3(160.0, 0.0, -110.0)
 	chosen.y = float(chunk_streamer.call("height_at", chosen.x, chosen.z)) if is_instance_valid(chunk_streamer) else 0.0
 	return chosen
 
@@ -811,7 +811,7 @@ func _make_hud() -> void:
 func _spawn_resources() -> void:
 	for i in range(140):
 		var angle := world_rng.randf_range(0.0, TAU)
-		var radius := world_rng.randf_range(45.0, 835.0)
+		var radius := world_rng.randf_range(25.0, 420.0)
 		var x := cos(angle) * radius
 		var z := sin(angle) * radius
 		var ground_y := float(chunk_streamer.call("height_at", x, z))

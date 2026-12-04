@@ -43,8 +43,11 @@ func _create_central_safety_floor() -> void:
     floor_body.collision_layer = 1
     floor_body.collision_mask = 1
     var floor_collision := CollisionShape3D.new()
-    var floor_shape := BoxShape3D.new()
-    floor_shape.size = Vector3(1000.0, 4.0, 1000.0)
+    # Circular support stays beneath the inland landmass and does not create
+    # an invisible walkable platform over the lowered coastal water.
+    var floor_shape := CylinderShape3D.new()
+    floor_shape.radius = 370.0
+    floor_shape.height = 4.0
     floor_collision.shape = floor_shape
     floor_collision.position.y = 2.0
     floor_body.add_child(floor_collision)
@@ -223,7 +226,7 @@ func _create_chunk(key: Vector2i) -> Node3D:
 
     # Fail-safe support beneath the inland terrain. It ends before the shoreline blend.
     var chunk_center := Vector2(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
-    if chunk_center.length() <= 370.0:
+    if chunk_center.length() <= 325.0:
         var support := CollisionShape3D.new()
         support.name = "InlandSafetySupport"
         var support_shape := BoxShape3D.new()

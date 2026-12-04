@@ -127,6 +127,10 @@ func _create_chunk(key: Vector2i) -> Node3D:
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     surface.set_smooth_group(1)
+    # Build physics faces independently from the render mesh. This prevents a
+    # failed/empty render-mesh trimesh conversion from silently leaving a chunk
+    # without ground collision.
+    var collision_faces := PackedVector3Array()
     for z in range(GRID_CELLS):
         for x in range(GRID_CELLS):
             var x0 := float(x) / GRID_CELLS * CHUNK_SIZE
@@ -143,6 +147,7 @@ func _create_chunk(key: Vector2i) -> Node3D:
             _vertex(surface, c, root.position)
             _vertex(surface, b, root.position)
             _vertex(surface, d, root.position)
+            collision_faces.append_array(PackedVector3Array([a, b, c, c, b, d]))
     surface.generate_normals()
     surface.generate_tangents()
     var mesh := surface.commit()
@@ -161,14 +166,25 @@ func _create_chunk(key: Vector2i) -> Node3D:
     body.collision_layer = 1
     body.collision_mask = 1
     var collision := CollisionShape3D.new()
-    # Concave terrain may be approached from either side while the player is
-    # being placed or falling. Enable back-face collision to prevent pass-through
-    # when the mobile renderer/collision mesh winding differs.
-    var terrain_shape := mesh.create_trimesh_shape() as ConcavePolygonShape3D
-    if terrain_shape != null:
-        terrain_shape.backface_collision = true
-        collision.shape = terrain_shape
+    var terrain_shape := ConcavePolygonShape3D.new()
+    terrain_shape.backface_collision = true
+    terrain_shape.set_faces(collision_faces)
+    collision.shape = terrain_shape
     body.add_child(collision)
+
+    # Fail-safe support beneath the inland terrain. Inland height_at() never
+    # goes below 0.5 before the coast blend begins at radius 850, so this thin
+    # hidden platform sits 2 cm below the lowest land and catches any missed
+    # trimesh contact without changing the visible terrain profile.
+    var chunk_center := Vector2(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
+    if chunk_center.length() <= 800.0:
+        var support := CollisionShape3D.new()
+        support.name = "InlandSafetySupport"
+        var support_shape := BoxShape3D.new()
+        support_shape.size = Vector3(CHUNK_SIZE, 0.96, CHUNK_SIZE)
+        support.shape = support_shape
+        support.position = Vector3(CHUNK_SIZE * 0.5, 0.0, CHUNK_SIZE * 0.5)
+        body.add_child(support)
     root.add_child(body)
     _populate_chunk(root, key)
     return root

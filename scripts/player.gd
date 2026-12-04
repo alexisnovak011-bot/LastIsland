@@ -457,3 +457,5 @@ func set_weapon_model(weapon_name: String) -> void:
     instance.position = Vector3(0.18, -0.29, -0.62)
     first_person_rig.add_child(instance)
     first_person_weapon = instance
+
+# scale pass marker

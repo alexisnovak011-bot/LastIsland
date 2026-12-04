@@ -306,7 +306,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.transform_format = MultiMesh.TRANSFORM_3D
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    for i in range(14):
+    for i in range(22):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var wx := root.position.x + gx
@@ -321,6 +321,40 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.instance_count = grass_transforms.size()
     for i in range(grass_transforms.size()):
         grass.set_instance_transform(i, grass_transforms[i])
+    # Small biome-aware rock groups add ground-level detail with one draw call per chunk.
+    var rock_mesh := SphereMesh.new()
+    rock_mesh.radius = 0.62
+    rock_mesh.height = 1.0
+    rock_mesh.radial_segments = 8
+    rock_mesh.rings = 4
+    var rock_material := StandardMaterial3D.new()
+    rock_material.roughness = 1.0
+    rock_mesh.material = rock_material
+    var rocks := MultiMesh.new()
+    rocks.transform_format = MultiMesh.TRANSFORM_3D
+    rocks.mesh = rock_mesh
+    var rock_transforms: Array[Transform3D] = []
+    for i in range(rng.randi_range(2, 4)):
+        var rx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var rz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var rwx := root.position.x + rx
+        var rwz := root.position.z + rz
+        var rh := height_at(rwx, rwz)
+        var rbiome := BiomeCatalogScript.biome_at(rwx, rwz, rh, Vector2(rwx, rwz).length())
+        if rbiome == "highlands" or rbiome == "coast" or rbiome == "industrial" or (rbiome == "meadow" and i == 0):
+            var rock_scale := Vector3(rng.randf_range(0.65, 1.35), rng.randf_range(0.45, 0.9), rng.randf_range(0.65, 1.3))
+            var rock_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(rock_scale)
+            rock_transforms.append(Transform3D(rock_basis, Vector3(rx, rh + 0.38 * rock_scale.y, rz)))
+    rocks.instance_count = rock_transforms.size()
+    for i in range(rock_transforms.size()):
+        rocks.set_instance_transform(i, rock_transforms[i])
+    if rocks.instance_count > 0:
+        var rock_instance := MultiMeshInstance3D.new()
+        rock_instance.multimesh = rocks
+        rock_instance.visibility_range_end = 220.0
+        rock_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(rock_instance)
+
     if grass.instance_count > 0:
         var grass_instance := MultiMeshInstance3D.new()
         grass_instance.multimesh = grass

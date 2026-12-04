@@ -991,6 +991,7 @@ func _spawn_world_assets() -> void:
 
 	var valley_shrub := "res://assets/models/3dvalley/shrub.glb"
 	var valley_fern := "res://assets/models/3dvalley/fern.glb"
+	var valley_grass := "res://assets/models/3dvalley/grass.glb"
 	var valley_rock := "res://assets/models/3dvalley/mossy_rock.glb"
 	var shrub_path := valley_shrub if ResourceLoader.exists(valley_shrub) else "res://assets/models/world/bush.glb"
 	var fern_path := valley_fern if ResourceLoader.exists(valley_fern) else shrub_path
@@ -1019,6 +1020,8 @@ func _spawn_world_assets() -> void:
 	for i in range(undergrowth.size()):
 		var vegetation_path := fern_path if i % 4 == 0 else shrub_path
 		_spawn_world_asset(vegetation_path, undergrowth[i], 2.0 + float(i % 3) * 0.28, float(i) * 0.63)
+		if ResourceLoader.exists(valley_grass) and i % 2 == 0:
+			_spawn_world_asset(valley_grass, undergrowth[i] + Vector3(1.2, 0.0, 0.8), 1.0, float(i) * 0.27)
 
 	# Small environmental landmarks make the settlement feel inhabited before the outbreak.
 	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(-7, 0, -28), 1.18, -1.2, Vector3(1.35, 1.2, 2.25), 0.36)
@@ -1056,6 +1059,8 @@ func _world_asset_target_size(path: String) -> Vector3:
 		return Vector3(1.8, 1.2, 1.8)
 	if path.contains("fern"):
 		return Vector3(1.6, 1.1, 1.6)
+	if path.contains("grass"):
+		return Vector3(0.65, 0.45, 0.65)
 	if path.contains("mossy_rock"):
 		return Vector3(2.0, 1.2, 1.8)
 	if path.contains("barrel"):

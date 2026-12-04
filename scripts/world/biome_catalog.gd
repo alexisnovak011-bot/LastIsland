@@ -13,7 +13,7 @@ const BIOMES := {
 # The island is divided into large walkable regions. The outer ring is coast;
 # the five inland sectors guarantee that every biome can be reached on foot.
 static func biome_at(x: float, z: float, _height: float, distance_to_center: float) -> String:
-    if distance_to_center > 820.0:
+    if distance_to_center > 430.0:
         return "coast"
     if distance_to_center < 145.0:
         return "meadow"

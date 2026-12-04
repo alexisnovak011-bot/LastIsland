@@ -579,37 +579,37 @@ func _make_island_boundary(boundary_position: Vector3, boundary_size: Vector3) -
 	add_child(body)
 
 func _make_island_roads_and_landmarks() -> void:
-    # Build every road as a segmented strip sampled against the actual terrain.
-    # This prevents flat road slabs from hovering over hills or clipping slopes.
-    var road_surface := SurfaceTool.new()
-    road_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-    _add_road_strip(road_surface, Vector2(0.0, -42.0), Vector2(0.0, 42.0))
-    _add_road_strip(road_surface, Vector2(-42.0, 11.0), Vector2(42.0, 11.0))
-    _add_road_strip(road_surface, Vector2(24.0, 7.0), Vector2(24.0, 31.0))
-    road_surface.generate_normals()
-    road_surface.generate_tangents()
-    var road_mesh := road_surface.commit()
-    road_mesh.surface_set_material(0, _mat(Color(0.19, 0.20, 0.19), "asphalt"))
+	# Build every road as a segmented strip sampled against the actual terrain.
+	# This prevents flat road slabs from hovering over hills or clipping slopes.
+	var road_surface := SurfaceTool.new()
+	road_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_road_strip(road_surface, Vector2(0.0, -42.0), Vector2(0.0, 42.0))
+	_add_road_strip(road_surface, Vector2(-42.0, 11.0), Vector2(42.0, 11.0))
+	_add_road_strip(road_surface, Vector2(24.0, 7.0), Vector2(24.0, 31.0))
+	road_surface.generate_normals()
+	road_surface.generate_tangents()
+	var road_mesh := road_surface.commit()
+	road_mesh.surface_set_material(0, _mat(Color(0.19, 0.20, 0.19), "asphalt"))
 
-    var road_body := StaticBody3D.new()
-    road_body.name = "Terrain Following Settlement Roads"
-    var road_visual := MeshInstance3D.new()
-    road_visual.name = "RoadSurface"
-    road_visual.mesh = road_mesh
-    road_body.add_child(road_visual)
-    var road_collision := CollisionShape3D.new()
-    road_collision.shape = road_mesh.create_trimesh_shape()
-    road_body.add_child(road_collision)
-    add_child(road_body)
+	var road_body := StaticBody3D.new()
+	road_body.name = "Terrain Following Settlement Roads"
+	var road_visual := MeshInstance3D.new()
+	road_visual.name = "RoadSurface"
+	road_visual.mesh = road_mesh
+	road_body.add_child(road_visual)
+	var road_collision := CollisionShape3D.new()
+	road_collision.shape = road_mesh.create_trimesh_shape()
+	road_body.add_child(road_collision)
+	add_child(road_body)
 
-    # Small roadside landmarks are placed from the same height function.
-    for landmark: Vector3 in [
-        Vector3(-29.0, 0.0, -13.0),
-        Vector3(29.0, 0.0, 19.0)
-    ]:
-        var ground_y := float(chunk_streamer.call("height_at", landmark.x, landmark.z))
-        var marker_color := Color(0.12, 0.30, 0.22) if landmark.x < 0.0 else Color(0.35, 0.24, 0.12)
-        _box(self, Vector3(landmark.x, ground_y + 0.5, landmark.z), Vector3(0.55, 1.0, 0.55), marker_color, false, "Roadside Landmark")
+	# Small roadside landmarks are placed from the same height function.
+	for landmark: Vector3 in [
+	    Vector3(-29.0, 0.0, -13.0),
+	    Vector3(29.0, 0.0, 19.0)
+	]:
+	    var ground_y := float(chunk_streamer.call("height_at", landmark.x, landmark.z))
+	    var marker_color := Color(0.12, 0.30, 0.22) if landmark.x < 0.0 else Color(0.35, 0.24, 0.12)
+	    _box(self, Vector3(landmark.x, ground_y + 0.5, landmark.z), Vector3(0.55, 1.0, 0.55), marker_color, false, "Roadside Landmark")
 
 func _update_day_night() -> void:
 	if not is_instance_valid(sun_light):

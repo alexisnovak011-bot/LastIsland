@@ -471,6 +471,8 @@ func _build_first_person_arms() -> void:
     glove_material.roughness = 0.94
 
     for side: float in [-1.0, 1.0]:
+        var hand_x := 0.245 if side > 0.0 else -0.02
+        var forearm_x := 0.27 if side > 0.0 else 0.08
         var arm_root := Node3D.new()
         arm_root.name = "LeftArm" if side < 0.0 else "RightArm"
         first_person_rig.add_child(arm_root)
@@ -491,7 +493,7 @@ func _build_first_person_arms() -> void:
         forearm_mesh.height = 0.38
         forearm.mesh = forearm_mesh
         forearm.material_override = sleeve_material
-        forearm.position = Vector3(side * 0.27, -0.31, -0.53)
+        forearm.position = Vector3(forearm_x, -0.31, -0.53)
         forearm.rotation.z = side * 0.36
         arm_root.add_child(forearm)
 
@@ -502,7 +504,7 @@ func _build_first_person_arms() -> void:
         cuff_mesh.height = 0.075
         cuff.mesh = cuff_mesh
         cuff.material_override = cuff_material
-        cuff.position = Vector3(side * 0.255, -0.30, -0.665)
+        cuff.position = Vector3(hand_x, -0.30, -0.665)
         cuff.rotation.x = PI * 0.5
         arm_root.add_child(cuff)
 
@@ -511,7 +513,7 @@ func _build_first_person_arms() -> void:
         palm_mesh.size = Vector3(0.14, 0.085, 0.18)
         palm.mesh = palm_mesh
         palm.material_override = glove_material
-        palm.position = Vector3(side * 0.245, -0.285, -0.705)
+        palm.position = Vector3(hand_x, -0.285, -0.705)
         arm_root.add_child(palm)
 
         for finger_index in range(4):
@@ -522,7 +524,7 @@ func _build_first_person_arms() -> void:
             finger.mesh = finger_mesh
             finger.material_override = glove_material
             finger.rotation.x = PI * 0.5
-            finger.position = Vector3(side * 0.245 + (float(finger_index) - 1.5) * 0.032, -0.325, -0.79)
+            finger.position = Vector3(hand_x + (float(finger_index) - 1.5) * 0.032, -0.325, -0.79)
             arm_root.add_child(finger)
 
     first_person_weapon_mount = Node3D.new()
@@ -567,7 +569,7 @@ func set_weapon_model(weapon_name: String) -> void:
         foregrip_mesh.size = Vector3(0.10, 0.12, 0.22)
         foregrip.mesh = foregrip_mesh
         foregrip.position = Vector3(-0.08, -0.015, -0.16)
-        foregrip.material_override = cuff_material if is_instance_valid(cuff_material) else metal
+        foregrip.material_override = metal
         shotgun_root.add_child(foregrip)
         first_person_weapon_mount.add_child(shotgun_root)
         first_person_weapon = shotgun_root

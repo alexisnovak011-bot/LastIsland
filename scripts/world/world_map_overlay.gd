@@ -14,6 +14,7 @@ var selected_marker := Vector2.ZERO
 var has_selected_marker := false
 var map_center := Vector2.ZERO
 var map_draw_radius := 1.0
+var map_world_scale := 1.0
 var close_rect := Rect2()
 var zoom_in_rect := Rect2()
 var zoom_out_rect := Rect2()
@@ -47,10 +48,13 @@ func _draw() -> void:
     draw_string(font, panel_position + Vector2(22, 54), "Масштаб: %.1f×  ·  Нажми на карту, чтобы поставить метку" % zoom, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.68, 0.76, 0.67))
 
     var map_diameter := minf(panel_size.y - 100.0, panel_size.x * 0.68)
-    map_draw_radius = map_diameter * 0.5 * zoom
-    map_center = panel_position + Vector2(24.0 + map_diameter * 0.5, panel_size.y * 0.54) + pan_offset
+    map_draw_radius = map_diameter * 0.5
+    map_world_scale = map_draw_radius / 500.0 * zoom
+    map_center = panel_position + Vector2(24.0 + map_diameter * 0.5, panel_size.y * 0.54)
     draw_circle(map_center, map_draw_radius, Color(0.22, 0.29, 0.24))
     draw_arc(map_center, map_draw_radius, 0.0, TAU, 96, Color(0.70, 0.75, 0.61), 2.0)
+    if zoom <= 1.0:
+        draw_arc(map_center + pan_offset, map_draw_radius * zoom, 0.0, TAU, 96, Color(0.84, 0.84, 0.69, 0.72), 1.0)
     for ring in range(1, 5):
         draw_arc(map_center, map_draw_radius * float(ring) / 5.0, 0.0, TAU, 64, Color(0.64, 0.70, 0.58, 0.22), 1.0)
     for axis in [-1.0, 1.0]:
@@ -65,30 +69,37 @@ func _draw() -> void:
         var pz := 130.0 if i == 7 else sin(angle) * radius
         poi_positions.append(Vector2(px, pz))
         var point := _world_to_map(Vector2(px, pz))
-        draw_line(map_center, point, Color(0.68, 0.63, 0.43, 0.34), maxf(1.0, 2.0 * zoom))
-        draw_circle(point, 5.5, Color(0.88, 0.72, 0.34))
-        draw_arc(point, 8.0, 0.0, TAU, 32, Color(0.95, 0.84, 0.54, 0.55), 1.0)
+        if point.distance_to(map_center) <= map_draw_radius:
+            draw_line(map_center + pan_offset, point, Color(0.68, 0.63, 0.43, 0.34), maxf(1.0, 2.0 * zoom))
+            draw_circle(point, 5.5, Color(0.88, 0.72, 0.34))
+            draw_arc(point, 8.0, 0.0, TAU, 32, Color(0.95, 0.84, 0.54, 0.55), 1.0)
 
     for i in range(poi_positions.size()):
         var point := _world_to_map(poi_positions[i])
-        draw_string(font, point + Vector2(8, -6), "%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, 18, 12, Color(0.98, 0.96, 0.82))
+        if point.distance_to(map_center) <= map_draw_radius - 10.0:
+            draw_string(font, point + Vector2(8, -6), "%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, 18, 12, Color(0.98, 0.96, 0.82))
 
     if is_instance_valid(world.player):
         var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
         var player_point := _world_to_map(player_position)
-        draw_circle(player_point, 8.0, Color(0.25, 0.86, 0.62))
-        draw_arc(player_point, 12.0, 0.0, TAU, 32, Color(0.25, 0.86, 0.62, 0.35), 2.0)
-        draw_line(player_point, player_point + Vector2(sin(world.player.rotation.y), -cos(world.player.rotation.y)) * 20.0 * zoom, Color(0.35, 0.95, 0.72), 2.0)
-        draw_string(font, player_point + Vector2(11, 16), "ВЫ", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.50, 1.0, 0.78))
+        if player_point.distance_to(map_center) <= map_draw_radius:
+            draw_circle(player_point, 8.0, Color(0.25, 0.86, 0.62))
+            draw_arc(player_point, 12.0, 0.0, TAU, 32, Color(0.25, 0.86, 0.62, 0.35), 2.0)
+            draw_line(player_point, player_point + Vector2(sin(world.player.rotation.y), -cos(world.player.rotation.y)) * 20.0 * zoom, Color(0.35, 0.95, 0.72), 2.0)
+            draw_string(font, player_point + Vector2(11, 16), "ВЫ", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.50, 1.0, 0.78))
 
     for i in range(user_markers.size()):
         var marker_point := _world_to_map(user_markers[i])
-        draw_circle(marker_point, 6.5, Color(0.95, 0.38, 0.22))
-        draw_string(font, marker_point + Vector2(9, 4), "Метка %d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.74, 0.63))
+        if marker_point.distance_to(map_center) <= map_draw_radius:
+            draw_circle(marker_point, 6.5, Color(0.95, 0.38, 0.22))
+            draw_string(font, marker_point + Vector2(9, 4), "Метка %d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.74, 0.63))
 
     if has_selected_marker and is_instance_valid(world.player):
         var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
-        draw_line(_world_to_map(player_position), _world_to_map(selected_marker), Color(0.30, 0.86, 0.72, 0.95), 3.0)
+        var route_start := _world_to_map(player_position)
+        var route_end := _world_to_map(selected_marker)
+        if route_start.distance_to(map_center) <= map_draw_radius and route_end.distance_to(map_center) <= map_draw_radius:
+            draw_line(route_start, route_end, Color(0.30, 0.86, 0.72, 0.95), 3.0)
         draw_string(font, panel_position + Vector2(panel_size.x * 0.70, 104), "МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.53, 0.92, 0.78))
         draw_string(font, panel_position + Vector2(panel_size.x * 0.70, 126), "До метки: %.0f м" % player_position.distance_to(selected_marker), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
 
@@ -119,12 +130,11 @@ func _draw() -> void:
     draw_string(font, zoom_out_rect.position + Vector2(13, 21), "−", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 
 func _world_to_map(position: Vector2) -> Vector2:
-    var scale_value := map_draw_radius / 500.0
-    return map_center + Vector2(position.x, -position.y) * scale_value
+    return map_center + pan_offset + Vector2(position.x, -position.y) * map_world_scale
 
 func _map_to_world(position: Vector2) -> Vector2:
-    var scale_value := maxf(map_draw_radius / 500.0, 0.0001)
-    var relative := (position - map_center) / scale_value
+    var scale_value := maxf(map_world_scale, 0.0001)
+    var relative := (position - map_center - pan_offset) / scale_value
     return Vector2(relative.x, -relative.y)
 
 func _gui_input(event: InputEvent) -> void:

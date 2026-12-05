@@ -182,6 +182,19 @@ func _apply_animal_surface_detail(root: Node) -> void:
                 detail_material.set_shader_parameter("base_color", base_color)
                 detail_material.set_shader_parameter("albedo_texture", source_texture)
                 detail_material.set_shader_parameter("has_albedo_texture", source_texture != null)
+                var normal_map: Texture2D = base_material.normal_texture if base_material != null and base_material.normal_enabled else null
+                var roughness_map: Texture2D = base_material.roughness_texture if base_material != null else null
+                var metallic_map: Texture2D = base_material.metallic_texture if base_material != null else null
+                var normal_depth: float = base_material.normal_scale if base_material != null else 1.0
+                var metallic_value: float = base_material.metallic if base_material != null else 0.0
+                detail_material.set_shader_parameter("normal_texture", normal_map)
+                detail_material.set_shader_parameter("has_normal_texture", normal_map != null)
+                detail_material.set_shader_parameter("normal_scale", normal_depth)
+                detail_material.set_shader_parameter("roughness_texture", roughness_map)
+                detail_material.set_shader_parameter("has_roughness_texture", roughness_map != null)
+                detail_material.set_shader_parameter("metallic_texture", metallic_map)
+                detail_material.set_shader_parameter("has_metallic_texture", metallic_map != null)
+                detail_material.set_shader_parameter("metallic_value", metallic_value)
                 detail_material.set_shader_parameter("roughness_value", surface_roughness)
                 detail_material.set_shader_parameter("detail_strength", 0.55)
                 mesh_instance.set_surface_override_material(surface_index, detail_material)

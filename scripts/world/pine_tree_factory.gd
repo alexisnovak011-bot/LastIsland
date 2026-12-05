@@ -89,12 +89,18 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 	bark.set_material(bark_material)
 	bark.generate_normals()
 	bark.commit(result)
+	# Assign explicitly after commit as well; this keeps the shader attached to
+	# the generated surface when the ArrayMesh is reused by MultiMesh.
+	if result.get_surface_count() > 0:
+		result.surface_set_material(0, bark_material)
 
 	var needle_material := ShaderMaterial.new()
 	needle_material.shader = NEEDLES_SHADER
 	foliage.set_material(needle_material)
 	foliage.generate_normals()
 	foliage.commit(result)
+	if result.get_surface_count() > 1:
+		result.surface_set_material(1, needle_material)
 	return result
 
 

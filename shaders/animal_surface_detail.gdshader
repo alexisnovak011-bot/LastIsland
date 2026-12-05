@@ -3,7 +3,15 @@ shader_type spatial;
 uniform vec4 base_color : source_color = vec4(1.0);
 uniform sampler2D albedo_texture : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform bool has_albedo_texture = false;
+uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform bool has_normal_texture = false;
+uniform float normal_scale : hint_range(0.0, 2.0) = 1.0;
+uniform sampler2D roughness_texture : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform bool has_roughness_texture = false;
+uniform sampler2D metallic_texture : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform bool has_metallic_texture = false;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.88;
+uniform float metallic_value : hint_range(0.0, 1.0) = 0.0;
 uniform float detail_strength : hint_range(0.0, 1.0) = 0.55;
 
 varying vec3 local_position;
@@ -49,7 +57,11 @@ void fragment() {
 	detail *= mix(0.985, 1.015, fur_lines);
 	detail = mix(1.0, detail, detail_strength);
 	ALBEDO = base_color.rgb * texel.rgb * detail;
-	ROUGHNESS = roughness_value;
-	METALLIC = 0.0;
+	if (has_normal_texture) {
+		NORMAL_MAP = texture(normal_texture, UV).rgb;
+		NORMAL_MAP_DEPTH = normal_scale;
+	}
+	ROUGHNESS = roughness_value * (has_roughness_texture ? texture(roughness_texture, UV).r : 1.0);
+	METALLIC = metallic_value * (has_metallic_texture ? texture(metallic_texture, UV).r : 1.0);
 	ALPHA = base_color.a * texel.a;
 }

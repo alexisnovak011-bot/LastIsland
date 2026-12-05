@@ -88,7 +88,7 @@ func _load_manifest_models() -> void:
 			skipped += 1
 			continue
 		var filename := str(entry.get("file", ""))
-		if filename.is_empty() or filename.get_basename() != filename.trim_suffix(".glb"):
+		if filename.is_empty() or filename.get_extension().to_lower() != "glb" or filename.contains("/") or filename.contains("\\\\"):
 			skipped += 1
 			continue
 		var model_path := MODEL_DIR.path_join(filename)

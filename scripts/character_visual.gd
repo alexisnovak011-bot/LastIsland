@@ -18,6 +18,10 @@ var left_arm: Node3D
 var right_arm: Node3D
 var left_leg: Node3D
 var right_leg: Node3D
+var left_knee: Node3D
+var right_knee: Node3D
+var left_foot: Node3D
+var right_foot: Node3D
 var torso: Node3D
 var head: Node3D
 var root_visual: Node3D
@@ -52,26 +56,42 @@ func _build_model() -> void:
     var eye := _material(Color(0.045, 0.035, 0.025), 0.72)
     var hair := _material(Color(0.075, 0.055, 0.04), 0.98)
 
-    # Boots, trousers and articulated knees.
+    # Hip, knee and ankle pivots keep the lower legs and boots articulated.
     left_leg = Node3D.new()
-    left_leg.name = "LeftLeg"
+    left_leg.name = "LeftHip"
     left_leg.position = Vector3(-0.19, 0.91, 0.015)
     root_visual.add_child(left_leg)
     _capsule(left_leg, Vector3(0, -0.22, 0), Vector3(0.145, 0.43, 0.14), pants)
-    _capsule(left_leg, Vector3(0, -0.55, -0.015), Vector3(0.105, 0.32, 0.11), dark_cloth_material)
     _box(left_leg, Vector3(0, -0.40, -0.105), Vector3(0.22, 0.20, 0.045), webbing, Vector3.ZERO)
-    _box(left_leg, Vector3(0, -0.78, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
-    _box(left_leg, Vector3(0, -0.86, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
+    left_knee = Node3D.new()
+    left_knee.name = "LeftKnee"
+    left_knee.position = Vector3(0, -0.43, 0)
+    left_leg.add_child(left_knee)
+    _capsule(left_knee, Vector3(0, -0.12, -0.015), Vector3(0.105, 0.32, 0.11), dark_cloth_material)
+    left_foot = Node3D.new()
+    left_foot.name = "LeftAnkle"
+    left_foot.position = Vector3(0, -0.35, 0)
+    left_knee.add_child(left_foot)
+    _box(left_foot, Vector3(0, -0.08, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
+    _box(left_foot, Vector3(0, -0.16, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
 
     right_leg = Node3D.new()
-    right_leg.name = "RightLeg"
+    right_leg.name = "RightHip"
     right_leg.position = Vector3(0.19, 0.91, 0.015)
     root_visual.add_child(right_leg)
     _capsule(right_leg, Vector3(0, -0.22, 0), Vector3(0.145, 0.43, 0.14), pants)
-    _capsule(right_leg, Vector3(0, -0.55, -0.015), Vector3(0.105, 0.32, 0.11), dark_cloth_material)
     _box(right_leg, Vector3(0, -0.40, -0.105), Vector3(0.22, 0.20, 0.045), webbing, Vector3.ZERO)
-    _box(right_leg, Vector3(0, -0.78, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
-    _box(right_leg, Vector3(0, -0.86, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
+    right_knee = Node3D.new()
+    right_knee.name = "RightKnee"
+    right_knee.position = Vector3(0, -0.43, 0)
+    right_leg.add_child(right_knee)
+    _capsule(right_knee, Vector3(0, -0.12, -0.015), Vector3(0.105, 0.32, 0.11), dark_cloth_material)
+    right_foot = Node3D.new()
+    right_foot.name = "RightAnkle"
+    right_foot.position = Vector3(0, -0.35, 0)
+    right_knee.add_child(right_foot)
+    _box(right_foot, Vector3(0, -0.08, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
+    _box(right_foot, Vector3(0, -0.16, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
 
     # Jacket torso: waist, chest, collar, hem and visible seams.
     torso = Node3D.new()
@@ -214,10 +234,20 @@ func animate(delta: float, horizontal_speed: float, moving: bool, attacking: boo
     var stride_bounce: float = absf(sin(phase * 2.0)) * gait_speed
     movement_sway = move_toward(movement_sway, 1.0 if sprinting else 0.0, delta * 3.2)
 
-    left_leg.rotation.x = walk_swing * (1.0 - crouch_blend * 0.38)
-    right_leg.rotation.x = -walk_swing * (1.0 - crouch_blend * 0.38)
+    var crouch_leg_fold: float = crouch_blend * 0.34
+    var left_stride: float = walk_swing * (1.0 - crouch_blend * 0.38)
+    var right_stride: float = -walk_swing * (1.0 - crouch_blend * 0.38)
+    left_leg.rotation.x = left_stride
+    right_leg.rotation.x = right_stride
     left_leg.rotation.z = -0.035 * crouch_blend
     right_leg.rotation.z = 0.035 * crouch_blend
+
+    # Knees flex during the recovery part of each stride and more strongly when sprinting.
+    var knee_flex: float = 0.28 + movement_sway * 0.22
+    left_knee.rotation.x = maxf(0.0, sin(phase + PI * 0.5)) * gait_speed * knee_flex + crouch_leg_fold
+    right_knee.rotation.x = maxf(0.0, sin(phase - PI * 0.5)) * gait_speed * knee_flex + crouch_leg_fold
+    left_foot.rotation.x = -left_knee.rotation.x * 0.30 - left_stride * 0.22
+    right_foot.rotation.x = -right_knee.rotation.x * 0.30 - right_stride * 0.22
 
     # The upper body counter-rotates against the hips for a less mechanical gait.
     torso.rotation.z = sin(phase) * 0.022 * gait_speed

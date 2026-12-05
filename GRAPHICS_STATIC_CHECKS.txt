@@ -1,8 +1,0 @@
-Static checks only (not Godot runtime):
-- Main GDScript delimiters: PASS
-- Explicit PBR references: 6; missing: 0
-- PBR maps: 28
-- Terrain shader maps: PASS
-- Android renderer override: Mobile
-- Godot import/runtime: NOT RUN (Godot executable unavailable)
-- Android device performance: NOT TESTED

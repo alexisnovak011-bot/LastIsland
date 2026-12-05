@@ -1,0 +1,143 @@
+extends CharacterBody3D
+## Lightweight drivable vehicle controller for the existing SUV and ambulance assets.
+
+var world: Node
+var driver: Node3D
+var fuel: float = 100.0
+var engine_health: float = 100.0
+var max_speed: float = 13.0
+var reverse_speed: float = 4.0
+var acceleration: float = 7.5
+var steering_rate: float = 1.15
+var gravity_strength: float = 22.0
+var _driver_collision_layer: int = 1
+var _driver_collision_mask: int = 1
+
+func configure(world_node: Node) -> void:
+    world = world_node
+
+func _ready() -> void:
+    collision_layer = 1
+    collision_mask = 1
+    floor_snap_length = 0.45
+    floor_max_angle = deg_to_rad(48.0)
+    safe_margin = 0.04
+    add_to_group("drivable_vehicles")
+
+func interact_with_player(player: Node3D) -> void:
+    if not is_instance_valid(player):
+        return
+    if driver == player:
+        _exit_vehicle()
+        return
+    if is_instance_valid(driver):
+        if is_instance_valid(world) and is_instance_valid(world.hud):
+            world.hud.toast("Машина уже занята")
+        return
+    if player.global_position.distance_to(global_position) > 4.2:
+        return
+    driver = player
+    _driver_collision_layer = int(player.get("collision_layer"))
+    _driver_collision_mask = int(player.get("collision_mask"))
+    player.reparent(self, true)
+    player.position = Vector3(0.0, 1.25, 0.0)
+    player.rotation.y = 0.0
+    player.set("vehicle_mode", true)
+    player.set("collision_layer", 0)
+    player.set("collision_mask", 0)
+    var visual: Variant = player.get("character_visual")
+    if visual is Node3D:
+        visual.visible = false
+    var first_person: Variant = player.get("first_person_rig")
+    if first_person is Node3D:
+        first_person.visible = false
+    if is_instance_valid(world) and is_instance_valid(world.hud):
+        world.hud.toast("Вы за рулём · ВЗЯТЬ чтобы выйти")
+
+func _exit_vehicle() -> void:
+    if not is_instance_valid(driver):
+        driver = null
+        return
+    var exiting_player := driver
+    driver = null
+    var exit_position := global_position + global_transform.basis.x * 2.4
+    if is_instance_valid(world) and is_instance_valid(world.chunk_streamer):
+        exit_position.y = float(world.chunk_streamer.call("height_at", exit_position.x, exit_position.z)) + 1.15
+    exiting_player.reparent(world, true)
+    exiting_player.global_position = exit_position
+    exiting_player.velocity = Vector3.ZERO
+    exiting_player.set("vehicle_mode", false)
+    exiting_player.set("collision_layer", _driver_collision_layer)
+    exiting_player.set("collision_mask", _driver_collision_mask)
+    var visual: Variant = exiting_player.get("character_visual")
+    if visual is Node3D:
+        visual.visible = true
+    var first_person: Variant = exiting_player.get("first_person_rig")
+    if first_person is Node3D:
+        first_person.visible = true
+    if is_instance_valid(world) and is_instance_valid(world.hud):
+        world.hud.toast("Вы вышли из машины")
+
+func _physics_process(delta: float) -> void:
+    var throttle := 0.0
+    var steering := 0.0
+    if is_instance_valid(driver):
+        var input_vector := Vector2(
+            Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+            Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+        )
+        if is_instance_valid(world) and is_instance_valid(world.hud):
+            input_vector += world.hud.joystick_vector
+            if world.hud.interact_just_pressed or Input.is_action_just_pressed("interact"):
+                world.hud.interact_just_pressed = false
+                _exit_vehicle()
+                return
+        input_vector = input_vector.limit_length()
+        throttle = -input_vector.y
+        steering = input_vector.x
+        if fuel > 0.0 and engine_health > 0.0:
+            fuel = maxf(0.0, fuel - absf(throttle) * delta * 0.012)
+            var direction := -global_transform.basis.z
+            var target_speed := throttle * (max_speed if throttle >= 0.0 else reverse_speed)
+            var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+            horizontal_velocity = horizontal_velocity.move_toward(direction * target_speed, acceleration * delta)
+            velocity.x = horizontal_velocity.x
+            velocity.z = horizontal_velocity.z
+            if absf(throttle) > 0.05:
+                rotation.y -= steering * steering_rate * delta * signf(throttle) * clampf(horizontal_velocity.length() / 3.0, 0.25, 1.0)
+        else:
+            velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
+            velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+    else:
+        velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
+        velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+
+    if is_on_floor():
+        velocity.y = -0.3
+    else:
+        velocity.y -= gravity_strength * delta
+    move_and_slide()
+
+func take_damage(amount: float) -> void:
+    if amount <= 0.0:
+        return
+    engine_health = maxf(0.0, engine_health - amount)
+
+func repair(amount: float) -> void:
+    if amount > 0.0:
+        engine_health = minf(100.0, engine_health + amount)
+
+func refuel(amount: float) -> void:
+    if amount > 0.0:
+        fuel = minf(100.0, fuel + amount)
+
+func serialize_state() -> Dictionary:
+    return {"position":[global_position.x, global_position.y, global_position.z], "rotation_y":rotation.y, "fuel":fuel, "engine_health":engine_health}
+
+func restore_state(data: Dictionary) -> void:
+    var position_data: Variant = data.get("position", [])
+    if position_data is Array and position_data.size() >= 3:
+        global_position = Vector3(float(position_data[0]), float(position_data[1]), float(position_data[2]))
+    rotation.y = float(data.get("rotation_y", rotation.y))
+    fuel = clampf(float(data.get("fuel", 100.0)), 0.0, 100.0)
+    engine_health = clampf(float(data.get("engine_health", 100.0)), 0.0, 100.0)

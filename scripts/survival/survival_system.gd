@@ -17,8 +17,8 @@ func update_survival(delta: float, world_time: float, season_id: String, biome_i
     tick += delta
     if tick < 1.0:
         return
-    var step := tick
-    tick = 0.0
+    var step := minf(tick, 5.0)
+    tick = maxf(0.0, tick - step)
     if is_instance_valid(player_ref):
         calories = maxf(0.0, float(player_ref.get("hunger")) - 0.018 * step)
         hydration = maxf(0.0, float(player_ref.get("thirst")) - 0.026 * step)
@@ -84,11 +84,17 @@ func consume_food(calories_value: float, water_value: float = 0.0) -> void:
     hydration = clampf(hydration + water_value, 0.0, 100.0)
 
 func restore(data: Dictionary) -> void:
-    core_temperature = float(data.get("temperature", 37.0))
-    wetness = float(data.get("wetness", 0.0))
-    calories = float(data.get("calories", 100.0))
-    hydration = float(data.get("hydration", 100.0))
+    core_temperature = clampf(float(data.get("temperature", 37.0)), 25.0, 45.0)
+    wetness = clampf(float(data.get("wetness", 0.0)), 0.0, 100.0)
+    exposure = clampf(float(data.get("exposure", 0.0)), 0.0, 86400.0)
+    calories = clampf(float(data.get("calories", 100.0)), 0.0, 100.0)
+    hydration = clampf(float(data.get("hydration", 100.0)), 0.0, 100.0)
+    var allowed_conditions := ["normal", "hypothermia", "overheating", "dehydration", "starvation", "bleeding"]
     condition = str(data.get("condition", "normal"))
+    if not allowed_conditions.has(condition):
+        condition = "normal"
     insulation = clampf(float(data.get("insulation", 0.0)), -10.0, 20.0)
     bleeding_seconds = clampf(float(data.get("bleeding_seconds", 0.0)), 0.0, 120.0)
     bleeding_damage_per_second = clampf(float(data.get("bleeding_damage_per_second", 0.0)), 0.0, 1.5)
+    tick = 0.0
+    status_changed.emit(get_status())

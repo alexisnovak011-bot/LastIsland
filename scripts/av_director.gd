@@ -29,6 +29,15 @@ var target_contrast: float = 1.08
 var ambience_target_db: float = -21.0
 var weather_audio_target_db: float = -60.0
 var particle_scale: float = 1.0
+var cloud_multimesh_instance: MultiMeshInstance3D
+var cloud_material: StandardMaterial3D
+var puddle_root: Node3D
+var puddles: Array[MeshInstance3D] = []
+var puddle_material: ShaderMaterial
+var puddle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var puddle_recenter_clock: float = 0.0
+var puddle_wetness: float = 0.0
+var puddle_target: float = 0.0
 
 func setup(world_node: Node3D) -> void:
     world = world_node
@@ -36,6 +45,8 @@ func setup(world_node: Node3D) -> void:
     particle_scale = 0.55 if OS.has_feature("mobile") else 1.0
     _create_audio()
     _create_weather_particles()
+    _create_clouds()
+    _create_puddles()
     _create_lightning()
     _create_post_fx()
     _apply_weather(0)
@@ -52,6 +63,20 @@ func _process(delta: float) -> void:
         weather_duration = rng.randf_range(210.0, 390.0)
     var blend: float = 1.0 - exp(-delta * 0.24)
     weather_cloudiness = lerpf(weather_cloudiness, weather_cloudiness_target, blend)
+    if is_instance_valid(cloud_material):
+        cloud_material.albedo_color = Color(0.72, 0.76, 0.79, 0.045 + weather_cloudiness * 0.50)
+    if is_instance_valid(cloud_multimesh_instance):
+        cloud_multimesh_instance.rotation.y = fposmod(cloud_multimesh_instance.rotation.y + delta * 0.0007, TAU)
+    if puddle_target > puddle_wetness:
+        puddle_wetness = move_toward(puddle_wetness, puddle_target, delta * 0.34)
+    else:
+        puddle_wetness = maxf(0.0, puddle_wetness - delta * 0.010)
+    if is_instance_valid(puddle_material):
+        puddle_material.set_shader_parameter("wetness", puddle_wetness)
+    for puddle in puddles:
+        if is_instance_valid(puddle):
+            puddle.visible = puddle_wetness > 0.008
+    _update_puddle_positions(delta)
     if is_instance_valid(world):
         var env_node: WorldEnvironment = world.get_node_or_null("WorldEnvironment") as WorldEnvironment
         if env_node != null and env_node.environment != null:
@@ -169,6 +194,129 @@ func _create_weather_particles() -> void:
     dust_particles.emitting = true
     add_child(dust_particles)
 
+
+func _create_clouds() -> void:
+    # One MultiMesh keeps the cloud field to a single draw call on mobile.
+    var cloud_mesh: SphereMesh = SphereMesh.new()
+    cloud_mesh.radius = 1.0
+    cloud_mesh.height = 2.0
+    cloud_mesh.radial_segments = 12
+    cloud_mesh.rings = 6
+    cloud_material = StandardMaterial3D.new()
+    cloud_material.albedo_color = Color(0.72, 0.76, 0.79, 0.085)
+    cloud_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    cloud_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+    cloud_material.roughness = 1.0
+    cloud_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    cloud_mesh.material = cloud_material
+    var cloud_multimesh: MultiMesh = MultiMesh.new()
+    cloud_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    cloud_multimesh.mesh = cloud_mesh
+    cloud_multimesh.instance_count = 36
+    var cloud_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+    cloud_rng.randomize()
+    var instance_index: int = 0
+    for cluster_index in range(12):
+        var center_x: float = cloud_rng.randf_range(-92.0, 92.0)
+        var center_z: float = cloud_rng.randf_range(-92.0, 92.0)
+        var center_y: float = cloud_rng.randf_range(43.0, 57.0)
+        for lobe_index in range(3):
+            var cloud_position := Vector3(
+                center_x + cloud_rng.randf_range(-8.0, 8.0),
+                center_y + cloud_rng.randf_range(-1.5, 1.5),
+                center_z + cloud_rng.randf_range(-7.0, 7.0)
+            )
+            var cloud_scale := Vector3(
+                cloud_rng.randf_range(7.0, 13.0),
+                cloud_rng.randf_range(2.2, 3.8),
+                cloud_rng.randf_range(5.5, 9.0)
+            )
+            cloud_multimesh.set_instance_transform(
+                instance_index,
+                Transform3D(Basis.from_scale(cloud_scale), cloud_position)
+            )
+            instance_index += 1
+    cloud_multimesh_instance = MultiMeshInstance3D.new()
+    cloud_multimesh_instance.name = "LowCostWeatherClouds"
+    cloud_multimesh_instance.multimesh = cloud_multimesh
+    cloud_multimesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(cloud_multimesh_instance)
+
+
+func _create_puddles() -> void:
+    # Small pooled ground patches: no physics bodies and no real-time reflections.
+    puddle_root = Node3D.new()
+    puddle_root.name = "RainPuddlePool"
+    world.add_child(puddle_root)
+    var puddle_mesh: PlaneMesh = PlaneMesh.new()
+    puddle_mesh.size = Vector2(1.0, 1.0)
+    var puddle_shader: Shader = Shader.new()
+    puddle_shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_alpha_prepass, cull_disabled;
+uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+void fragment() {
+    vec2 p = (UV - vec2(0.5)) * 2.0;
+    float radial = length(p * vec2(1.0, 0.78));
+    float edge = 1.0 - smoothstep(0.68, 1.0, radial);
+    float breakup = 0.90 + 0.10 * sin(UV.x * 31.0 + sin(UV.y * 19.0));
+    ALBEDO = vec3(0.075, 0.105, 0.12);
+    METALLIC = 0.12;
+    ROUGHNESS = 0.22;
+    SPECULAR = 0.72;
+    ALPHA = edge * breakup * wetness * 0.66;
+}
+"""
+    puddle_material = ShaderMaterial.new()
+    puddle_material.shader = puddle_shader
+    puddle_material.set_shader_parameter("wetness", 0.0)
+    puddle_mesh.material = puddle_material
+    puddle_rng.randomize()
+    for puddle_index in range(14):
+        var puddle: MeshInstance3D = MeshInstance3D.new()
+        puddle.name = "RainPuddle_%02d" % puddle_index
+        puddle.mesh = puddle_mesh
+        puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        puddle.visible = false
+        puddle_root.add_child(puddle)
+        puddles.append(puddle)
+
+
+func _update_puddle_positions(delta: float) -> void:
+    puddle_recenter_clock -= delta
+    if puddle_recenter_clock > 0.0 or not is_instance_valid(world):
+        return
+    puddle_recenter_clock = 2.5
+    var player_node: Variant = world.get("player")
+    if not is_instance_valid(player_node):
+        return
+    var streamer: Node = world.get_node_or_null("IslandChunkStreamer")
+    if streamer == null or not streamer.has_method("height_at"):
+        return
+    var player_position: Vector3 = player_node.global_position
+    for puddle in puddles:
+        if not is_instance_valid(puddle):
+            continue
+        var too_far: bool = not bool(puddle.get_meta("placed", false))
+        if not too_far:
+            too_far = puddle.global_position.distance_to(player_position) > 48.0
+        if not too_far:
+            continue
+        var angle: float = puddle_rng.randf_range(0.0, TAU)
+        var radius: float = puddle_rng.randf_range(10.0, 39.0)
+        var x: float = player_position.x + cos(angle) * radius
+        var z: float = player_position.z + sin(angle) * radius
+        var ground_y: float = float(streamer.call("height_at", x, z))
+        puddle.global_position = Vector3(x, ground_y + 0.035, z)
+        puddle.scale = Vector3(
+            puddle_rng.randf_range(2.2, 5.2),
+            1.0,
+            puddle_rng.randf_range(1.3, 3.6)
+        )
+        puddle.rotation.y = puddle_rng.randf_range(0.0, TAU)
+        puddle.set_meta("placed", true)
+
+
 func _create_lightning() -> void:
     lightning = OmniLight3D.new()
     lightning.name = "StormFlash"
@@ -215,6 +363,7 @@ void fragment() {
 
 func _apply_weather(index: int) -> void:
     weather_index = index
+    puddle_target = 1.0 if weather_index == 1 or weather_index == 4 else 0.0
     if is_instance_valid(world) and world.has_method("set_weather_state"):
         world.call("set_weather_state", weather_index)
     if not is_instance_valid(world):
@@ -232,7 +381,7 @@ func _apply_weather(index: int) -> void:
             target_fog_density = 0.00145
             target_fog_color = Color(0.43, 0.48, 0.49)
             target_contrast = 1.06
-            weather_cloudiness = 0.08
+            weather_cloudiness_target = 0.08
             if world.has_method("set_weather_tint"):
                 world.call("set_weather_tint", Color(1.0, 0.96, 0.88), 1.0)
         1:
@@ -246,7 +395,7 @@ func _apply_weather(index: int) -> void:
             target_fog_density = 0.0030
             target_fog_color = Color(0.39, 0.45, 0.50)
             target_contrast = 1.04
-            weather_cloudiness = 0.68
+            weather_cloudiness_target = 0.68
             if world.has_method("set_weather_tint"):
                 world.call("set_weather_tint", Color(0.76, 0.82, 0.90), 0.82)
         2:
@@ -259,7 +408,7 @@ func _apply_weather(index: int) -> void:
             target_fog_density = 0.0068
             target_fog_color = Color(0.60, 0.49, 0.38)
             target_contrast = 1.02
-            weather_cloudiness = 0.42
+            weather_cloudiness_target = 0.42
             if world.has_method("set_weather_tint"):
                 world.call("set_weather_tint", Color(0.88, 0.76, 0.60), 0.76)
         3:
@@ -270,7 +419,7 @@ func _apply_weather(index: int) -> void:
             target_fog_density = 0.0092
             target_fog_color = Color(0.57, 0.63, 0.66)
             target_contrast = 1.01
-            weather_cloudiness = 0.56
+            weather_cloudiness_target = 0.56
             if world.has_method("set_weather_tint"):
                 world.call("set_weather_tint", Color(0.82, 0.87, 0.92), 0.80)
         4:
@@ -284,7 +433,7 @@ func _apply_weather(index: int) -> void:
             target_fog_density = 0.0058
             target_fog_color = Color(0.35, 0.42, 0.51)
             target_contrast = 1.03
-            weather_cloudiness = 0.92
+            weather_cloudiness_target = 0.92
             if world.has_method("set_weather_tint"):
                 world.call("set_weather_tint", Color(0.68, 0.76, 0.88), 0.68)
 

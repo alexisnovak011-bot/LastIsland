@@ -149,8 +149,8 @@ func _physics_process(delta: float) -> void:
 		_process_walking(delta)
 
 func _movement_input() -> Vector2:
-	var x: float = float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
-	var y: float = float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
+	var x: float = (1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0)
+	var y: float = (1.0 if Input.is_key_pressed(KEY_S) else 0.0) - (1.0 if Input.is_key_pressed(KEY_W) else 0.0)
 	return Vector2(x, y).normalized()
 
 func _process_walking(delta: float) -> void:
@@ -177,7 +177,7 @@ func _process_flight(delta: float) -> void:
 	var input_vector := _movement_input()
 	var forward := -camera_pivot.global_transform.basis.z
 	var right := camera_pivot.global_transform.basis.x
-	var vertical: float = float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q))
+	var vertical: float = (1.0 if Input.is_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_key_pressed(KEY_Q) else 0.0)
 	var direction := (right * input_vector.x + forward * -input_vector.y + Vector3.UP * vertical).normalized()
 	var speed: float = FLY_BOOST if Input.is_key_pressed(KEY_SHIFT) else FLY_SPEED
 	velocity = direction * speed

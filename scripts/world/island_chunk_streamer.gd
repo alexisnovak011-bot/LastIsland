@@ -643,8 +643,8 @@ func _add_deciduous_tree_group(root: Node3D, positions: Array[Vector3], kind: St
         var pos: Vector3 = positions[i]
         var scale_factor := rng.randf_range(0.88, 1.12)
         var yaw := rng.randf_range(0.0, TAU)
-        var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_factor)
-        multimesh.set_instance_transform(i, Transform3D(basis, pos))
+        var tree_basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_factor)
+        multimesh.set_instance_transform(i, Transform3D(tree_basis, pos))
         var collider := CollisionShape3D.new()
         collider.shape = DeciduousTreeFactoryScript.make_trunk_collision(kind)
         collider.position = pos + Vector3(0.0, 1.5 * scale_factor, 0.0)

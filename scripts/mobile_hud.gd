@@ -66,6 +66,7 @@ var _pending_effects: float = 0.9
 var _pending_ambience: float = 0.65
 var _pending_gyro: bool = false
 var _pending_gyro_sensitivity: float = 1.0
+var _minimap_refresh_clock: float = 0.0
 
 func setup(world_node: Node, player_node: CharacterBody3D) -> void:
     world = world_node
@@ -733,8 +734,6 @@ func _is_action_zone(point: Vector2) -> bool:
     var top_controls := point.x > size.x - 470.0 and point.y < 116.0
     var sprint_control := point.x > 174.0 and point.x < 286.0 and point.y > size.y - 112.0
     return right_cluster or top_controls or sprint_control
-
-var _minimap_refresh_clock: float = 0.0
 
 func _process(delta: float) -> void:
     _minimap_refresh_clock += delta

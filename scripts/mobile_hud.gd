@@ -734,7 +734,53 @@ func _is_action_zone(point: Vector2) -> bool:
     var sprint_control := point.x > 174.0 and point.x < 286.0 and point.y > size.y - 112.0
     return right_cluster or top_controls or sprint_control
 
+var _minimap_refresh_clock: float = 0.0
+
+func _process(delta: float) -> void:
+    _minimap_refresh_clock += delta
+    if _minimap_refresh_clock >= 0.12:
+        _minimap_refresh_clock = 0.0
+        queue_redraw()
+
+func _draw_minimap() -> void:
+    if not is_instance_valid(world) or not is_instance_valid(player):
+        return
+    var radius := 64.0
+    var center := Vector2(size.x - radius - 18.0, 205.0)
+    var world_radius := 250.0
+    var map_scale := radius / world_radius
+    draw_circle(center + Vector2(0, 3), radius + 3.0, Color(0.0, 0.0, 0.0, 0.48))
+    draw_circle(center, radius, Color(0.10, 0.17, 0.13, 0.94))
+    draw_arc(center, radius, 0.0, TAU, 64, Color(0.78, 0.84, 0.70, 0.92), 2.0)
+    for ring in range(1, 4):
+        draw_arc(center, radius * float(ring) / 4.0, 0.0, TAU, 48, Color(0.72, 0.80, 0.68, 0.20), 1.0)
+    draw_line(center + Vector2(-radius, 0), center + Vector2(radius, 0), Color(0.72, 0.80, 0.68, 0.16), 1.0)
+    draw_line(center + Vector2(0, -radius), center + Vector2(0, radius), Color(0.72, 0.80, 0.68, 0.16), 1.0)
+
+    var player_position := Vector2(player.global_position.x, player.global_position.z)
+    # The eight fixed landmarks use the same deterministic coordinates as the island generator.
+    for i in range(8):
+        var angle := TAU * float(i) / 8.0 + 0.22
+        var landmark_radius := 135.0 + float((i * 73) % 195)
+        var px := 260.0 if i == 7 else cos(angle) * landmark_radius
+        var pz := 130.0 if i == 7 else sin(angle) * landmark_radius
+        var relative := Vector2(px, pz) - player_position
+        var map_offset := Vector2(relative.x, -relative.y) * map_scale
+        if map_offset.length() <= radius - 7.0:
+            draw_circle(center + map_offset, 3.5, Color(0.96, 0.70, 0.30, 0.96))
+
+    # Player remains centered; the arrow shows facing direction while the map stays north-up.
+    var heading := Vector2(sin(player.rotation.y), -cos(player.rotation.y))
+    var tip := center + heading * 13.0
+    var left := center + heading.rotated(2.45) * 9.0
+    var right := center + heading.rotated(-2.45) * 9.0
+    draw_colored_polygon(PackedVector2Array([tip, left, right]), Color(0.34, 1.0, 0.72))
+    draw_circle(center, 4.0, Color(0.95, 1.0, 0.90))
+    draw_string(ThemeDB.fallback_font, center + Vector2(-4, -radius + 14), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.96, 0.84))
+    draw_string(ThemeDB.fallback_font, center + Vector2(-23, radius + 15), "МИНИ-КАРТА", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.96, 0.84))
+
 func _draw() -> void:
+    _draw_minimap()
     var base_center := Vector2(112.0, size.y - 126.0)
     draw_circle(base_center, 65.0, Color(0.015, 0.025, 0.03, 0.28))
     draw_arc(base_center, 65.0, 0.0, TAU, 48, Color(0.78, 0.84, 0.78, 0.48), 2.0)

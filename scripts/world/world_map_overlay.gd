@@ -1,12 +1,18 @@
 extends Control
-## Lightweight, touch-friendly world map with player position, POIs and user waypoints.
+## Topographic survival map generated from the same terrain and biome functions as the world.
+
+const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
+const MAP_RESOLUTION := 220
+const MAP_WORLD_RADIUS := 500.0
 
 const POI_NAMES: Array[String] = [
-    "Прибрежный — город, магазины и АЗС", "Старая лесопилка", "Форт Север-7 — военная база", "Биоцентр — лаборатории",
-    "Охотничий пост", "Грейхейвен — порт и логистика", "Метеостанция", "Восточный НПЗ — нефтепереработка"
+    "Прибрежный — город", "Лесопилка", "Форт Север-7", "Биоцентр",
+    "Охотничий пост", "Грейхейвен — порт", "Метеостанция", "Восточный НПЗ"
 ]
+const MAJOR_POI_IDS := [0, 2, 3, 5, 7]
 
 var world
+var _terrain_map_texture: ImageTexture
 var zoom := 1.0
 var pan_offset := Vector2.ZERO
 var user_markers: Array[Vector2] = []
@@ -28,6 +34,7 @@ func setup(world_node: Node) -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _load_markers()
+    _build_topographic_texture()
     queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -51,16 +58,15 @@ func _draw() -> void:
     map_draw_radius = map_diameter * 0.5
     map_world_scale = map_draw_radius / 500.0 * zoom
     map_center = panel_position + Vector2(24.0 + map_diameter * 0.5, panel_size.y * 0.54)
-    draw_circle(map_center, map_draw_radius, Color(0.22, 0.29, 0.24))
-    draw_arc(map_center, map_draw_radius, 0.0, TAU, 96, Color(0.70, 0.75, 0.61), 2.0)
-    if zoom <= 1.0:
-        draw_arc(map_center + pan_offset, map_draw_radius * zoom, 0.0, TAU, 96, Color(0.84, 0.84, 0.69, 0.72), 1.0)
-    for ring in range(1, 5):
-        draw_arc(map_center, map_draw_radius * float(ring) / 5.0, 0.0, TAU, 64, Color(0.64, 0.70, 0.58, 0.22), 1.0)
-    for axis in [-1.0, 1.0]:
-        draw_line(map_center + Vector2(-map_draw_radius, axis * map_draw_radius * 0.5), map_center + Vector2(map_draw_radius, -axis * map_draw_radius * 0.5), Color(0.60, 0.67, 0.56, 0.13), 1.0)
+    var map_rect := Rect2(map_center - Vector2(map_draw_radius, map_draw_radius) + pan_offset, Vector2.ONE * map_draw_radius * 2.0)
+    if _terrain_map_texture != null:
+        draw_texture_rect(_terrain_map_texture, map_rect, false)
+    else:
+        draw_rect(map_rect, Color(0.16, 0.25, 0.24), true)
+    draw_rect(map_rect, Color(0.74, 0.79, 0.66, 0.9), false, 1.5)
+    draw_string(font, map_center + Vector2(-9.0, -map_draw_radius + 18.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.96, 0.96, 0.84))
 
-    # Existing POI placement is reproduced here so every marker matches the world generator.
+    # Exact same eight POI coordinates and bypass-road geometry as main.gd.
     var poi_positions: Array[Vector2] = []
     for i in range(8):
         var angle := TAU * float(i) / 8.0 + 0.22
@@ -68,33 +74,38 @@ func _draw() -> void:
         var px := 260.0 if i == 7 else cos(angle) * radius
         var pz := 130.0 if i == 7 else sin(angle) * radius
         poi_positions.append(Vector2(px, pz))
-        var point := _world_to_map(Vector2(px, pz))
-        if point.distance_to(map_center) <= map_draw_radius:
-            var poi_world := Vector2(px, pz)
-            var radial_direction := poi_world.normalized()
-            var road_end := poi_world - radial_direction * 48.0
-            draw_line(map_center + pan_offset, _world_to_map(road_end), Color(0.68, 0.63, 0.43, 0.34), maxf(1.0, 2.0 * zoom))
-            draw_circle(point, 5.5, Color(0.88, 0.72, 0.34))
-            draw_arc(point, 8.0, 0.0, TAU, 32, Color(0.95, 0.84, 0.54, 0.55), 1.0)
 
-    # Secondary roads form a bypass loop around the large sites.
+    # Main radial access roads and the bypass loop.
+    for poi_position in poi_positions:
+        var radial := poi_position.normalized()
+        _draw_map_road(Vector2.ZERO, poi_position - radial * 48.0, 5.0)
     for road_index in range(7):
         var road_a := poi_positions[road_index]
         var road_b := poi_positions[(road_index + 1) % 7]
         var road_direction := (road_b - road_a).normalized()
         var road_start := road_a + road_direction * 48.0
         var road_finish := road_b - road_direction * 48.0
-        draw_line(_world_to_map(road_start), _world_to_map(road_finish), Color(0.42, 0.48, 0.43, 0.72), maxf(1.0, 2.4 * zoom))
+        _draw_map_road(road_start, road_finish, 5.0)
+        _draw_map_road(road_a - road_a.normalized() * 48.0, road_start, 4.0)
+        _draw_map_road(road_b - road_b.normalized() * 48.0, road_finish, 4.0)
     var east_point := poi_positions[7]
     for connected_index in [0, 1]:
         var connected_point := poi_positions[connected_index]
         var connector_direction := (connected_point - east_point).normalized()
-        draw_line(_world_to_map(east_point + connector_direction * 48.0), _world_to_map(connected_point - connector_direction * 48.0), Color(0.42, 0.48, 0.43, 0.72), maxf(1.0, 2.4 * zoom))
+        var east_gate := east_point + connector_direction * 48.0
+        var connected_gate := connected_point - connector_direction * 48.0
+        _draw_map_road(east_gate, connected_gate, 5.0)
+        _draw_map_road(east_point - east_point.normalized() * 48.0, east_gate, 4.0)
+        _draw_map_road(connected_point - connected_point.normalized() * 48.0, connected_gate, 4.0)
 
     for i in range(poi_positions.size()):
         var point := _world_to_map(poi_positions[i])
         if point.distance_to(map_center) <= map_draw_radius - 10.0:
-            draw_string(font, point + Vector2(8, -6), "%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, 18, 12, Color(0.98, 0.96, 0.82))
+            var is_major := i in MAJOR_POI_IDS
+            var pin_color := Color(0.95, 0.68, 0.25) if is_major else Color(0.78, 0.86, 0.72)
+            draw_circle(point, 8.0 if is_major else 5.0, Color(0.08, 0.12, 0.10, 0.95))
+            draw_circle(point, 5.5 if is_major else 3.0, pin_color)
+            draw_string(font, point + Vector2(9, -7), "%d  %s" % [i + 1, POI_NAMES[i]], HORIZONTAL_ALIGNMENT_LEFT, 130, 10 if is_major else 9, Color(0.98, 0.97, 0.86))
 
     if is_instance_valid(world.player):
         var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
@@ -123,7 +134,7 @@ func _draw() -> void:
     var legend_x := panel_position.x + panel_size.x * 0.70
     var legend_y := panel_position.y + 170.0
     draw_string(font, Vector2(legend_x, legend_y), "ВАЖНЫЕ МЕСТА", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
-    var short_names := ["Город / АЗС", "Лесопилка", "Форт Север-7", "Биоцентр", "Охот. пост", "Порт / логистика", "Метеостанция", "НПЗ / топливо"]
+    var short_names := ["ГОРОД · МАГАЗИНЫ · АЗС", "ЛЕСОПИЛКА · СКЛАД", "ФОРТ · ВОЕННАЯ БАЗА", "БИОЦЕНТР · ЛАБОРАТОРИИ", "ОХОТНИЧИЙ ПОСТ", "ГРЕЙХЕЙВЕН · ПОРТ", "МЕТЕОСТАНЦИЯ", "ВОСТОЧНЫЙ НПЗ"]
     for i in range(short_names.size()):
         draw_string(font, Vector2(legend_x, legend_y + 22.0 + float(i) * 17.0), "%d · %s" % [i + 1, short_names[i]], HORIZONTAL_ALIGNMENT_LEFT, 150, 10, Color(0.82, 0.87, 0.78))
     draw_string(font, Vector2(legend_x, legend_y + 170), "МЕТКИ И МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.92, 0.82))
@@ -134,7 +145,7 @@ func _draw() -> void:
     draw_string(font, Vector2(legend_x, legend_y + 246), "Касание — метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 0.81, 0.72))
     draw_string(font, Vector2(legend_x, legend_y + 263), "Перетаскивание — сдвиг", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.81, 0.72))
     draw_string(font, Vector2(legend_x, legend_y + 280), "Правая кнопка — удалить", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.81, 0.72))
-    draw_string(font, Vector2(legend_x, legend_y + 300), "Размер острова: 1 км", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.86, 0.89, 0.79))
+    draw_string(font, Vector2(legend_x, legend_y + 300), "РЕЛЬЕФ · БИОМЫ · ДОРОГИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.86, 0.89, 0.79))
 
     close_rect = Rect2(panel_position + Vector2(panel_size.x - 48.0, 10.0), Vector2(36.0, 36.0))
     draw_rect(close_rect, Color(0.28, 0.12, 0.10, 0.95), true)
@@ -145,6 +156,45 @@ func _draw() -> void:
     draw_rect(zoom_out_rect, Color(0.13, 0.20, 0.17, 0.96), true)
     draw_string(font, zoom_in_rect.position + Vector2(12, 22), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
     draw_string(font, zoom_out_rect.position + Vector2(13, 21), "−", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+
+
+func _build_topographic_texture() -> void:
+    if not is_instance_valid(world) or not is_instance_valid(world.chunk_streamer):
+        return
+    var image := Image.create(MAP_RESOLUTION, MAP_RESOLUTION, false, Image.FORMAT_RGBA8)
+    for py in range(MAP_RESOLUTION):
+        var world_z := MAP_WORLD_RADIUS - float(py) / float(MAP_RESOLUTION - 1) * MAP_WORLD_RADIUS * 2.0
+        for px in range(MAP_RESOLUTION):
+            var world_x := -MAP_WORLD_RADIUS + float(px) / float(MAP_RESOLUTION - 1) * MAP_WORLD_RADIUS * 2.0
+            var distance := Vector2(world_x, world_z).length()
+            if distance > 468.0:
+                var sea_depth := clampf((distance - 468.0) / 32.0, 0.0, 1.0)
+                image.set_pixel(px, py, Color(0.055, 0.16, 0.19).lerp(Color(0.025, 0.085, 0.13), sea_depth))
+                continue
+            var height := float(world.chunk_streamer.call("height_at", world_x, world_z))
+            var biome: String = BiomeCatalogScript.biome_at(world_x, world_z, height, distance)
+            var base_color: Color = BiomeCatalogScript.BIOMES[biome]["color"]
+            var height_tone := clampf((height - 4.0) / 55.0, 0.0, 1.0)
+            var terrain_color := base_color.lerp(Color(0.48, 0.49, 0.43), height_tone * 0.48)
+            var sample_x := float(world.chunk_streamer.call("height_at", world_x + 2.0, world_z))
+            var sample_z := float(world.chunk_streamer.call("height_at", world_x, world_z + 2.0))
+            var shade := clampf(0.94 + (height - sample_x) * 0.018 + (height - sample_z) * 0.014, 0.72, 1.18)
+            terrain_color *= shade
+            var contour := absf(fposmod(height + 100.0, 8.0) - 4.0)
+            if contour < 0.30:
+                terrain_color = terrain_color.darkened(0.17)
+            if distance > 438.0:
+                terrain_color = terrain_color.lerp(Color(0.72, 0.66, 0.48), clampf((distance - 438.0) / 30.0, 0.0, 0.75))
+            image.set_pixel(px, py, Color(terrain_color.r, terrain_color.g, terrain_color.b, 1.0))
+    _terrain_map_texture = ImageTexture.create_from_image(image)
+
+
+func _draw_map_road(start_world: Vector2, end_world: Vector2, width: float) -> void:
+    var start_point := _world_to_map(start_world)
+    var end_point := _world_to_map(end_world)
+    draw_line(start_point, end_point, Color(0.12, 0.14, 0.13, 0.94), width + 2.0, true)
+    draw_line(start_point, end_point, Color(0.72, 0.66, 0.49, 0.96), width, true)
+    draw_line(start_point, end_point, Color(0.88, 0.81, 0.63, 0.42), maxf(1.0, width * 0.25), true)
 
 func _world_to_map(position: Vector2) -> Vector2:
     return map_center + pan_offset + Vector2(position.x, -position.y) * map_world_scale

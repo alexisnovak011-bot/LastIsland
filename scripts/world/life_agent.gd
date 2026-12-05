@@ -101,16 +101,24 @@ func _physics_process(delta: float) -> void:
         to_player.y = 0.0
         var distance_to_player: float = to_player.length()
         if agent_kind == "zombie" and distance_to_player <= 30.0:
-            if distance_to_player > 1.55:
-                move_direction = to_player.normalized()
-            elif attack_cooldown <= 0.0 and target_player.has_method("take_damage"):
-                target_player.call("take_damage", attack_damage)
-                var world_ref: Variant = target_player.get("world")
-                if is_instance_valid(world_ref):
-                    var survival_ref: Variant = world_ref.get("survival_system")
-                    if is_instance_valid(survival_ref):
-                        survival_ref.call("apply_bleeding", 12.0, 0.22)
-                attack_cooldown = 1.25
+            var eye_origin := global_position + Vector3.UP * 1.25
+            var target_point := target_player.global_position + Vector3.UP * 0.95
+            var sight_query := PhysicsRayQueryParameters3D.create(eye_origin, target_point)
+            sight_query.collision_mask = collision_mask
+            sight_query.exclude = [get_rid()]
+            var sight_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(sight_query)
+            var can_see_player := sight_hit.is_empty() or sight_hit.get("collider") == target_player
+            if can_see_player:
+                if distance_to_player > 1.55:
+                    move_direction = to_player.normalized()
+                elif attack_cooldown <= 0.0 and target_player.has_method("take_damage"):
+                    target_player.call("take_damage", attack_damage)
+                    var world_ref: Variant = target_player.get("world")
+                    if world_ref is Node and is_instance_valid(world_ref):
+                        var survival_ref: Variant = world_ref.get("survival_system")
+                        if survival_ref is Node and is_instance_valid(survival_ref):
+                            survival_ref.call("apply_bleeding", 12.0, 0.22)
+                    attack_cooldown = 1.25
         elif agent_kind == "animal" and distance_to_player <= 13.0:
             move_direction = -to_player.normalized()
 

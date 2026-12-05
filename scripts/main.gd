@@ -1166,6 +1166,19 @@ func _apply_world_asset_pbr_textures(root: Node, asset_path: String) -> void:
 		_apply_world_asset_pbr_textures(child, asset_path)
 
 
+func _world_asset_collision_kind(path: String) -> String:
+	var normalized_path := path.to_lower()
+	if normalized_path.contains("house") or normalized_path.contains("factory_building"):
+		return "building"
+	if normalized_path.contains("tree_pine") or normalized_path.contains("tree_oak") or normalized_path.contains("tree_default"):
+		return "tree"
+	if normalized_path.contains("car_suv") or normalized_path.contains("car_ambulance"):
+		return "vehicle"
+	if normalized_path.contains("rock") or normalized_path.contains("barrel") or normalized_path.contains("supply_box") or normalized_path.contains("chest") or normalized_path.contains("campfire"):
+		return "solid"
+	# Shrubs, ferns and grass are intentionally non-solid: the player can move through undergrowth.
+	return ""
+
 func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_scale: float, rotation_y: float, collision_size: Vector3 = Vector3.ZERO, collision_center_y: float = -1.0) -> Node3D:
 	var packed_model: PackedScene = load(path) as PackedScene
 	if packed_model == null:
@@ -1194,15 +1207,43 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 	if fitted_bounds.size.y > 0.001:
 		instance.position.y -= fitted_bounds.position.y
 	_set_asset_visibility_range(instance, 90.0)
-	if collision_size != Vector3.ZERO:
-		var static_body: StaticBody3D = StaticBody3D.new()
+	var collision_kind := _world_asset_collision_kind(path)
+	if collision_size != Vector3.ZERO or collision_kind != "":
+		var static_body := StaticBody3D.new()
 		static_body.name = "AssetCollision"
+		static_body.collision_layer = 1
+		static_body.collision_mask = 0
 		asset_root.add_child(static_body)
-		var collision: CollisionShape3D = CollisionShape3D.new()
-		var box_shape: BoxShape3D = BoxShape3D.new()
-		box_shape.size = target_size
-		collision.shape = box_shape
-		collision.position = target_size * 0.5
+		var collision := CollisionShape3D.new()
+		match collision_kind:
+			"tree":
+				var trunk := CapsuleShape3D.new()
+				trunk.radius = clampf(minf(target_size.x, target_size.z) * 0.075, 0.22, 0.38)
+				trunk.height = maxf(target_size.y * 0.78, 1.5)
+				collision.shape = trunk
+				collision.position = Vector3(0.0, trunk.height * 0.5, 0.0)
+			"building":
+				var building_box := BoxShape3D.new()
+				building_box.size = target_size * Vector3(0.90, 0.90, 0.90)
+				collision.shape = building_box
+				# Keep the collider centered on the model footprint; the previous
+				# positive X/Z offset created invisible obstacles beside buildings.
+				collision.position = Vector3(0.0, building_box.size.y * 0.5, 0.0)
+			"vehicle":
+				var vehicle_box := BoxShape3D.new()
+				vehicle_box.size = target_size * Vector3(0.88, 0.72, 0.90)
+				collision.shape = vehicle_box
+				collision.position = Vector3(0.0, vehicle_box.size.y * 0.5, 0.0)
+			"solid":
+				var prop_box := BoxShape3D.new()
+				prop_box.size = target_size * Vector3(0.82, 0.82, 0.82)
+				collision.shape = prop_box
+				collision.position = Vector3(0.0, prop_box.size.y * 0.5, 0.0)
+			_:
+				var fallback_box := BoxShape3D.new()
+				fallback_box.size = target_size
+				collision.shape = fallback_box
+				collision.position = Vector3(0.0, fallback_box.size.y * 0.5, 0.0)
 		static_body.add_child(collision)
 	return asset_root
 

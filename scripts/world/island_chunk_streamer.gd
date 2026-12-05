@@ -237,6 +237,10 @@ func height_at(x: float, z: float) -> float:
     var valley := exp(-((x - 115.0) * (x - 115.0) + (z + 65.0) * (z + 65.0)) / 52000.0) * 10.0
     var detail := sin(x * 0.025 + cos(z * 0.018) * 1.8) * 1.15
     detail += sin(z * 0.031 - x * 0.014) * 0.7
+    # Low-amplitude erosion-like undulation gives slopes and valley floors
+    # finer shape without creating sharp steps in the walkable collision.
+    detail += sin(x * 0.052 + z * 0.037) * 0.24
+    detail += cos(z * 0.061 - x * 0.043) * 0.16
     var inland_height := maxf(4.5, broad * 1.25 + ridge * 1.2 + hill * 1.15 - valley + detail - 4.5)
     var coast_blend := clampf((distance - 370.0) / 130.0, 0.0, 1.0)
     return lerpf(inland_height, -7.5, coast_blend)
@@ -253,12 +257,15 @@ func _create_chunk(key: Vector2i) -> Node3D:
     # failed/empty render-mesh trimesh conversion from silently leaving a chunk
     # without ground collision.
     var collision_faces := PackedVector3Array()
-    for z in range(GRID_CELLS):
-        for x in range(GRID_CELLS):
-            var x0 := float(x) / GRID_CELLS * CHUNK_SIZE
-            var x1 := float(x + 1) / GRID_CELLS * CHUNK_SIZE
-            var z0 := float(z) / GRID_CELLS * CHUNK_SIZE
-            var z1 := float(z + 1) / GRID_CELLS * CHUNK_SIZE
+    # Adaptive terrain tessellation: keep the mobile baseline unchanged, add
+    # smaller ground facets only on the high preset for smoother hills and banks.
+    var grid_cells := 12 if quality_tier == 0 else (24 if quality_tier == 2 else GRID_CELLS)
+    for z in range(grid_cells):
+        for x in range(grid_cells):
+            var x0 := float(x) / float(grid_cells) * CHUNK_SIZE
+            var x1 := float(x + 1) / float(grid_cells) * CHUNK_SIZE
+            var z0 := float(z) / float(grid_cells) * CHUNK_SIZE
+            var z1 := float(z + 1) / float(grid_cells) * CHUNK_SIZE
             var a := Vector3(x0, height_at(root.position.x + x0, root.position.z + z0), z0)
             var b := Vector3(x0, height_at(root.position.x + x0, root.position.z + z1), z1)
             var c := Vector3(x1, height_at(root.position.x + x1, root.position.z + z0), z0)

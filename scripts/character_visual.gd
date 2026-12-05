@@ -72,8 +72,8 @@ func _build_model() -> void:
     left_foot.name = "LeftAnkle"
     left_foot.position = Vector3(0, -0.35, 0)
     left_knee.add_child(left_foot)
-    _box(left_foot, Vector3(0, -0.08, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
-    _box(left_foot, Vector3(0, -0.16, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
+    _box(left_foot, Vector3(0, 0.0, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
+    _box(left_foot, Vector3(0, -0.08, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
 
     right_leg = Node3D.new()
     right_leg.name = "RightHip"
@@ -90,8 +90,8 @@ func _build_model() -> void:
     right_foot.name = "RightAnkle"
     right_foot.position = Vector3(0, -0.35, 0)
     right_knee.add_child(right_foot)
-    _box(right_foot, Vector3(0, -0.08, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
-    _box(right_foot, Vector3(0, -0.16, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
+    _box(right_foot, Vector3(0, 0.0, -0.09), Vector3(0.23, 0.15, 0.34), boot, Vector3.ZERO)
+    _box(right_foot, Vector3(0, -0.08, -0.11), Vector3(0.24, 0.035, 0.35), metal, Vector3.ZERO)
 
     # Jacket torso: waist, chest, collar, hem and visible seams.
     torso = Node3D.new()

@@ -734,6 +734,9 @@ func _build_coastal_city(base: Vector3) -> void:
 		var house := _make_custom_building(city, offset, house_size, "residential", "ПРИБРЕЖНЫЙ • ДОМ")
 		house.name = "Pribrezhny original residential house " + str(house_index + 1)
 		_set_site_visibility(house, 220.0)
+	_make_custom_building(city, Vector3(-3.0, 0.0, -39.0), Vector3(17.0, 9.0, 13.0), "concrete", "АДМИНИСТРАЦИЯ")
+	_make_custom_building(city, Vector3(34.0, 0.0, -27.0), Vector3(12.0, 5.2, 9.0), "commercial", "АВТОМАСТЕРСКАЯ")
+	_make_custom_building(city, Vector3(-35.0, 0.0, -1.0), Vector3(10.0, 5.0, 8.0), "port", "СКЛАДСКОЙ БЛОК")
 	_make_site_hall(city, Vector3(0.0, 0.0, 8.0), Vector3(16.0, 5.2, 11.0), Color(0.43, 0.40, 0.34), Color(0.18, 0.20, 0.19), "ПРОДУКТЫ • МАГАЗИН")
 	_make_site_hall(city, Vector3(-17.0, 0.0, 27.0), Vector3(14.0, 5.0, 10.0), Color(0.48, 0.46, 0.40), Color(0.22, 0.22, 0.20), "АПТЕКА • МЕДПУНКТ")
 	_make_site_hall(city, Vector3(22.0, 0.0, 45.0), Vector3(12.0, 5.0, 9.0), Color(0.39, 0.43, 0.40), Color(0.16, 0.20, 0.19), "АЗС • МАГАЗИН")
@@ -771,6 +774,8 @@ func _build_military_checkpoint(base: Vector3) -> void:
 	_make_site_fence(site, Vector3(0.0, 0.0, 0.0), 30.0, 24.0)
 	_make_site_hall(site, Vector3(-10.0, 0.0, -8.0), Vector3(18.0, 5.0, 12.0), Color(0.31, 0.35, 0.29), Color(0.16, 0.19, 0.16), "ШТАБ • СЕВЕР-7")
 	_make_site_hall(site, Vector3(12.0, 0.0, 9.0), Vector3(20.0, 4.5, 10.0), Color(0.34, 0.37, 0.31), Color(0.18, 0.20, 0.17), "КАЗАРМА")
+	_make_custom_building(site, Vector3(-22.0, 0.0, 10.0), Vector3(9.0, 4.0, 7.0), "military", "ОРУЖЕЙНАЯ")
+	_make_custom_building(site, Vector3(0.0, 0.0, -23.0), Vector3(8.0, 3.8, 6.0), "military", "КПП • СЕВЕР-7")
 	for tower_x in [-27.0, 27.0]:
 		for tower_z in [-21.0, 21.0]:
 			_box(site, Vector3(tower_x, 4.0, tower_z), Vector3(0.55, 8.0, 0.55), Color(0.20, 0.23, 0.20), true, "Military watchtower")
@@ -793,6 +798,7 @@ func _build_bio_research_campus(base: Vector3) -> void:
 	_make_site_fence(site, Vector3(0.0, 0.0, 0.0), 28.0, 22.0, Color(0.29, 0.34, 0.31))
 	_make_site_hall(site, Vector3(-9.0, 0.0, -7.0), Vector3(19.0, 6.0, 13.0), Color(0.52, 0.53, 0.48), Color(0.18, 0.22, 0.21), "ЛАБОРАТОРИЯ")
 	_make_site_hall(site, Vector3(13.0, 0.0, 9.0), Vector3(17.0, 4.8, 11.0), Color(0.40, 0.44, 0.41), Color(0.17, 0.20, 0.19), "ТЕХНИЧЕСКИЙ БЛОК")
+	_make_custom_building(site, Vector3(22.0, 0.0, -17.0), Vector3(11.0, 5.0, 8.0), "laboratory", "ЧИСТАЯ ЗОНА • B")
 	for tank_index in range(3):
 		var tank_x := -22.0 + float(tank_index) * 8.0
 		var tank := _cylinder(site, Vector3(tank_x, 3.1, 17.0), 2.2, 6.2, Color(0.56, 0.59, 0.52), true, "Bio facility chemical tank")
@@ -810,6 +816,8 @@ func _build_harbor_logistics_port(base: Vector3) -> void:
 	add_child(site)
 	_make_site_sign(site, Vector3(0.0, 10.0, -28.0), "ГРЕЙХЕЙВЕН  •  ПОРТ")
 	_make_site_hall(site, Vector3(-10.0, 0.0, -8.0), Vector3(24.0, 6.0, 16.0), Color(0.39, 0.40, 0.37), Color(0.17, 0.19, 0.18), "ПОРТОВЫЙ СКЛАД")
+	_make_custom_building(site, Vector3(-24.0, 0.0, -9.0), Vector3(10.0, 8.0, 9.0), "port", "ДИСПЕТЧЕРСКАЯ")
+	_make_custom_building(site, Vector3(25.0, 0.0, -9.0), Vector3(12.0, 4.8, 9.0), "port", "РЕМОНТНЫЙ АНГАР")
 	# Stepped timber pier descends toward the southern shoreline, following terrain height.
 	for pier_index in range(3):
 		var pier_z := -15.0 - float(pier_index) * 10.0
@@ -842,6 +850,8 @@ func _build_oil_refinery(base: Vector3) -> void:
 	_make_site_sign(site, Vector3(0.0, 11.0, -29.0), "ВОСТОЧНЫЙ НПЗ  •  ОПАСНО")
 	_make_site_fence(site, Vector3(0.0, 0.0, 0.0), 32.0, 25.0, Color(0.31, 0.29, 0.23))
 	_make_site_hall(site, Vector3(-13.0, 0.0, -9.0), Vector3(22.0, 6.0, 15.0), Color(0.38, 0.39, 0.36), Color(0.17, 0.18, 0.17), "ЦЕХ ПЕРЕРАБОТКИ")
+	_make_custom_building(site, Vector3(22.0, 0.0, -12.0), Vector3(11.0, 5.0, 9.0), "refinery", "НАСОСНАЯ СТАНЦИЯ")
+	_make_custom_building(site, Vector3(-26.0, 0.0, -11.0), Vector3(10.0, 4.5, 8.0), "refinery", "ЛАБОРАТОРИЯ КАЧЕСТВА")
 	for tank_index in range(3):
 		var tank_x := -18.0 + float(tank_index) * 15.0
 		var tank := _cylinder(site, Vector3(tank_x, 4.7, 15.0), 4.4, 9.4, Color(0.43, 0.39, 0.31), true, "Oil storage tank")
@@ -850,7 +860,6 @@ func _build_oil_refinery(base: Vector3) -> void:
 	for pipe_index in range(3):
 		var pipe := _cylinder(site, Vector3(-12.0 + float(pipe_index) * 12.0, 1.7, 23.0), 0.34, 12.0, Color(0.35, 0.38, 0.35), true, "Refinery pipeline")
 		pipe.rotation.z = PI * 0.5
-	_box(site, Vector3(22.0, 2.3, -12.0), Vector3(10.0, 4.6, 8.0), Color(0.37, 0.39, 0.36), true, "Refinery pump house")
 	# A second service island for fuel drums and vehicle maintenance.
 	_box(site, Vector3(22.0, 0.16, 27.0), Vector3(18.0, 0.32, 12.0), Color(0.27, 0.28, 0.25), true, "Refinery fuel service pad")
 	for pump_index in range(3):

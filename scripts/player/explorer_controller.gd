@@ -6,8 +6,7 @@ const RUN_SPEED: float = 7.8
 const JUMP_VELOCITY: float = 5.0
 const MOUSE_SENSITIVITY: float = 0.0025
 const TOUCH_SENSITIVITY: float = 0.004
-const FLY_SPEED: float = 20.0
-const FLY_BOOST: float = 48.0
+const FLY_SPEED_MULTIPLIER: float = 2.0
 const JOYSTICK_RADIUS: float = 76.0
 const STANCE_STAND: int = 0
 const STANCE_CROUCH: int = 1
@@ -46,10 +45,11 @@ func _ready() -> void:
 	name = "Player_Blonde_Soldier"
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 	up_direction = Vector3.UP
-	floor_snap_length = 0.65
-	floor_max_angle = deg_to_rad(52.0)
+	floor_snap_length = 1.2
+	floor_max_angle = deg_to_rad(60.0)
 	floor_stop_on_slope = true
-	safe_margin = 0.05
+	floor_constant_speed = true
+	safe_margin = 0.02
 	_build_collision()
 	_build_human_figure()
 	_build_camera()
@@ -503,10 +503,15 @@ func _movement_input() -> Vector2:
 	return combined.limit_length(1.0)
 
 func _process_walking(delta: float) -> void:
-	if not is_on_floor():
+	if is_on_floor():
+		if jump_requested or Input.is_key_pressed(KEY_SPACE):
+			velocity.y = JUMP_VELOCITY
+		else:
+			# A small downward bias keeps the capsule in continuous contact with
+			# the terrain instead of hovering or losing floor contact on seams.
+			velocity.y = -0.5
+	else:
 		velocity.y -= gravity_value * delta
-	elif jump_requested or Input.is_key_pressed(KEY_SPACE):
-		velocity.y = JUMP_VELOCITY
 	jump_requested = false
 
 	var input_vector := _movement_input()
@@ -533,7 +538,8 @@ func _process_flight(delta: float) -> void:
 	var right := camera_pivot.global_transform.basis.x
 	var vertical: float = dev_vertical + (1.0 if Input.is_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_key_pressed(KEY_Q) else 0.0)
 	var direction := (right * input_vector.x + forward * -input_vector.y + Vector3.UP * vertical).normalized()
-	var speed: float = FLY_BOOST if sprint_enabled or Input.is_key_pressed(KEY_SHIFT) else FLY_SPEED
+	var normal_speed: float = RUN_SPEED if sprint_enabled or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
+	var speed: float = normal_speed * FLY_SPEED_MULTIPLIER
 	velocity = direction * speed
 	global_position += velocity * delta
 

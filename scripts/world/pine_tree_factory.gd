@@ -94,6 +94,17 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 				var along := 0.28 + float(cluster) * 0.25
 				var center := start.lerp(finish, along)
 				var pad_scale := (1.0 - float(level) * 0.045) * width_factor
+				# Compact low-poly needle masses fill the gaps between sprays. These
+				# overlapping clumps give the crown a dense, readable silhouette
+				# instead of making every bough look like a bare stick.
+				var tuft_color: Color = needle_colors[rng.randi_range(0, needle_colors.size() - 1)]
+				_add_foliage_tuft(
+					foliage,
+					center + radial * 0.10 + Vector3(0.0, -0.035, 0.0),
+					0.34 * pad_scale,
+					0.17 * pad_scale,
+					tuft_color
+				)
 				for spray in range(3):
 					var fan_angle := TAU * float(spray) / 3.0 + rng.randf_range(-0.22, 0.22)
 					var fan_dir := (radial * 0.55 + side * cos(fan_angle) * 0.72 + up_axis * (0.25 + sin(fan_angle) * 0.62)).normalized()
@@ -156,6 +167,29 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 		result.surface_set_material(1, needle_material)
 	_mesh_cache[cache_key] = result
 	return result
+
+
+static func _add_foliage_tuft(surface: SurfaceTool, center: Vector3, half_width: float, half_height: float, color: Color) -> void:
+	# Eight triangular faces form a cheap, softly irregular needle cluster.
+	var top := center + Vector3(0.0, half_height, 0.0)
+	var bottom := center - Vector3(0.0, half_height * 0.82, 0.0)
+	var ring: Array[Vector3] = [
+		center + Vector3(half_width, 0.0, 0.0),
+		center + Vector3(0.0, half_height * 0.10, half_width * 0.82),
+		center + Vector3(-half_width * 0.92, 0.0, 0.0),
+		center + Vector3(0.0, -half_height * 0.08, -half_width * 0.88)
+	]
+	for i in range(4):
+		var next := (i + 1) % 4
+		var shade := 0.88 + float(i) * 0.055
+		surface.set_color(color.darkened(1.0 - shade))
+		surface.add_vertex(top)
+		surface.add_vertex(ring[i])
+		surface.add_vertex(ring[next])
+		surface.set_color(color.darkened(0.12))
+		surface.add_vertex(bottom)
+		surface.add_vertex(ring[next])
+		surface.add_vertex(ring[i])
 
 
 static func make_trunk_collision(variant: String = "adult") -> Shape3D:

@@ -336,33 +336,55 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     # Real Scots pine geometry is generated once per chunk and instanced through
     # one MultiMesh. This replaces the old trunk + three sphere-canopy impostor.
     if not tree_positions.is_empty():
-        var pine_mesh: ArrayMesh = PineTreeFactoryScript.build_mesh(int(seed_value) ^ (key.x * 92837111) ^ (key.y * 689287499))
-        var pines := MultiMesh.new()
-        pines.transform_format = MultiMesh.TRANSFORM_3D
-        pines.mesh = pine_mesh
-        pines.instance_count = tree_positions.size()
-        pines.custom_aabb = AABB(Vector3(-4.2, -0.15, -4.2), Vector3(8.4, 16.5, 8.4))
+        var base_tree_seed := int(seed_value) ^ (key.x * 92837111) ^ (key.y * 689287499)
+        var adult_mesh: ArrayMesh = PineTreeFactoryScript.build_mesh(base_tree_seed, "adult")
+        var young_mesh: ArrayMesh = PineTreeFactoryScript.build_mesh(base_tree_seed ^ 0x51A7, "young")
+        var adult_pines := MultiMesh.new()
+        adult_pines.transform_format = MultiMesh.TRANSFORM_3D
+        adult_pines.mesh = adult_mesh
+        adult_pines.custom_aabb = AABB(Vector3(-4.2, -0.15, -4.2), Vector3(8.4, 16.5, 8.4))
+        var young_pines := MultiMesh.new()
+        young_pines.transform_format = MultiMesh.TRANSFORM_3D
+        young_pines.mesh = young_mesh
+        young_pines.custom_aabb = AABB(Vector3(-2.8, -0.1, -2.8), Vector3(5.6, 8.0, 5.6))
         var tree_collision_body := StaticBody3D.new()
         tree_collision_body.name = "PineTrunkCollisions"
         tree_collision_body.collision_layer = 1
         tree_collision_body.collision_mask = 0
         for i in range(tree_positions.size()):
             var pos: Vector3 = tree_positions[i]
-            var tree_scale := rng.randf_range(0.88, 1.12)
             var tree_yaw := rng.randf_range(0.0, TAU)
+            var is_young := rng.randf() < 0.32
+            var tree_scale := rng.randf_range(0.88, 1.12)
+            var variant := "young" if is_young else "adult"
+            var tree_height_factor := 0.48 if is_young else 1.0
             var tree_basis := Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * tree_scale)
-            pines.set_instance_transform(i, Transform3D(tree_basis, pos))
+            var tree_transform := Transform3D(tree_basis, pos)
+            if is_young:
+                young_pines.instance_count += 1
+                young_pines.set_instance_transform(young_pines.instance_count - 1, tree_transform)
+            else:
+                adult_pines.instance_count += 1
+                adult_pines.set_instance_transform(adult_pines.instance_count - 1, tree_transform)
             var trunk_collision := CollisionShape3D.new()
-            trunk_collision.shape = PineTreeFactoryScript.make_trunk_collision()
-            trunk_collision.position = pos + Vector3(0.0, PineTreeFactoryScript.TRUNK_COLLISION_HEIGHT * tree_scale * 0.5, 0.0)
+            trunk_collision.shape = PineTreeFactoryScript.make_trunk_collision(variant)
+            trunk_collision.position = pos + Vector3(0.0, PineTreeFactoryScript.TRUNK_COLLISION_HEIGHT * tree_height_factor * tree_scale * 0.5, 0.0)
             trunk_collision.scale = Vector3.ONE * tree_scale
             tree_collision_body.add_child(trunk_collision)
-        var pine_instance := MultiMeshInstance3D.new()
-        pine_instance.name = "ScotsPines"
-        pine_instance.multimesh = pines
-        pine_instance.visibility_range_end = 180.0
-        pine_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        root.add_child(pine_instance)
+        if adult_pines.instance_count > 0:
+            var adult_instance := MultiMeshInstance3D.new()
+            adult_instance.name = "ScotsPinesAdult"
+            adult_instance.multimesh = adult_pines
+            adult_instance.visibility_range_end = 180.0
+            adult_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            root.add_child(adult_instance)
+        if young_pines.instance_count > 0:
+            var young_instance := MultiMeshInstance3D.new()
+            young_instance.name = "ScotsPinesYoung"
+            young_instance.multimesh = young_pines
+            young_instance.visibility_range_end = 145.0
+            young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            root.add_child(young_instance)
         root.add_child(tree_collision_body)
     var grass_color := Color(0.28, 0.40, 0.17)
     match season_id:

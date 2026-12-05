@@ -612,6 +612,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var rock_mesh := _build_rock_mesh(rng.randi())
     var rock_material := StandardMaterial3D.new()
     rock_material.roughness = 0.96
+    rock_material.vertex_color_use_as_albedo = true
+    rock_material.albedo_color = Color(0.88, 0.90, 0.86, 1.0)
     rock_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     rock_material.albedo_texture = load("res://assets/textures/pbr/concrete_albedo.png") as Texture2D
     rock_material.normal_enabled = true
@@ -870,17 +872,28 @@ func _build_rock_mesh(mesh_seed: int) -> ArrayMesh:
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     for i in range(segments):
         var next := (i + 1) % segments
-        _add_rock_triangle(surface, top, upper[i], upper[next])
-        _add_rock_triangle(surface, upper[i], lower[i], upper[next])
-        _add_rock_triangle(surface, upper[next], lower[i], lower[next])
-        _add_rock_triangle(surface, lower[i], bottom, lower[next])
+        # Subtle per-face mineral variation breaks the repeated concrete-grey look.
+        var mineral_tone := rng.randf_range(0.76, 1.0)
+        var mineral_color := Color(
+            rng.randf_range(0.78, 0.94) * mineral_tone,
+            rng.randf_range(0.80, 0.95) * mineral_tone,
+            rng.randf_range(0.74, 0.90) * mineral_tone,
+            1.0
+        )
+        _add_rock_triangle(surface, top, upper[i], upper[next], mineral_color)
+        _add_rock_triangle(surface, upper[i], lower[i], upper[next], mineral_color.darkened(0.035))
+        _add_rock_triangle(surface, upper[next], lower[i], lower[next], mineral_color.darkened(0.07))
+        _add_rock_triangle(surface, lower[i], bottom, lower[next], mineral_color.darkened(0.12))
     surface.generate_normals()
     surface.generate_tangents()
     return surface.commit()
 
-func _add_rock_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+func _add_rock_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, face_color: Color) -> void:
+    surface.set_color(face_color)
     surface.add_vertex(a)
+    surface.set_color(face_color.lightened(0.025))
     surface.add_vertex(b)
+    surface.set_color(face_color.darkened(0.025))
     surface.add_vertex(c)
 
 # A single low-poly tuft contains three crossed, tapered blades. Each tuft is

@@ -63,17 +63,21 @@ func _build_ocean() -> void:
 func _build_terrain() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in range(GRID_CELLS + 1):
-		for x in range(GRID_CELLS + 1):
+	var height_data := PackedFloat32Array()
+	var map_size: int = GRID_CELLS + 1
+	height_data.resize(map_size * map_size)
+	for z in range(map_size):
+		for x in range(map_size):
 			var p := _grid_point(x, z)
 			var h := _height_at(p.x, p.y)
+			height_data[z * map_size + x] = h
 			st.set_color(_terrain_color(p.x, p.y, h))
 			st.add_vertex(Vector3(p.x, h, p.y))
 	for z in range(GRID_CELLS):
 		for x in range(GRID_CELLS):
-			var a := z * (GRID_CELLS + 1) + x
+			var a := z * map_size + x
 			var b := a + 1
-			var c := a + GRID_CELLS + 1
+			var c := a + map_size
 			var d := c + 1
 			st.add_index(a)
 			st.add_index(c)
@@ -96,19 +100,27 @@ func _build_terrain() -> void:
 	terrain.material_override = terrain_material
 	add_child(terrain)
 
+	# Use a dedicated heightfield collider rather than a giant generated
+	# concave trimesh. It has exactly the same sampled heights and grid spacing
+	# as the rendered terrain, and is the intended collision for walkable ground.
 	var body := StaticBody3D.new()
-	body.name = "TerrainCollision"
+	body.name = "TerrainCollision_HeightMap"
 	body.collision_layer = 1
 	body.collision_mask = 1
+	var height_shape := HeightMapShape3D.new()
+	height_shape.map_width = map_size
+	height_shape.map_depth = map_size
+	height_shape.map_data = height_data
 	var collision := CollisionShape3D.new()
-	collision.name = "TerrainTrimeshShape"
-	collision.shape = terrain_mesh.create_trimesh_shape()
-	collision.disabled = false
+	collision.name = "TerrainHeightMapShape"
+	collision.shape = height_shape
+	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
+	collision.scale = Vector3(cell_size, 1.0, cell_size)
 	body.add_child(collision)
 	add_child(body)
 
-	# Emergency catch floor far below the island prevents an endless fall if a
-	# device/driver fails to instantiate the generated terrain collision.
+	# Retained only as a last-resort catch below the playable world; normal
+	# movement must be supported by TerrainHeightMapShape above.
 	var safety_body := StaticBody3D.new()
 	safety_body.name = "WorldSafetyFloor"
 	safety_body.collision_layer = 1
@@ -374,7 +386,7 @@ func _spawn_explorer() -> void:
 	var spawn_z: float = 700.0
 	# Spawn well above the sampled terrain; the CharacterBody settles onto the
 	# trimesh on its first physics frames instead of starting intersecting it.
-	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 18.0, spawn_z)
+	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 6.0, spawn_z)
 	add_child(player)
 
 func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -> float:

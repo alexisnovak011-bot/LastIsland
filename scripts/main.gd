@@ -43,6 +43,7 @@ var hud_update_clock: float = 0.0
 var world_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var status_label: Label
 var sun_light: DirectionalLight3D
+var moon_light: DirectionalLight3D
 var built_pieces: Array[Node3D] = []
 var environment_node: WorldEnvironment
 var av_director: Node3D
@@ -169,6 +170,16 @@ func _make_world() -> void:
 	sun_light.shadow_normal_bias = 1.0
 	sun_light.light_angular_distance = 1.15
 	add_child(sun_light)
+
+	moon_light = DirectionalLight3D.new()
+	moon_light.name = "Cold Moonlight"
+	moon_light.rotation_degrees = Vector3(18.0, 148.0, 0.0)
+	moon_light.light_color = Color(0.43, 0.55, 0.78)
+	moon_light.light_energy = 0.0
+	moon_light.light_angular_distance = 2.5
+	moon_light.shadow_enabled = false
+	moon_light.visible = false
+	add_child(moon_light)
 
 	var ocean := MeshInstance3D.new()
 	ocean.name = "Island Ocean"
@@ -1147,6 +1158,9 @@ func _update_day_night() -> void:
 		"winter": seasonal_tint = Color(0.82, 0.90, 1.08)
 	var sun_day_color := Color(1.0, 0.86, 0.68).lerp(Color(1.0, 0.53, 0.34), twilight * 0.72)
 	sun_light.light_color = Color(0.48, 0.56, 0.78).lerp(sun_day_color, daylight) * weather_tint * seasonal_tint
+	moon_light.visible = night_strength > 0.015
+	moon_light.rotation_degrees = Vector3(18.0, -32.0 + cycle * 360.0 + 180.0, 0.0)
+	moon_light.light_energy = night_strength * (0.14 + (1.0 - cloud_cover) * 0.08) * weather_energy_multiplier
 	if sky_material != null:
 		var sky_day := Color(0.055, 0.115, 0.205).lerp(Color(0.34, 0.39, 0.43), cloud_cover * 0.72)
 		var horizon_day := Color(0.49, 0.58, 0.63).lerp(Color(0.48, 0.49, 0.49), cloud_cover * 0.78)
@@ -1162,7 +1176,7 @@ func _update_day_night() -> void:
 	for road_light in road_lights:
 		if is_instance_valid(road_light):
 			road_light.visible = night_strength > 0.06
-			road_light.light_energy = night_strength * 1.85 * weather_energy_multiplier
+			road_light.light_energy = night_strength * 2.05 * weather_energy_multiplier
 
 
 func _make_ruin_details() -> void:

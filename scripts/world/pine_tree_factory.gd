@@ -116,8 +116,12 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 
 	var bark_material := ShaderMaterial.new()
 	bark_material.shader = BARK_SHADER
+	bark_material.set_shader_parameter("bark_albedo", load("res://assets/textures/pbr/weathered_wood_albedo.png"))
+	bark_material.set_shader_parameter("bark_normal", load("res://assets/textures/pbr/weathered_wood_normal.png"))
+	bark_material.set_shader_parameter("bark_roughness", load("res://assets/textures/pbr/weathered_wood_roughness.png"))
 	bark.set_material(bark_material)
 	bark.generate_normals()
+	bark.generate_tangents()
 	bark.commit(result)
 	# Assign explicitly after commit as well; this keeps the shader attached to
 	# the generated surface when the ArrayMesh is reused by MultiMesh.
@@ -126,8 +130,12 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 
 	var needle_material := ShaderMaterial.new()
 	needle_material.shader = NEEDLES_SHADER
+	needle_material.set_shader_parameter("foliage_albedo", load("res://assets/textures/pbr/foliage_albedo.png"))
+	needle_material.set_shader_parameter("foliage_normal", load("res://assets/textures/pbr/foliage_normal.png"))
+	needle_material.set_shader_parameter("foliage_roughness", load("res://assets/textures/pbr/foliage_roughness.png"))
 	foliage.set_material(needle_material)
 	foliage.generate_normals()
+	foliage.generate_tangents()
 	foliage.commit(result)
 	if result.get_surface_count() > 1:
 		result.surface_set_material(1, needle_material)
@@ -169,15 +177,23 @@ static func _add_tapered_segment(
 		var p01 := start + radial1 * start_radius
 		var p10 := finish + radial0 * end_radius
 		var p11 := finish + radial1 * end_radius
+		var u0 := float(side_index) / float(sides)
+		var u1 := float(side_index + 1) / float(sides)
 		surface.set_color(start_color)
+		surface.set_uv(Vector2(u0, 0.0))
 		surface.add_vertex(p00)
 		surface.set_color(end_color)
+		surface.set_uv(Vector2(u0, 1.0))
 		surface.add_vertex(p10)
 		surface.set_color(end_color)
+		surface.set_uv(Vector2(u1, 1.0))
 		surface.add_vertex(p11)
 		surface.set_color(start_color)
+		surface.set_uv(Vector2(u0, 0.0))
 		surface.add_vertex(p00)
 		surface.set_color(end_color)
+		surface.set_uv(Vector2(u1, 1.0))
 		surface.add_vertex(p11)
 		surface.set_color(start_color)
+		surface.set_uv(Vector2(u1, 0.0))
 		surface.add_vertex(p01)

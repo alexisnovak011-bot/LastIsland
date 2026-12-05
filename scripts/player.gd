@@ -53,9 +53,14 @@ func setup(world_node: Node) -> void:
     _saved_collision_mask = collision_mask
     # Keep the CharacterBody grounded reliably on generated trimesh terrain.
     up_direction = Vector3.UP
-    floor_snap_length = 0.45
-    floor_max_angle = deg_to_rad(50.0)
-    safe_margin = 0.04
+    floor_snap_length = 0.55
+    floor_max_angle = deg_to_rad(55.0)
+    # A large separation margin can snag a capsule on adjacent concave terrain
+    # triangles and chunk seams. Keep it close to Godot's stable small-margin range.
+    safe_margin = 0.01
+    # Let the survivor slide along wall-like terrain facets instead of freezing
+    # horizontal movement whenever a floor contact and wall contact coincide.
+    floor_block_on_wall = false
     body_collision = CollisionShape3D.new()
     body_capsule = CapsuleShape3D.new()
     body_capsule.radius = 0.34

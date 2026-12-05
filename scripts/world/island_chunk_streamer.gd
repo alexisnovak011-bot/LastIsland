@@ -600,7 +600,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     rock_material.normal_texture = load("res://assets/textures/pbr/concrete_normal.png") as Texture2D
     rock_material.normal_scale = 0.38
     rock_material.roughness_texture = load("res://assets/textures/pbr/concrete_roughness.png") as Texture2D
-    rock_mesh.material = rock_material
+    if rock_mesh.get_surface_count() > 0:
+        rock_mesh.surface_set_material(0, rock_material)
     var rocks := MultiMesh.new()
     rocks.transform_format = MultiMesh.TRANSFORM_3D
     rocks.mesh = rock_mesh

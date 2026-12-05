@@ -3,6 +3,9 @@ class_name PineTreeFactory
 ## Procedural low-poly Scots pine (Pinus sylvestris), authored in metres.
 ## One shared ArrayMesh per chunk + MultiMesh instances keeps Android draw calls low.
 
+const BARK_SHADER := preload("res://shaders/pine_bark.gdshader")
+const NEEDLES_SHADER := preload("res://shaders/pine_needles.gdshader")
+
 const TREE_HEIGHT := 16.0
 const TRUNK_COLLISION_RADIUS := 0.38
 const TRUNK_COLLISION_HEIGHT := 3.2
@@ -81,18 +84,14 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 	# A narrow central leader keeps the characteristic pointed young-to-middle-aged top.
 	_add_tapered_segment(bark, Vector3(0.0, 13.0, 0.0), Vector3(0.0, TREE_HEIGHT, 0.0), 0.075, 0.012, 6, orange_bark, orange_bark)
 
-	var bark_material := StandardMaterial3D.new()
-	bark_material.vertex_color_use_as_albedo = true
-	bark_material.roughness = 0.96
-	bark_material.metallic = 0.0
+	var bark_material := ShaderMaterial.new()
+	bark_material.shader = BARK_SHADER
 	bark.set_material(bark_material)
 	bark.generate_normals()
 	bark.commit(result)
 
-	var needle_material := StandardMaterial3D.new()
-	needle_material.vertex_color_use_as_albedo = true
-	needle_material.roughness = 1.0
-	needle_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var needle_material := ShaderMaterial.new()
+	needle_material.shader = NEEDLES_SHADER
 	foliage.set_material(needle_material)
 	foliage.generate_normals()
 	foliage.commit(result)

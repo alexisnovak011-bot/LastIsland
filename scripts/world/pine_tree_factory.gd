@@ -58,25 +58,25 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 			angle += float(level) * 0.71 + rng.randf_range(-0.22, 0.22)
 			var radial := Vector3(cos(angle), 0.0, sin(angle))
 			var start := Vector3(0.0, whorl_heights[level], 0.0)
-			var length := whorl_lengths[level] * rng.randf_range(0.82, 1.12)
+			var length: float = whorl_lengths[level] * rng.randf_range(0.82, 1.12)
 			var rise := 0.35 if level < 2 else 0.12
-			var finish := radial * length + Vector3(0.0, whorl_heights[level] + rise, 0.0)
+			var finish: Vector3 = radial * length + Vector3(0.0, whorl_heights[level] + rise, 0.0)
 			var branch_radius := lerpf(0.105, 0.045, float(level) / 6.0)
 			_add_tapered_segment(bark, start, finish, branch_radius, 0.025, 5, orange_bark, dark_bark.lerp(orange_bark, 0.55))
 
-			var branch_axis := (finish - start).normalized()
-			var side := branch_axis.cross(Vector3.UP).normalized()
+			var branch_axis: Vector3 = (finish - start).normalized()
+			var side: Vector3 = branch_axis.cross(Vector3.UP).normalized()
 			if side.length_squared() < 0.01:
 				side = Vector3.RIGHT
-			var up_axis := side.cross(branch_axis).normalized()
+			var up_axis: Vector3 = side.cross(branch_axis).normalized()
 			for cluster in range(3):
 				var along := 0.42 + float(cluster) * 0.25
 				var center := start.lerp(finish, along)
 				for needle in range(3):
 					var spread := float(needle) * TAU / 3.0 + rng.randf_range(-0.45, 0.45)
-					var outward := (radial * 0.7 + side * cos(spread) * 0.45 + up_axis * (0.32 + sin(spread) * 0.25)).normalized()
+					var outward: Vector3 = (radial * 0.7 + side * cos(spread) * 0.45 + up_axis * (0.32 + sin(spread) * 0.25)).normalized()
 					var needle_length := rng.randf_range(0.34, 0.58) * (1.0 - float(level) * 0.045)
-					var needle_tip := center + outward * needle_length
+					var needle_tip: Vector3 = center + outward * needle_length
 					var color_index := rng.randi_range(0, needle_colors.size() - 1)
 					var needle_color: Color = needle_colors[color_index]
 					_add_tapered_segment(foliage, center, needle_tip, 0.036, 0.004, 3, needle_color.darkened(0.08), needle_color)

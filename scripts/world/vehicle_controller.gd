@@ -198,7 +198,15 @@ func serialize_state() -> Dictionary:
 func restore_state(data: Dictionary) -> void:
     var position_data: Variant = data.get("position", [])
     if position_data is Array and position_data.size() >= 3:
-        global_position = Vector3(float(position_data[0]), float(position_data[1]), float(position_data[2]))
-    rotation.y = float(data.get("rotation_y", rotation.y))
-    fuel = clampf(float(data.get("fuel", 100.0)), 0.0, 100.0)
-    engine_health = clampf(float(data.get("engine_health", 100.0)), 0.0, 100.0)
+        var saved_x := float(position_data[0])
+        var saved_y := float(position_data[1])
+        var saved_z := float(position_data[2])
+        if is_finite(saved_x) and is_finite(saved_y) and is_finite(saved_z) and absf(saved_x) <= 480.0 and absf(saved_z) <= 480.0 and saved_y >= -12.0 and saved_y <= 120.0:
+            global_position = Vector3(saved_x, saved_y, saved_z)
+    var saved_yaw := float(data.get("rotation_y", rotation.y))
+    if is_finite(saved_yaw):
+        rotation.y = wrapf(saved_yaw, -PI, PI)
+    var saved_fuel := float(data.get("fuel", 100.0))
+    var saved_engine_health := float(data.get("engine_health", 100.0))
+    fuel = clampf(saved_fuel, 0.0, 100.0) if is_finite(saved_fuel) else 100.0
+    engine_health = clampf(saved_engine_health, 0.0, 100.0) if is_finite(saved_engine_health) else 100.0

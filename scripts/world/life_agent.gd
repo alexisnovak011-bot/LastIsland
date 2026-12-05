@@ -146,10 +146,10 @@ func _physics_process(delta: float) -> void:
     # Sound investigation is independent of visual chase range. A gunshot can
     # attract an infected agent from farther away than its direct sight radius.
     if agent_kind == "zombie" and move_direction.length_squared() < 0.001 and investigation_timer > 0.0:
-        var to_noise := investigation_position - global_position
-        to_noise.y = 0.0
-        if to_noise.length() > 1.8:
-            move_direction = to_noise.normalized()
+        var noise_offset := investigation_position - global_position
+        noise_offset.y = 0.0
+        if noise_offset.length() > 1.8:
+            move_direction = noise_offset.normalized()
         else:
             investigation_timer = 0.0
 

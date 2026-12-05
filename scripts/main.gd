@@ -2206,23 +2206,37 @@ func use_bandage() -> void:
 	_update_hud()
 
 func equip_warm_jacket() -> void:
-	if int(resources.get("warm_jacket", 0)) <= 0:
-		hud.toast("Тёплая куртка не найдена")
+	if not is_instance_valid(inventory_system) or not bool(inventory_system.call("equip_item", "warm_jacket", "body")):
+		hud.toast("Тёплая куртка не найдена или нет места для смены экипировки")
 		return
-	resources["warm_jacket"] = int(resources["warm_jacket"]) - 1
-	inventory_system.call("remove_item", "warm_jacket", 1)
-	survival_system.set("insulation", 8.0)
-	hud.toast("Тёплая куртка надета")
+	_sync_legacy_resources_from_inventory()
+	hud.toast("Тёплая куртка надета · утепление увеличено")
 	_update_hud()
 
 func equip_stone_axe() -> void:
-	if int(resources.get("stone_axe", 0)) <= 0:
-		hud.toast("Каменный топор не найден")
+	if not is_instance_valid(inventory_system) or not bool(inventory_system.call("equip_item", "stone_axe", "tool")):
+		hud.toast("Каменный топор не найден или нет места для смены экипировки")
 		return
-	resources["stone_axe"] = int(resources.get("stone_axe", 0)) - 1
-	inventory_system.call("remove_item", "stone_axe", 1)
 	player.has_axe = true
+	_sync_legacy_resources_from_inventory()
 	hud.toast("Каменный топор экипирован")
+	_update_hud()
+
+func unequip_warm_jacket() -> void:
+	if not is_instance_valid(inventory_system) or not bool(inventory_system.call("unequip_item", "body")):
+		hud.toast("Не удалось снять куртку: проверьте свободное место")
+		return
+	_sync_legacy_resources_from_inventory()
+	hud.toast("Тёплая куртка снята")
+	_update_hud()
+
+func unequip_stone_axe() -> void:
+	if not is_instance_valid(inventory_system) or not bool(inventory_system.call("unequip_item", "tool")):
+		hud.toast("Не удалось убрать топор: проверьте свободное место")
+		return
+	player.has_axe = false
+	_sync_legacy_resources_from_inventory()
+	hud.toast("Топор убран")
 	_update_hud()
 
 func place_campfire() -> void:
@@ -2492,6 +2506,8 @@ func load_game() -> void:
 				inventory_system.set("items", {})
 				for legacy_item in resources.keys():
 					inventory_system.call("add_item", str(legacy_item), int(resources[legacy_item]))
+			var restored_equipment: Dictionary = inventory_system.get("equipment")
+			player.has_axe = str(restored_equipment.get("tool", "")) == "stone_axe"
 			_sync_legacy_resources_from_inventory()
 		if is_instance_valid(survival_system):
 			survival_system.call("restore", data.get("survival", {}))

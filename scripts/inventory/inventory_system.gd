@@ -8,10 +8,10 @@ const DEFINITIONS := {
     "scrap":{"name":"Металлолом","weight":0.8,"stack":100}, "medkit":{"name":"Аптечка","weight":0.5,"stack":10},
     "rifle_ammo":{"name":"Патроны 5.56","weight":0.02,"stack":240}, "pistol_ammo":{"name":"Патроны 9 мм","weight":0.015,"stack":240},
     "shells":{"name":"Дробь","weight":0.04,"stack":80}, "cloth":{"name":"Ткань","weight":0.15,"stack":100},
-    "hide":{"name":"Шкура","weight":0.9,"stack":20}, "herbs":{"name":"Лекарственные травы","weight":0.08,"stack":50},
+    "herbs":{"name":"Лекарственные травы","weight":0.08,"stack":50},
     "bandage":{"name":"Бинт","weight":0.1,"stack":20}, "stone_axe":{"name":"Каменный топор","weight":1.8,"stack":1},
     "campfire":{"name":"Костёр","weight":3.0,"stack":5}, "reinforced_wall":{"name":"Укреплённая стена","weight":8.0,"stack":10},
-    "meat":{"name":"Сырое мясо","weight":0.6,"stack":30}, "warm_jacket":{"name":"Тёплая куртка","weight":1.4,"stack":1}
+    "warm_jacket":{"name":"Тёплая куртка","weight":1.4,"stack":1}
 }
 var items: Dictionary = {}
 var max_weight := 55.0

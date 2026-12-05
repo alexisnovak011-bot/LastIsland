@@ -122,6 +122,37 @@ func _physics_process(delta: float) -> void:
         elif agent_kind == "animal" and distance_to_player <= 13.0:
             move_direction = -to_player.normalized()
 
+    # Short forward probe prevents agents from endlessly pushing into walls,
+    # trees and building corners. Side probes choose the clearer escape direction.
+    if move_direction.length_squared() > 0.001:
+        var travel_direction := move_direction.normalized()
+        var probe_origin := global_position + Vector3.UP * 0.85
+        var probe_end := probe_origin + travel_direction * 1.65
+        var forward_query := PhysicsRayQueryParameters3D.create(probe_origin, probe_end)
+        forward_query.collision_mask = collision_mask
+        forward_query.exclude = [get_rid()]
+        var forward_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(forward_query)
+        if not forward_hit.is_empty() and forward_hit.get("collider") != target_player:
+            var left_direction := Vector3(-travel_direction.z, 0.0, travel_direction.x)
+            var right_direction := -left_direction
+            var left_query := PhysicsRayQueryParameters3D.create(probe_origin, probe_origin + (travel_direction + left_direction * 0.9).normalized() * 1.8)
+            var right_query := PhysicsRayQueryParameters3D.create(probe_origin, probe_origin + (travel_direction + right_direction * 0.9).normalized() * 1.8)
+            left_query.collision_mask = collision_mask
+            right_query.collision_mask = collision_mask
+            left_query.exclude = [get_rid()]
+            right_query.exclude = [get_rid()]
+            var left_clear := get_world_3d().direct_space_state.intersect_ray(left_query).is_empty()
+            var right_clear := get_world_3d().direct_space_state.intersect_ray(right_query).is_empty()
+            if left_clear and not right_clear:
+                move_direction = (travel_direction + left_direction * 0.9).normalized()
+            elif right_clear and not left_clear:
+                move_direction = (travel_direction + right_direction * 0.9).normalized()
+            elif left_clear and right_clear:
+                move_direction = (travel_direction + (left_direction if randf() < 0.5 else right_direction) * 0.75).normalized()
+            else:
+                move_direction = Vector3.ZERO
+                wander_clock = 0.0
+
     if move_direction.length_squared() < 0.001 and wander_clock <= 0.0:
         wander_clock = randf_range(2.5, 5.5)
         var angle := randf_range(0.0, TAU)

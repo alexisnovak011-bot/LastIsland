@@ -391,6 +391,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var tree_positions: Array[Vector3] = []
     var birch_positions: Array[Vector3] = []
     var oak_positions: Array[Vector3] = []
+    var spruce_positions: Array[Vector3] = []
     var accepted_tree_positions: Array[Vector2] = []
     # Forest density scales with the selected Android quality tier.
     # MultiMesh keeps foliage draw calls batched while trunk colliders remain per tree.
@@ -419,6 +420,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
                     birch_positions.append(tree_pos)
                 elif species_roll < 0.42:
                     oak_positions.append(tree_pos)
+                elif species_roll < 0.68:
+                    spruce_positions.append(tree_pos)
                 else:
                     tree_positions.append(tree_pos)
             else:
@@ -480,6 +483,36 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(young_instance)
         root.add_child(tree_collision_body)
+    # Spruce uses a narrower, denser and more downward-swept crown than Scots pine.
+    if not spruce_positions.is_empty():
+        var spruce_seed := int(seed_value) ^ (key.x * 1618033) ^ (key.y * 2718281) ^ 0x5A17
+        var spruce_mesh: ArrayMesh = PineTreeFactoryScript.build_mesh(spruce_seed, "spruce")
+        var spruces := MultiMesh.new()
+        spruces.transform_format = MultiMesh.TRANSFORM_3D
+        spruces.mesh = spruce_mesh
+        spruces.custom_aabb = AABB(Vector3(-4.0, -3.0, -4.0), Vector3(CHUNK_SIZE + 8.0, 24.0, CHUNK_SIZE + 8.0))
+        var spruce_collisions := StaticBody3D.new()
+        spruce_collisions.name = "SpruceTrunkCollisions"
+        spruce_collisions.collision_layer = 1
+        spruce_collisions.collision_mask = 0
+        spruces.instance_count = spruce_positions.size()
+        for i in range(spruce_positions.size()):
+            var spruce_pos: Vector3 = spruce_positions[i]
+            var spruce_scale := rng.randf_range(0.88, 1.14)
+            var spruce_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * spruce_scale)
+            spruces.set_instance_transform(i, Transform3D(spruce_basis, spruce_pos))
+            var spruce_collider := CollisionShape3D.new()
+            spruce_collider.shape = PineTreeFactoryScript.make_trunk_collision("spruce")
+            spruce_collider.position = spruce_pos + Vector3(0.0, PineTreeFactoryScript.TRUNK_COLLISION_HEIGHT * spruce_scale * 0.5, 0.0)
+            spruce_collider.scale = Vector3.ONE * spruce_scale
+            spruce_collisions.add_child(spruce_collider)
+        var spruce_instance := MultiMeshInstance3D.new()
+        spruce_instance.name = "SpruceTrees"
+        spruce_instance.multimesh = spruces
+        spruce_instance.visibility_range_end = 0.0
+        spruce_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(spruce_instance)
+        root.add_child(spruce_collisions)
     _add_deciduous_tree_group(root, birch_positions, "birch", int(seed_value) ^ (key.x * 31337) ^ (key.y * 7919), chunk_season)
     _add_deciduous_tree_group(root, oak_positions, "oak", int(seed_value) ^ (key.x * 65537) ^ (key.y * 104729), chunk_season)
     var grass_color := Color(0.28, 0.40, 0.17)

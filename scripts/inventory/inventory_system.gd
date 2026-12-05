@@ -124,8 +124,16 @@ func serialize() -> Dictionary:
 func restore(data: Dictionary) -> void:
     # Save files are user data: reject unknown IDs and clamp stacks/weight
     # instead of trusting potentially old or edited inventory dictionaries.
-    max_weight = clampf(float(data.get("max_weight", 55.0)), 1.0, 250.0)
+    var saved_max_weight := float(data.get("max_weight", 55.0))
+    max_weight = clampf(saved_max_weight, 5.0, 250.0) if is_finite(saved_max_weight) else 55.0
     max_slots = clampi(int(data.get("max_slots", 36)), 8, 120)
+    var saved_equipment: Variant = data.get("equipment", {})
+    equipment = {"head":"", "body":"", "back":"", "tool":""}
+    if saved_equipment is Dictionary:
+        if str(saved_equipment.get("body", "")) == "warm_jacket":
+            equipment["body"] = "warm_jacket"
+        if str(saved_equipment.get("tool", "")) == "stone_axe":
+            equipment["tool"] = "stone_axe"
     var restored: Variant = data.get("items", {})
     items.clear()
     if restored is Dictionary:
@@ -150,13 +158,6 @@ func restore(data: Dictionary) -> void:
             var accepted := mini(amount, mini(weight_room, slot_room))
             if accepted > 0:
                 items[item_id] = existing_amount + accepted
-    var saved_equipment: Variant = data.get("equipment", {})
-    equipment = {"head":"", "body":"", "back":"", "tool":""}
-    if saved_equipment is Dictionary:
-        if str(saved_equipment.get("body", "")) == "warm_jacket":
-            equipment["body"] = "warm_jacket"
-        if str(saved_equipment.get("tool", "")) == "stone_axe":
-            equipment["tool"] = "stone_axe"
     # Normalize duplicated/over-capacity saves. An item cannot exist both in
     # a slot and in the backpack, and restoring gear must respect max_weight.
     for slot in equipment.keys():

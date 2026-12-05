@@ -418,11 +418,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         grass.set_instance_transform(i, grass_transforms[i])
         grass.set_instance_custom_data(i, Color(rng.randf_range(0.0, TAU), 0.0, 0.0, 1.0))
     # Biome-aware bush clusters; MultiMesh keeps the mobile draw-call cost low.
-    var bush_mesh := SphereMesh.new()
-    bush_mesh.radius = 0.72
-    bush_mesh.height = 1.05
-    bush_mesh.radial_segments = 7
-    bush_mesh.rings = 4
+    var bush_mesh := _build_bush_cluster_mesh()
     var bush_material := StandardMaterial3D.new()
     bush_material.roughness = 0.94
     bush_material.albedo_texture = load("res://assets/textures/pbr/foliage_albedo.png") as Texture2D
@@ -435,12 +431,12 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         "autumn": bush_material.albedo_color = Color(0.72, 0.54, 0.31)
         "winter": bush_material.albedo_color = Color(0.62, 0.68, 0.58)
         _: bush_material.albedo_color = Color(0.62, 0.82, 0.58)
-    bush_mesh.material = bush_material
+    bush_mesh.surface_set_material(0, bush_material)
     var bushes := MultiMesh.new()
     bushes.transform_format = MultiMesh.TRANSFORM_3D
     bushes.mesh = bush_mesh
     var bush_transforms: Array[Transform3D] = []
-    for i in range(rng.randi_range(2, 5)):
+    for i in range(rng.randi_range(4, 8)):
         var bx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var bz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var bwx := root.position.x + bx
@@ -450,7 +446,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         if bbiome == "forest" or bbiome == "meadow" or bbiome == "swamp":
             var bush_scale := Vector3(rng.randf_range(0.75, 1.35), rng.randf_range(0.65, 1.0), rng.randf_range(0.75, 1.35))
             var bush_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(bush_scale)
-            bush_transforms.append(Transform3D(bush_basis, Vector3(bx, bh + 0.42 * bush_scale.y, bz)))
+            bush_transforms.append(Transform3D(bush_basis, Vector3(bx, bh, bz)))
     bushes.instance_count = bush_transforms.size()
     for i in range(bush_transforms.size()):
         bushes.set_instance_transform(i, bush_transforms[i])
@@ -509,6 +505,66 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         grass_instance.visibility_range_end = 58.0
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(grass_instance)
+
+
+# A shrub is a compact cluster of overlapping irregular lobes, not a single sphere.
+# The lobes share one mesh/material so the chunk still uses one foliage draw call.
+func _build_bush_cluster_mesh() -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var centers: Array[Vector3] = [
+        Vector3(0.0, 0.42, 0.0),
+        Vector3(-0.34, 0.34, 0.02),
+        Vector3(0.31, 0.37, 0.08),
+        Vector3(0.02, 0.38, -0.34),
+        Vector3(-0.08, 0.31, 0.32),
+        Vector3(-0.18, 0.68, -0.12),
+        Vector3(0.22, 0.65, 0.16)
+    ]
+    var radii: Array[Vector3] = [
+        Vector3(0.48, 0.43, 0.46),
+        Vector3(0.38, 0.34, 0.39),
+        Vector3(0.39, 0.36, 0.37),
+        Vector3(0.36, 0.33, 0.38),
+        Vector3(0.37, 0.32, 0.36),
+        Vector3(0.31, 0.34, 0.32),
+        Vector3(0.30, 0.32, 0.31)
+    ]
+    var ring_count := 6
+    var segment_count := 9
+    for lobe in range(centers.size()):
+        for ring in range(ring_count):
+            var lat0 := -PI * 0.5 + PI * float(ring) / float(ring_count)
+            var lat1 := -PI * 0.5 + PI * float(ring + 1) / float(ring_count)
+            for segment in range(segment_count):
+                var lon0 := TAU * float(segment) / float(segment_count)
+                var lon1 := TAU * float(segment + 1) / float(segment_count)
+                var p00 := _bush_ellipsoid_point(centers[lobe], radii[lobe], lat0, lon0)
+                var p01 := _bush_ellipsoid_point(centers[lobe], radii[lobe], lat0, lon1)
+                var p10 := _bush_ellipsoid_point(centers[lobe], radii[lobe], lat1, lon0)
+                var p11 := _bush_ellipsoid_point(centers[lobe], radii[lobe], lat1, lon1)
+                surface.set_uv(Vector2(float(segment) / segment_count, float(ring) / ring_count))
+                surface.add_vertex(p00)
+                surface.set_uv(Vector2(float(segment) / segment_count, float(ring + 1) / ring_count))
+                surface.add_vertex(p10)
+                surface.set_uv(Vector2(float(segment + 1) / segment_count, float(ring + 1) / ring_count))
+                surface.add_vertex(p11)
+                surface.set_uv(Vector2(float(segment) / segment_count, float(ring) / ring_count))
+                surface.add_vertex(p00)
+                surface.set_uv(Vector2(float(segment + 1) / segment_count, float(ring + 1) / ring_count))
+                surface.add_vertex(p11)
+                surface.set_uv(Vector2(float(segment + 1) / segment_count, float(ring) / ring_count))
+                surface.add_vertex(p01)
+    surface.generate_normals()
+    return surface.commit()
+
+func _bush_ellipsoid_point(center: Vector3, radii: Vector3, latitude: float, longitude: float) -> Vector3:
+    var horizontal := cos(latitude)
+    return center + Vector3(
+        cos(longitude) * horizontal * radii.x,
+        sin(latitude) * radii.y,
+        sin(longitude) * horizontal * radii.z
+    )
 
 # A single low-poly tuft contains three crossed, tapered blades. Each tuft is
 # one mesh and the whole field remains one MultiMesh draw call per chunk.

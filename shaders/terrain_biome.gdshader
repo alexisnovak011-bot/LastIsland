@@ -16,6 +16,7 @@ uniform sampler2D industrial_normal : hint_normal, filter_linear_mipmap, repeat_
 uniform float normal_strength : hint_range(0.0, 1.0) = 0.48;
 
 uniform float detail_strength : hint_range(0.0, 1.0) = 0.8;
+uniform float weather_wetness : hint_range(0.0, 1.0) = 0.0;
 
 varying float biome_value;
 varying float season_value;
@@ -133,15 +134,20 @@ void fragment() {
     terrain_color = mix(terrain_color, terrain_color * vec3(0.78, 0.80, 0.78), slope_mask * highland_weight * 0.12);
     terrain_color *= 1.0 + (fine_grain - 0.5) * 0.045;
 
-    // Damp swamp soil catches a restrained highlight; dry earth and rock stay matte.
+    // Damp swamp soil catches a restrained highlight; rain adds a subtle film
+    // to exposed ground without turning every biome into a mirror.
     float ground_roughness = mix(0.97, 0.70, swamp_weight);
     ground_roughness -= (broad_detail - 0.5) * 0.10;
     ground_roughness += slope_mask * 0.08;
+    float snow_mask = 1.0 - smoothstep(0.10, 0.65, season_value);
+    float exposed_wetness = weather_wetness * (1.0 - slope_mask * 0.72) * snow_mask;
+    terrain_color *= 1.0 - exposed_wetness * 0.105;
+    ground_roughness = mix(ground_roughness, 0.43, exposed_wetness * 0.72);
 
     ALBEDO = terrain_color * seasonal_tint;
     NORMAL_MAP = normalize(mix(vec3(0.0, 0.0, 1.0), terrain_normal, normal_strength)) * 0.5 + 0.5;
     NORMAL_MAP_DEPTH = normal_strength;
     ROUGHNESS = clamp(ground_roughness, 0.62, 1.0);
-    SPECULAR = mix(0.12, 0.32, swamp_weight);
+    SPECULAR = mix(0.12, 0.32, swamp_weight) + exposed_wetness * 0.24;
     METALLIC = 0.0;
 }

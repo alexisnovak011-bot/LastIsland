@@ -19,6 +19,7 @@ const SEASON_TEXTURE_INDEX := {
     "autumn": 3
 }
 var view_radius := 1
+var quality_tier := 1
 var _terrain_material: ShaderMaterial
 var _terrain_debug_material: StandardMaterial3D
 const ISLAND_RADIUS := 500.0

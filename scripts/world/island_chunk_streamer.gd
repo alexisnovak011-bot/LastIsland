@@ -185,7 +185,7 @@ func _apply_quality_to_chunk(chunk: Node3D) -> void:
             rock_distance = 168.0
             tree_distance = 235.0
     for child in chunk.get_children():
-        if not child is GeometryInstance3D:
+        if not (child is GeometryInstance3D):
             continue
         var geometry := child as GeometryInstance3D
         match geometry.name:

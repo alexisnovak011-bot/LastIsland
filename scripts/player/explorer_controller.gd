@@ -549,13 +549,13 @@ func _process_walking(delta: float) -> void:
 	else:
 		velocity.y -= gravity_value * delta
 
-	# Standard third-person movement: input is projected onto the camera's
-	# horizontal plane, diagonal speed is capped, and the body turns toward
-	# the direction in which it actually travels.
+	# Right-side camera input controls facing direction. The left joystick
+	# only moves relative to that facing direction and never turns the player.
+	rotation.y = rotate_toward(rotation.y, camera_yaw, TURN_SPEED * delta)
 	var input_vector := _movement_input()
-	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-	var camera_right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
-	var direction := camera_right * input_vector.x - camera_forward * input_vector.y
+	var player_forward := Vector3(sin(rotation.y), 0.0, -cos(rotation.y))
+	var player_right := Vector3(cos(rotation.y), 0.0, sin(rotation.y))
+	var direction := player_right * input_vector.x - player_forward * input_vector.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
 
@@ -578,9 +578,6 @@ func _process_walking(delta: float) -> void:
 	velocity.x = horizontal_velocity.x
 	velocity.z = horizontal_velocity.z
 
-	if has_move_input:
-		var target_yaw := atan2(-direction.x, -direction.z)
-		rotation.y = rotate_toward(rotation.y, target_yaw, TURN_SPEED * delta)
 	move_and_slide()
 
 func _process_flight(delta: float) -> void:

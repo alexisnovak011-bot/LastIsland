@@ -559,7 +559,7 @@ func _architecture_material(style: String) -> StandardMaterial3D:
 			if style == "port" or style == "refinery":
 				seam = (x % 12) <= 1 or (y % 24) <= 1
 			elif style == "residential" or style == "commercial":
-				seam = (y % 16) <= 1 or ((x + (8 if (y / 16) % 2 == 0 else 0)) % 24) <= 1
+				seam = (y % 16) <= 1 or ((x + (8 if (y % 32) < 16 else 0)) % 24) <= 1
 			else:
 				seam = (y % 24) <= 1 or (x % 32) <= 1
 			var shade := 0.72 if seam else 1.0

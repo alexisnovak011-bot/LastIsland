@@ -21,7 +21,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	if _mesh_cache.has(cache_key):
 		return _mesh_cache[cache_key] as ArrayMesh
 	var rng := RandomNumberGenerator.new()
-	# Four deterministic crown variants per age class reduce repeated silhouettes;
+	# Four deterministic crown variants per tree form reduce repeated silhouettes;
 	# per-instance scale and rotation add another layer of variation.
 	rng.seed = 8262026 + seed_variant * 7919 + (1000 if normalized_variant == "young" else 0)
 	var height_factor := 0.48 if normalized_variant == "young" else 1.0
@@ -89,7 +89,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 				side = Vector3.RIGHT
 			var up_axis: Vector3 = side.cross(branch_axis).normalized()
 
-			# Five overlapping foliage pads per bough, each built from a fan
+			# Three overlapping foliage pads per bough, each built from a fan
 			# of thick tapered sprays rather than isolated needle-like lines.
 			for cluster in range(3):
 				var along := 0.28 + float(cluster) * 0.25

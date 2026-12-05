@@ -65,6 +65,7 @@ func _build_terrain_material() -> void:
     _terrain_material.set_shader_parameter("highlands_texture", load("res://assets/textures/biomes/highlands_color.webp"))
     _terrain_material.set_shader_parameter("swamp_texture", load("res://assets/textures/biomes/swamp_color.webp"))
     _terrain_material.set_shader_parameter("industrial_texture", load("res://assets/textures/biomes/industrial_color.webp"))
+    _terrain_material.set_shader_parameter("detail_strength", 0.8)
     # Temporary render diagnostic: bypass the custom biome shader while preserving a real ground texture.
     _terrain_debug_material = StandardMaterial3D.new()
     # Solid opaque diagnostic material: no texture alpha, no shader, and render both sides.
@@ -152,6 +153,9 @@ func set_quality_tier(tier: int) -> void:
     var tier_changed := next_tier != quality_tier
     var radius_changed := next_radius != view_radius
     quality_tier = next_tier
+    if is_instance_valid(_terrain_material):
+        var terrain_detail := 0.48 if quality_tier == 0 else (0.82 if quality_tier == 1 else 1.0)
+        _terrain_material.set_shader_parameter("detail_strength", terrain_detail)
     if tier_changed:
         _apply_quality_to_loaded_chunks()
     if not radius_changed:

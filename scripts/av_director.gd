@@ -21,10 +21,19 @@ var weather_label: Label
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var lightning_clock: float = 0.0
 var lightning_flash: float = 0.0
+var lightning_phase: int = 0
+var weather_cloudiness: float = 0.0
+var target_fog_density: float = 0.0019
+var target_fog_color: Color = Color(0.43, 0.48, 0.49)
+var target_contrast: float = 1.08
+var ambience_target_db: float = -21.0
+var weather_audio_target_db: float = -60.0
+var particle_scale: float = 1.0
 
 func setup(world_node: Node3D) -> void:
     world = world_node
     rng.randomize()
+    particle_scale = 0.55 if OS.has_feature("mobile") else 1.0
     _create_audio()
     _create_weather_particles()
     _create_lightning()
@@ -35,12 +44,22 @@ func _process(delta: float) -> void:
     weather_clock += delta
     if weather_clock >= weather_duration:
         weather_clock = 0.0
-        var weighted_weather: Array[int] = [0, 0, 1, 1, 2, 3, 4]
+        var weighted_weather: Array[int] = [0, 0, 0, 1, 1, 2, 3, 4]
         var next_weather: int = weighted_weather[rng.randi_range(0, weighted_weather.size() - 1)]
         if next_weather == weather_index:
             next_weather = (next_weather + 1) % weather_names.size()
         _apply_weather(next_weather)
-        weather_duration = rng.randf_range(105.0, 180.0)
+        weather_duration = rng.randf_range(210.0, 390.0)
+    var blend: float = 1.0 - exp(-delta * 0.24)
+    if is_instance_valid(world):
+        var env_node: WorldEnvironment = world.get_node_or_null("WorldEnvironment") as WorldEnvironment
+        if env_node != null and env_node.environment != null:
+            var environment: Environment = env_node.environment
+            environment.fog_density = lerpf(environment.fog_density, target_fog_density, blend)
+            environment.fog_light_color = environment.fog_light_color.lerp(target_fog_color, blend)
+            environment.adjustment_contrast = lerpf(environment.adjustment_contrast, target_contrast, blend)
+    ambience.volume_db = lerpf(ambience.volume_db, ambience_target_db, blend)
+    weather_audio.volume_db = lerpf(weather_audio.volume_db, weather_audio_target_db, blend)
     if weather_index == 4:
         lightning_clock -= delta
         if lightning_clock <= 0.0:
@@ -49,21 +68,29 @@ func _process(delta: float) -> void:
                 _flash_lightning()
     if lightning_flash > 0.0:
         lightning_flash = maxf(0.0, lightning_flash - delta)
-        lightning.light_energy = 0.0 if lightning_flash < 0.06 else 5.5
+        if lightning_flash > 0.22:
+            lightning.light_energy = 6.5
+        elif lightning_flash > 0.12:
+            lightning.light_energy = 0.0
+        elif lightning_flash > 0.055:
+            lightning.light_energy = 3.8
+        else:
+            lightning.light_energy = 0.0
     if is_instance_valid(weather_label):
         weather_label.text = weather_names[weather_index].to_upper()
 
 func _create_audio() -> void:
     ambience = AudioStreamPlayer.new()
     ambience.stream = AMBIENT_WIND
-    ambience.volume_db = -21.0
+    ambience.volume_db = -60.0
+    ambience_target_db = -20.0
     ambience.bus = "Ambience"
     add_child(ambience)
     ambience.finished.connect(_restart_ambience)
     ambience.play()
     weather_audio = AudioStreamPlayer.new()
     weather_audio.bus = "Ambience"
-    weather_audio.volume_db = -17.0
+    weather_audio.volume_db = -60.0
     weather_audio.finished.connect(_restart_weather_audio)
     add_child(weather_audio)
     thunder_player = AudioStreamPlayer.new()
@@ -83,8 +110,8 @@ func _restart_weather_audio() -> void:
 func _create_weather_particles() -> void:
     rain_particles = GPUParticles3D.new()
     rain_particles.name = "RainParticles"
-    rain_particles.amount = 120
-    rain_particles.lifetime = 1.4
+    rain_particles.amount = int(150.0 * particle_scale)
+    rain_particles.lifetime = 1.25
     rain_particles.visibility_aabb = AABB(Vector3(-24, -10, -24), Vector3(48, 30, 48))
     var rain_process: ParticleProcessMaterial = ParticleProcessMaterial.new()
     rain_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -99,8 +126,8 @@ func _create_weather_particles() -> void:
     rain_process.color = Color(0.68, 0.75, 0.82, 0.48)
     rain_particles.process_material = rain_process
     var rain_mesh: SphereMesh = SphereMesh.new()
-    rain_mesh.radius = 0.018
-    rain_mesh.height = 0.12
+    rain_mesh.radius = 0.012
+    rain_mesh.height = 0.20
     var rain_material: StandardMaterial3D = StandardMaterial3D.new()
     rain_material.albedo_color = Color(0.56, 0.68, 0.8, 0.48)
     rain_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -113,8 +140,8 @@ func _create_weather_particles() -> void:
 
     dust_particles = GPUParticles3D.new()
     dust_particles.name = "WindblownDust"
-    dust_particles.amount = 45
-    dust_particles.lifetime = 5.0
+    dust_particles.amount = int(32.0 * particle_scale)
+    dust_particles.lifetime = 4.5
     dust_particles.visibility_aabb = AABB(Vector3(-35, -8, -35), Vector3(70, 24, 70))
     var dust_process: ParticleProcessMaterial = ParticleProcessMaterial.new()
     dust_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -146,8 +173,9 @@ func _create_lightning() -> void:
     lightning.name = "StormFlash"
     lightning.light_color = Color(0.72, 0.82, 1.0)
     lightning.light_energy = 0.0
-    lightning.omni_range = 85.0
-    lightning.position = Vector3(0, 28, 0)
+    lightning.omni_range = 105.0
+    lightning.position = Vector3(0, 34, 0)
+    lightning.shadow_enabled = false
     add_child(lightning)
 
 func _create_post_fx() -> void:
@@ -161,21 +189,13 @@ func _create_post_fx() -> void:
     var shader: Shader = Shader.new()
     shader.code = """
 shader_type canvas_item;
-uniform float vignette_strength : hint_range(0.0, 1.0) = 0.15;
-uniform float grain_strength : hint_range(0.0, 0.1) = 0.009;
-uniform float chroma_strength : hint_range(0.0, 0.02) = 0.00055;
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform float vignette_strength : hint_range(0.0, 1.0) = 0.09;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 void fragment() {
-    vec2 uv = SCREEN_UV;
-    vec2 centered = uv * 2.0 - 1.0;
-    float vignette = smoothstep(1.35, 0.22, length(centered));
-    float grain = fract(sin(dot(FRAGCOORD.xy + TIME * 31.0, vec2(12.9898,78.233))) * 43758.5453);
-    vec3 color = texture(screen_texture, uv).rgb;
-    color.r = texture(screen_texture, uv + centered * chroma_strength).r;
-    color.b = texture(screen_texture, uv - centered * chroma_strength).b;
+    vec2 centered = SCREEN_UV * 2.0 - 1.0;
+    float vignette = smoothstep(1.42, 0.24, length(centered));
+    vec3 color = texture(screen_texture, SCREEN_UV).rgb;
     color *= mix(1.0 - vignette_strength, 1.0, vignette);
-    color += (grain - 0.5) * grain_strength;
-    color = mix(color, color * vec3(1.025, 1.0, 0.965), 0.28);
     COLOR = vec4(color, 1.0);
 }
 """
@@ -205,67 +225,72 @@ func _apply_weather(index: int) -> void:
     match weather_index:
         0:
             rain_particles.emitting = false
-            rain_particles.amount = 120
             dust_particles.emitting = false
-            weather_audio.stop()
-            ambience.volume_db = -21.0
-            environment.fog_density = 0.0019
-            environment.fog_light_color = Color(0.43, 0.48, 0.49)
-            environment.adjustment_contrast = 1.08
+            weather_audio_target_db = -60.0
+            ambience_target_db = -20.0
+            target_fog_density = 0.00145
+            target_fog_color = Color(0.43, 0.48, 0.49)
+            target_contrast = 1.06
+            weather_cloudiness = 0.08
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(1.0, 0.94, 0.84), 1.0)
+                world.call("set_weather_tint", Color(1.0, 0.96, 0.88), 1.0)
         1:
             rain_particles.emitting = true
-            rain_particles.amount = 135
+            rain_particles.amount = int(145.0 * particle_scale)
             dust_particles.emitting = false
             weather_audio.stream = RAIN_LOOP
-            weather_audio.volume_db = -15.0
+            weather_audio_target_db = -16.0
             weather_audio.play()
-            ambience.volume_db = -25.0
-            environment.fog_density = 0.0032
-            environment.fog_light_color = Color(0.36, 0.42, 0.47)
-            environment.adjustment_contrast = 1.10
+            ambience_target_db = -25.0
+            target_fog_density = 0.0030
+            target_fog_color = Color(0.39, 0.45, 0.50)
+            target_contrast = 1.04
+            weather_cloudiness = 0.68
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(0.70, 0.78, 0.88), 0.82)
+                world.call("set_weather_tint", Color(0.76, 0.82, 0.90), 0.82)
         2:
             rain_particles.emitting = false
             dust_particles.emitting = true
             weather_audio.stream = SAND_WIND
-            weather_audio.volume_db = -12.0
+            weather_audio_target_db = -14.0
             weather_audio.play()
-            ambience.volume_db = -28.0
-            environment.fog_density = 0.008
-            environment.fog_light_color = Color(0.58, 0.46, 0.34)
-            environment.adjustment_contrast = 1.04
+            ambience_target_db = -27.0
+            target_fog_density = 0.0068
+            target_fog_color = Color(0.60, 0.49, 0.38)
+            target_contrast = 1.02
+            weather_cloudiness = 0.42
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(0.84, 0.70, 0.52), 0.74)
+                world.call("set_weather_tint", Color(0.88, 0.76, 0.60), 0.76)
         3:
             rain_particles.emitting = false
             dust_particles.emitting = false
-            weather_audio.stop()
-            ambience.volume_db = -24.0
-            environment.fog_density = 0.011
-            environment.fog_light_color = Color(0.54, 0.60, 0.63)
-            environment.adjustment_contrast = 1.02
+            weather_audio_target_db = -60.0
+            ambience_target_db = -23.0
+            target_fog_density = 0.0092
+            target_fog_color = Color(0.57, 0.63, 0.66)
+            target_contrast = 1.01
+            weather_cloudiness = 0.56
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(0.78, 0.84, 0.90), 0.76)
+                world.call("set_weather_tint", Color(0.82, 0.87, 0.92), 0.80)
         4:
             rain_particles.emitting = true
-            rain_particles.amount = 230
+            rain_particles.amount = int(220.0 * particle_scale)
             dust_particles.emitting = false
             weather_audio.stream = RAIN_LOOP
-            weather_audio.volume_db = -10.5
+            weather_audio_target_db = -11.5
             weather_audio.play()
-            ambience.volume_db = -29.0
-            environment.fog_density = 0.0065
-            environment.fog_light_color = Color(0.31, 0.37, 0.45)
-            environment.adjustment_contrast = 1.08
+            ambience_target_db = -29.0
+            target_fog_density = 0.0058
+            target_fog_color = Color(0.35, 0.42, 0.51)
+            target_contrast = 1.03
+            weather_cloudiness = 0.92
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(0.58, 0.68, 0.82), 0.66)
+                world.call("set_weather_tint", Color(0.68, 0.76, 0.88), 0.68)
 
 func _flash_lightning() -> void:
-    lightning_flash = 0.18
-    lightning.light_energy = 5.5
+    lightning_flash = 0.34
+    lightning_phase += 1
+    lightning.light_energy = 6.5
     thunder_player.stop()
     thunder_player.play()
 

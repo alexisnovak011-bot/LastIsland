@@ -209,7 +209,7 @@ func _build_ui() -> void:
     _panel_button(craft_box, "Костёр — 8 дерева + 4 камня", func(): world.craft("campfire"))
     _panel_button(craft_box, "Патроны — 2 металлолома", func(): world.craft("ammo_bundle"))
     _panel_button(craft_box, "Укреплённая стена — уровень 2", func(): world.craft("reinforced_wall"))
-    _panel_button(craft_box, "Тёплая куртка — 3 шкуры + 5 ткани", func(): world.craft("warm_jacket"))
+    _panel_button(craft_box, "Тёплая куртка — 3 металла + 5 ткани", func(): world.craft("warm_jacket"))
     _panel_button(craft_box, "Починить ближайшую стену", world.repair_nearest)
     _panel_button(craft_box, "Назад", func(): craft_panel.hide(); utility_panel.show())
     craft_panel.visible = false

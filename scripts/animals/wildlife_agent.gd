@@ -150,7 +150,9 @@ func _build_placeholder_model() -> void:
                     var source_height: float = float(source_heights[species])
                     var target_height: float = _body_dimensions().y
                     var safe_scale: float = clampf(target_height / source_height, 0.35, 1.8)
-                    _model_instance.scale = Vector3.ONE * safe_scale
+                    # Keep the GLB root scale authored by the asset exporter.
+                    # Replace only the previous dangerous bounds-based multiplier.
+                    _model_instance.scale *= Vector3.ONE * safe_scale
                 else:
                     ScaleStandards.fit_height(_model_instance, _body_dimensions().y)
                 _animation_player = _find_animation_player(_model_instance)

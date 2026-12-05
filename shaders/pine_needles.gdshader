@@ -3,6 +3,23 @@ render_mode cull_disabled;
 
 varying vec3 local_position;
 
+float hash31(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float noise3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), f.x);
+	float b = mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), f.x);
+	float c = mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), f.x);
+	float d = mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), f.x);
+	return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+}
+
 void vertex() {
 	local_position = VERTEX;
 	float height_weight = clamp((VERTEX.y - 4.0) / 12.0, 0.0, 1.0);
@@ -12,8 +29,15 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 cell = floor(local_position * vec3(8.0, 5.0, 8.0));
-	float variation = fract(sin(dot(cell, vec3(17.13, 41.7, 9.2))) * 15731.743);
-	ALBEDO = COLOR.rgb * mix(0.91, 1.06, variation);
+	vec3 p = local_position;
+	float broad = noise3(p * vec3(3.0, 4.0, 3.0));
+	float fine = noise3(p * vec3(32.0, 24.0, 32.0));
+	float needle_ridges = 0.5 + 0.5 * sin((p.x + p.z) * 48.0 + p.y * 17.0);
+	float flecks = hash31(floor(p * vec3(92.0, 68.0, 92.0)));
+	float variation = mix(0.78, 1.12, broad);
+	variation *= mix(0.88, 1.10, fine);
+	variation *= mix(0.93, 1.08, needle_ridges);
+	variation *= mix(0.94, 1.07, flecks);
+	ALBEDO = COLOR.rgb * variation;
 	ROUGHNESS = 1.0;
 }

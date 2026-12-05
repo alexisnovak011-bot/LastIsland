@@ -21,8 +21,8 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	if _mesh_cache.has(cache_key):
 		return _mesh_cache[cache_key] as ArrayMesh
 	var rng := RandomNumberGenerator.new()
-	# Only two deterministic geometry variants per age class are generated;
-	# per-instance scale and rotation provide additional natural variation.
+	# Four deterministic crown variants per age class reduce repeated silhouettes;
+	# per-instance scale and rotation add another layer of variation.
 	rng.seed = 8262026 + seed_variant * 7919 + (1000 if normalized_variant == "young" else 0)
 	var height_factor := 0.48 if normalized_variant == "young" else 1.0
 	var width_factor := 0.62 if normalized_variant == "young" else 1.0
@@ -57,8 +57,8 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	# The previous version used only a few hair-thin needle rods per branch;
 	# from a normal gameplay distance it read as bare sticks. Each bough now
 	# carries layered, broad needle sprays with overlapping foliage volume.
-	var whorl_heights: Array[float] = [4.0, 5.8, 7.6, 9.4, 11.2, 12.8, 14.1]
-	var whorl_lengths: Array[float] = [2.9, 3.25, 3.35, 3.15, 2.7, 1.95, 1.05]
+	var whorl_heights: Array[float] = [3.8, 5.25, 6.7, 8.15, 9.6, 11.05, 12.5, 13.95]
+	var whorl_lengths: Array[float] = [2.55, 2.95, 3.25, 3.35, 3.20, 2.75, 2.05, 1.10]
 	var foliage := SurfaceTool.new()
 	foliage.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var needle_colors: Array[Color] = [
@@ -70,14 +70,14 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	]
 	for level in range(whorl_heights.size()):
 		var whorl_y: float = float(whorl_heights[level]) * height_factor
-		var branch_count := 5 if level < 5 else 4
+		var branch_count := 6 if level < 4 else 5
 		for branch_index in range(branch_count):
 			var angle := TAU * float(branch_index) / float(branch_count)
 			angle += float(level) * 0.57 + rng.randf_range(-0.25, 0.25)
 			var radial := Vector3(cos(angle), 0.0, sin(angle))
 			var start := Vector3(0.0, whorl_y, 0.0)
 			var length: float = whorl_lengths[level] * width_factor * rng.randf_range(0.86, 1.10)
-			var rise := (0.42 if level < 2 else 0.18) * height_factor
+			var rise := (-0.08 if level < 2 else 0.18) * height_factor + rng.randf_range(-0.10, 0.16)
 			var finish: Vector3 = radial * length + Vector3(0.0, whorl_y + rise, 0.0)
 			var branch_radius := lerpf(0.11, 0.035, float(level) / 7.0) * width_factor
 			_add_tapered_segment(bark, start, finish, branch_radius, 0.018 * width_factor, 6, orange_bark, dark_bark.lerp(orange_bark, 0.55))
@@ -105,8 +105,8 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 					0.17 * pad_scale,
 					tuft_color
 				)
-				for spray in range(3):
-					var fan_angle := TAU * float(spray) / 3.0 + rng.randf_range(-0.22, 0.22)
+				for spray in range(4):
+					var fan_angle := TAU * float(spray) / 4.0 + rng.randf_range(-0.26, 0.26)
 					var fan_dir := (radial * 0.55 + side * cos(fan_angle) * 0.72 + up_axis * (0.25 + sin(fan_angle) * 0.62)).normalized()
 					var spray_length := rng.randf_range(0.62, 0.92) * pad_scale
 					var spray_tip := center + fan_dir * spray_length

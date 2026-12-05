@@ -2165,8 +2165,9 @@ func repair_nearest() -> void:
 
 
 func use_bandage() -> void:
-	if int(resources.get("bandage", 0)) <= 0 or player.health >= 98.0:
-		hud.toast("Нет бинтов или здоровье полное")
+	var is_bleeding: bool = is_instance_valid(survival_system) and float(survival_system.get("bleeding_seconds")) > 0.0
+	if int(resources.get("bandage", 0)) <= 0 or (player.health >= 98.0 and not is_bleeding):
+		hud.toast("Нет бинтов или лечение не требуется")
 		return
 	resources["bandage"] = int(resources.get("bandage", 0)) - 1
 	inventory_system.call("remove_item", "bandage", 1)

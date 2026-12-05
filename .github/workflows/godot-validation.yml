@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feat/realism-world-overhaul
+      - 'feat/phase-*'
   pull_request:
     branches:
       - fix/biome-terrain-render
+      - 'feat/phase-*'
 
 permissions:
   contents: read

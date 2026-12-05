@@ -157,4 +157,33 @@ func restore(data: Dictionary) -> void:
             equipment["body"] = "warm_jacket"
         if str(saved_equipment.get("tool", "")) == "stone_axe":
             equipment["tool"] = "stone_axe"
+    # Normalize duplicated/over-capacity saves. An item cannot exist both in
+    # a slot and in the backpack, and restoring gear must respect max_weight.
+    for slot in equipment.keys():
+        var equipped_id := str(equipment[slot])
+        if not equipped_id.is_empty() and items.has(equipped_id):
+            var remaining_amount := int(items[equipped_id]) - 1
+            if remaining_amount > 0:
+                items[equipped_id] = remaining_amount
+            else:
+                items.erase(equipped_id)
+    while get_weight() > max_weight and not items.is_empty():
+        var heaviest_id := ""
+        var heaviest_weight := -1.0
+        for item_id in items:
+            var item_weight := float(DEFINITIONS[str(item_id)]["weight"])
+            if item_weight > heaviest_weight:
+                heaviest_weight = item_weight
+                heaviest_id = str(item_id)
+        if heaviest_id.is_empty():
+            break
+        var reduced_amount := int(items[heaviest_id]) - 1
+        if reduced_amount > 0:
+            items[heaviest_id] = reduced_amount
+        else:
+            items.erase(heaviest_id)
+    if get_weight() > max_weight:
+        equipment["tool"] = ""
+        if get_weight() > max_weight:
+            equipment["body"] = ""
     inventory_changed.emit(items.duplicate(true), get_weight())

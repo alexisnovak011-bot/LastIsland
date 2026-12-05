@@ -4,6 +4,7 @@ const CharacterVisualScript = preload("res://scripts/character_visual.gd")
 const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
 
 var world
+var vehicle_mode: bool = false
 var camera_pivot: Node3D
 var camera_target_height: float = 1.55
 var camera: Camera3D
@@ -215,6 +216,11 @@ func set_developer_flight(enabled: bool) -> void:
 
 func _physics_process(delta: float) -> void:
     if world.game_over or death_animation_started:
+        return
+    if vehicle_mode:
+        rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 15.0))
+        camera_pivot.rotation.x = lerp_angle(camera_pivot.rotation.x, pitch, minf(1.0, delta * 13.0))
+        velocity = Vector3.ZERO
         return
     if developer_flight:
         var flight_input := Vector2.ZERO

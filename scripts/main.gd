@@ -16,6 +16,7 @@ const WildlifeAgentScript = preload("res://scripts/animals/wildlife_agent.gd")
 const PerformanceManagerScript = preload("res://scripts/performance/mobile_performance_manager.gd")
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
+const PineTreeFactoryScript = preload("res://scripts/world/pine_tree_factory.gd")
 const WorldMapScript = preload("res://scripts/world/world_map_overlay.gd")
 
 var player: Variant
@@ -57,6 +58,7 @@ var weather_tint_target: Color = Color.WHITE
 var weather_energy_target: float = 1.0
 var world_map: Control
 var _material_cache: Dictionary = {}
+var _pine_tree_mesh: ArrayMesh
 var chunk_streamer: Node3D
 var season_manager: Node
 var survival_system: Node
@@ -751,7 +753,35 @@ func _make_blood_stains() -> void:
 
 func _make_tree(pos: Vector3) -> void:
 	var dead_tree: bool = world_rng.randf() < 0.34
-	var trunk_color: Color = Color(0.20, 0.16, 0.12) if dead_tree else Color(0.28, 0.17, 0.10)
+	if not dead_tree:
+		if _pine_tree_mesh == null:
+			_pine_tree_mesh = PineTreeFactoryScript.build_mesh(world_rng.randi())
+		var tree_root := Node3D.new()
+		tree_root.name = "Original Scots Pine"
+		tree_root.position = pos
+		tree_root.rotation.y = world_rng.randf_range(0.0, TAU)
+		var uniform_scale := world_rng.randf_range(0.9, 1.08)
+		tree_root.scale = Vector3.ONE * uniform_scale
+		add_child(tree_root)
+
+		var pine_visual := MeshInstance3D.new()
+		pine_visual.name = "PineGeometry"
+		pine_visual.mesh = _pine_tree_mesh
+		pine_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tree_root.add_child(pine_visual)
+
+		var trunk_body := StaticBody3D.new()
+		trunk_body.name = "PineTrunkCollision"
+		trunk_body.collision_layer = 1
+		trunk_body.collision_mask = 0
+		var trunk_shape := CollisionShape3D.new()
+		trunk_shape.shape = PineTreeFactoryScript.make_trunk_collision()
+		trunk_shape.position.y = PineTreeFactoryScript.TRUNK_COLLISION_HEIGHT * 0.5
+		trunk_body.add_child(trunk_shape)
+		tree_root.add_child(trunk_body)
+		return
+
+	var trunk_color: Color = Color(0.20, 0.16, 0.12)
 	var leaf_color: Color = Color(0.12, 0.16, 0.13) if dead_tree else Color(0.15, 0.29, 0.14)
 	var trunk: Node3D = _cylinder(self, pos + Vector3(0, 1.35, 0), 0.24, 2.7, trunk_color, true)
 	trunk.name = "Dead tree trunk" if dead_tree else "Tree trunk"

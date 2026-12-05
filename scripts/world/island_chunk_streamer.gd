@@ -2,6 +2,7 @@ extends Node3D
 class_name IslandChunkStreamer
 
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
+const PineTreeFactoryScript = preload("res://scripts/world/pine_tree_factory.gd")
 const CHUNK_SIZE := 64.0
 const GRID_CELLS := 16
 const BIOME_TEXTURE_INDEX := {
@@ -319,42 +320,7 @@ func _vertex(surface: SurfaceTool, p: Vector3, chunk_origin: Vector3) -> void:
 func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = int(seed_value) ^ (key.x * 73856093) ^ (key.y * 19349663)
-    var trunk_mesh := CylinderMesh.new()
-    trunk_mesh.top_radius = 0.10
-    trunk_mesh.bottom_radius = 0.23
-    trunk_mesh.height = 3.8
-    var trunk_material := StandardMaterial3D.new()
-    trunk_material.albedo_color = Color(0.27, 0.17, 0.10)
-    trunk_material.roughness = 1.0
-    trunk_mesh.material = trunk_material
     var chunk_season := BiomeCatalogScript.season_at(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
-    var crown_material := StandardMaterial3D.new()
-    match chunk_season:
-        "summer": crown_material.albedo_color = Color(0.12, 0.34, 0.12)
-        "autumn": crown_material.albedo_color = Color(0.48, 0.25, 0.10)
-        "winter": crown_material.albedo_color = Color(0.48, 0.52, 0.48)
-        _: crown_material.albedo_color = Color(0.14, 0.30, 0.13)
-    crown_material.roughness = 1.0
-    # Three overlapping foliage tiers give the forest a layered tree silhouette.
-    var tier_radii := [1.35, 1.05, 0.72]
-    var tier_heights := [3.0, 2.55, 2.05]
-    var tier_offsets := [3.35, 4.25, 5.05]
-    var tier_scales := [1.0, 0.82, 0.62]
-    var crown_multimeshes: Array[MultiMesh] = []
-    for tier in range(3):
-        var crown_mesh := SphereMesh.new()
-        crown_mesh.radius = tier_radii[tier]
-        crown_mesh.height = tier_heights[tier]
-        crown_mesh.radial_segments = 12
-        crown_mesh.rings = 8
-        crown_mesh.material = crown_material
-        var crown_multi := MultiMesh.new()
-        crown_multi.transform_format = MultiMesh.TRANSFORM_3D
-        crown_multi.mesh = crown_mesh
-        crown_multimeshes.append(crown_multi)
-    var trunks := MultiMesh.new()
-    trunks.transform_format = MultiMesh.TRANSFORM_3D
-    trunks.mesh = trunk_mesh
     var tree_positions: Array[Vector3] = []
     for i in range(24):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
@@ -366,34 +332,38 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var allowed := biome == "forest" or (biome == "swamp" and i < 2) or (biome == "meadow" and i < 1)
         if allowed:
             tree_positions.append(Vector3(lx, h, lz))
-    trunks.instance_count = tree_positions.size()
-    for crown_multi in crown_multimeshes:
-        crown_multi.instance_count = tree_positions.size()
-    for i in range(tree_positions.size()):
-        var pos: Vector3 = tree_positions[i]
-        var tree_scale := rng.randf_range(0.82, 1.18)
-        var tree_yaw := rng.randf_range(0.0, TAU)
-        var trunk_basis := Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * tree_scale)
-        trunks.set_instance_transform(i, Transform3D(trunk_basis, pos + Vector3(0, 1.9 * tree_scale, 0)))
-        for tier in range(3):
-            var tier_scale: float = tree_scale * tier_scales[tier]
-            var tier_basis := Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * tier_scale)
-            var tier_position := pos + Vector3(0, tier_offsets[tier] * tree_scale, 0)
-            crown_multimeshes[tier].set_instance_transform(i, Transform3D(tier_basis, tier_position))
-    if tree_positions.size() > 0:
-        var trunk_instance := MultiMeshInstance3D.new()
-        trunk_instance.name = "TreeTrunks"
-        trunk_instance.multimesh = trunks
-        trunk_instance.visibility_range_end = 180.0
-        trunk_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        root.add_child(trunk_instance)
-        for crown_index in range(crown_multimeshes.size()):
-            var crown_instance := MultiMeshInstance3D.new()
-            crown_instance.name = "TreeCanopy_%d" % crown_index
-            crown_instance.multimesh = crown_multimeshes[crown_index]
-            crown_instance.visibility_range_end = 180.0
-            crown_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-            root.add_child(crown_instance)
+
+    # Real Scots pine geometry is generated once per chunk and instanced through
+    # one MultiMesh. This replaces the old trunk + three sphere-canopy impostor.
+    if not tree_positions.is_empty():
+        var pine_mesh: ArrayMesh = PineTreeFactoryScript.build_mesh(int(seed_value) ^ (key.x * 92837111) ^ (key.y * 689287499))
+        var pines := MultiMesh.new()
+        pines.transform_format = MultiMesh.TRANSFORM_3D
+        pines.mesh = pine_mesh
+        pines.instance_count = tree_positions.size()
+        pines.custom_aabb = AABB(Vector3(-4.2, -0.15, -4.2), Vector3(8.4, 16.5, 8.4))
+        var tree_collision_body := StaticBody3D.new()
+        tree_collision_body.name = "PineTrunkCollisions"
+        tree_collision_body.collision_layer = 1
+        tree_collision_body.collision_mask = 0
+        for i in range(tree_positions.size()):
+            var pos: Vector3 = tree_positions[i]
+            var tree_scale := rng.randf_range(0.88, 1.12)
+            var tree_yaw := rng.randf_range(0.0, TAU)
+            var tree_basis := Basis(Vector3.UP, tree_yaw).scaled(Vector3.ONE * tree_scale)
+            pines.set_instance_transform(i, Transform3D(tree_basis, pos))
+            var trunk_collision := CollisionShape3D.new()
+            trunk_collision.shape = PineTreeFactoryScript.make_trunk_collision()
+            trunk_collision.position = pos + Vector3(0.0, PineTreeFactoryScript.TRUNK_COLLISION_HEIGHT * tree_scale * 0.5, 0.0)
+            trunk_collision.scale = Vector3.ONE * tree_scale
+            tree_collision_body.add_child(trunk_collision)
+        var pine_instance := MultiMeshInstance3D.new()
+        pine_instance.name = "ScotsPines"
+        pine_instance.multimesh = pines
+        pine_instance.visibility_range_end = 180.0
+        pine_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(pine_instance)
+        root.add_child(tree_collision_body)
     var grass_color := Color(0.28, 0.40, 0.17)
     match season_id:
         "summer": grass_color = Color(0.34, 0.48, 0.16)

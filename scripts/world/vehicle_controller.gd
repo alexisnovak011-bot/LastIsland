@@ -2,7 +2,7 @@ extends CharacterBody3D
 ## Lightweight drivable vehicle controller for the existing SUV and ambulance assets.
 
 var world: Node
-var driver: Node3D
+var driver: CharacterBody3D
 var fuel: float = 100.0
 var engine_health: float = 100.0
 var max_speed: float = 13.0
@@ -24,7 +24,7 @@ func _ready() -> void:
     safe_margin = 0.04
     add_to_group("drivable_vehicles")
 
-func interact_with_player(player: Node3D) -> void:
+func interact_with_player(player: CharacterBody3D) -> void:
     if not is_instance_valid(player):
         return
     if driver == player:
@@ -58,7 +58,7 @@ func _exit_vehicle() -> void:
     if not is_instance_valid(driver):
         driver = null
         return
-    var exiting_player := driver
+    var exiting_player: CharacterBody3D = driver
     driver = null
     var exit_position := global_position + global_transform.basis.x * 2.4
     if is_instance_valid(world) and is_instance_valid(world.chunk_streamer):

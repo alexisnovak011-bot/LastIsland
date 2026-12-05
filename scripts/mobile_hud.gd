@@ -26,6 +26,9 @@ var hunger_bar: ProgressBar
 var thirst_bar: ProgressBar
 var stamina_bar: ProgressBar
 var stats_label: Label
+var fps_label: Label
+var _fps_sample_time: float = 0.0
+var _fps_sample_frames: int = 0
 var ammo_label: Label
 var toast_label: Label
 var utility_panel: PanelContainer
@@ -104,6 +107,14 @@ func _build_ui() -> void:
     stats_label.add_theme_constant_override("shadow_offset_x", 1)
     stats_label.add_theme_constant_override("shadow_offset_y", 1)
     top.add_child(stats_label)
+    fps_label = Label.new()
+    fps_label.add_theme_font_size_override("font_size", 14)
+    fps_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.62))
+    fps_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+    fps_label.add_theme_constant_override("shadow_offset_x", 1)
+    fps_label.add_theme_constant_override("shadow_offset_y", 1)
+    fps_label.text = "FPS: --.-  |  --.- ms"
+    top.add_child(fps_label)
 
     ammo_label = Label.new()
     ammo_label.name = "Ammo"
@@ -771,6 +782,18 @@ func _is_action_zone(point: Vector2) -> bool:
     return right_cluster or top_controls or sprint_control
 
 func _process(delta: float) -> void:
+    # Measure real frame pacing; the 30/45/60/90/120 setting is only a cap.
+    _fps_sample_time += delta
+    _fps_sample_frames += 1
+    if _fps_sample_time >= 0.4:
+        var measured_fps := float(_fps_sample_frames) / maxf(_fps_sample_time, 0.001)
+        var frame_ms := _fps_sample_time * 1000.0 / float(maxi(_fps_sample_frames, 1))
+        if is_instance_valid(fps_label):
+            fps_label.text = "FPS: %.1f  |  %.1f ms" % [measured_fps, frame_ms]
+            var fps_color := Color(0.45, 0.95, 0.58) if measured_fps >= 50.0 else (Color(1.0, 0.78, 0.28) if measured_fps >= 30.0 else Color(1.0, 0.32, 0.28))
+            fps_label.add_theme_color_override("font_color", fps_color)
+        _fps_sample_time = 0.0
+        _fps_sample_frames = 0
     _minimap_refresh_clock += delta
     if _minimap_refresh_clock >= 0.12:
         _minimap_refresh_clock = 0.0

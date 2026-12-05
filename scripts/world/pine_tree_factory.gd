@@ -57,8 +57,8 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	# The previous version used only a few hair-thin needle rods per branch;
 	# from a normal gameplay distance it read as bare sticks. Each bough now
 	# carries layered, broad needle sprays with overlapping foliage volume.
-	var whorl_heights: Array[float] = [4.0, 5.45, 6.95, 8.45, 9.95, 11.35, 12.55, 13.65, 14.55]
-	var whorl_lengths: Array[float] = [2.85, 3.15, 3.35, 3.25, 3.0, 2.55, 2.05, 1.45, 0.82]
+	var whorl_heights: Array[float] = [4.0, 5.8, 7.6, 9.4, 11.2, 12.8, 14.1]
+	var whorl_lengths: Array[float] = [2.9, 3.25, 3.35, 3.15, 2.7, 1.95, 1.05]
 	var foliage := SurfaceTool.new()
 	foliage.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var needle_colors: Array[Color] = [
@@ -70,7 +70,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	]
 	for level in range(whorl_heights.size()):
 		var whorl_y: float = float(whorl_heights[level]) * height_factor
-		var branch_count := 7 if level < 7 else 5
+		var branch_count := 5 if level < 5 else 4
 		for branch_index in range(branch_count):
 			var angle := TAU * float(branch_index) / float(branch_count)
 			angle += float(level) * 0.57 + rng.randf_range(-0.25, 0.25)
@@ -90,18 +90,18 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 
 			# Five overlapping foliage pads per bough, each built from a fan
 			# of thick tapered sprays rather than isolated needle-like lines.
-			for cluster in range(5):
-				var along := 0.24 + float(cluster) * 0.17
+			for cluster in range(3):
+				var along := 0.28 + float(cluster) * 0.25
 				var center := start.lerp(finish, along)
 				var pad_scale := (1.0 - float(level) * 0.045) * width_factor
-				for spray in range(5):
-					var fan_angle := TAU * float(spray) / 5.0 + rng.randf_range(-0.22, 0.22)
+				for spray in range(3):
+					var fan_angle := TAU * float(spray) / 3.0 + rng.randf_range(-0.22, 0.22)
 					var fan_dir := (radial * 0.55 + side * cos(fan_angle) * 0.72 + up_axis * (0.25 + sin(fan_angle) * 0.62)).normalized()
-					var spray_length := rng.randf_range(0.58, 0.94) * pad_scale
+					var spray_length := rng.randf_range(0.62, 0.92) * pad_scale
 					var spray_tip := center + fan_dir * spray_length
 					var color_index := rng.randi_range(0, needle_colors.size() - 1)
 					var needle_color: Color = needle_colors[color_index]
-					var spray_radius := rng.randf_range(0.16, 0.225) * pad_scale
+					var spray_radius := rng.randf_range(0.18, 0.24) * pad_scale
 					_add_tapered_segment(
 						foliage,
 						center,
@@ -119,8 +119,8 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 				_add_tapered_segment(foliage, center, under_tip, 0.18 * pad_scale, 0.012 * width_factor, 5, under_color.darkened(0.16), under_color)
 
 			# Fine needle tips remain visible around the outside of each bough.
-			for tip_index in range(4):
-				var tip_along := 0.72 + float(tip_index) * 0.055
+			for tip_index in range(2):
+				var tip_along := 0.76 + float(tip_index) * 0.08
 				var tip_center := start.lerp(finish, tip_along)
 				var tip_dir := (radial + side * rng.randf_range(-0.55, 0.55) + up_axis * rng.randf_range(-0.2, 0.65)).normalized()
 				var tip_color: Color = needle_colors[rng.randi_range(1, needle_colors.size() - 1)]

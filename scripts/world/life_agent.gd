@@ -9,6 +9,8 @@ var attack_damage: float = 7.0
 var attack_cooldown: float = 0.0
 var wander_clock: float = 0.0
 var wander_direction: Vector3 = Vector3.ZERO
+var investigation_position: Vector3 = Vector3.ZERO
+var investigation_timer: float = 0.0
 var gravity_strength: float = 22.0
 var _visual_root: Node3D
 
@@ -18,6 +20,16 @@ func configure(kind: String, player_ref: Node3D) -> void:
     move_speed = 3.8 if agent_kind == "animal" else 2.25
     attack_damage = 0.0 if agent_kind == "animal" else 7.0
     health = 55.0 if agent_kind == "animal" else 100.0
+
+func hear_noise(noise_position: Vector3, noise_radius: float) -> void:
+    if agent_kind != "zombie" or noise_radius <= 0.0:
+        return
+    var distance_to_noise := global_position.distance_to(noise_position)
+    if distance_to_noise > noise_radius:
+        return
+    # Stronger/louder events carry farther and hold attention longer.
+    investigation_position = noise_position
+    investigation_timer = maxf(investigation_timer, clampf(noise_radius / 7.0, 2.0, 8.0))
 
 func _ready() -> void:
     name = "Wildlife" if agent_kind == "animal" else "Infected"
@@ -94,6 +106,7 @@ func _add_sphere(parent: Node3D, at: Vector3, radius: float, material: Material)
 func _physics_process(delta: float) -> void:
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     wander_clock -= delta
+    investigation_timer = maxf(0.0, investigation_timer - delta)
     var move_direction := Vector3.ZERO
 
     if is_instance_valid(target_player):
@@ -109,6 +122,7 @@ func _physics_process(delta: float) -> void:
             var sight_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(sight_query)
             var can_see_player := sight_hit.is_empty() or sight_hit.get("collider") == target_player
             if can_see_player:
+                investigation_timer = 0.0
                 if distance_to_player > 1.55:
                     move_direction = to_player.normalized()
                 elif attack_cooldown <= 0.0 and target_player.has_method("take_damage"):
@@ -119,6 +133,13 @@ func _physics_process(delta: float) -> void:
                         if survival_ref is Node and is_instance_valid(survival_ref):
                             survival_ref.call("apply_bleeding", 12.0, 0.22)
                     attack_cooldown = 1.25
+            elif investigation_timer > 0.0:
+                var to_noise := investigation_position - global_position
+                to_noise.y = 0.0
+                if to_noise.length() > 1.8:
+                    move_direction = to_noise.normalized()
+                else:
+                    investigation_timer = 0.0
         elif agent_kind == "animal" and distance_to_player <= 13.0:
             move_direction = -to_player.normalized()
 

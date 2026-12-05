@@ -35,7 +35,9 @@ func cancel_recipe(index: int, inventory: Node) -> bool:
         queue.remove_at(index)
         return true
     var recipe: Dictionary = RECIPES[recipe_id]
-    var refund: Dictionary = entry.get("cost", recipe["cost"])
+    # Never trust a cost dictionary restored from a local save: only the
+    # canonical recipe may be refunded, otherwise edited saves could mint items.
+    var refund: Dictionary = recipe["cost"]
     var accepted_by_item: Dictionary = {}
     # Refund all ingredients or none. Roll back partial adds if capacity is low.
     for raw_item_id in refund:
@@ -103,7 +105,5 @@ func restore(data: Dictionary) -> void:
         if not is_finite(saved_remaining):
             saved_remaining = float(recipe["time"])
         var output_remaining := clampi(int(entry.get("output_remaining", recipe["amount"])), 0, int(recipe["amount"]))
-        var saved_cost: Variant = entry.get("cost", recipe["cost"])
-        if not (saved_cost is Dictionary):
-            saved_cost = recipe["cost"]
-        queue.append({"recipe":recipe_id, "remaining":clampf(saved_remaining, 0.0, 3600.0), "output_remaining":output_remaining, "cost":saved_cost.duplicate(true)})
+        # Keep the canonical recipe cost; save-file values are never authoritative.
+        queue.append({"recipe":recipe_id, "remaining":clampf(saved_remaining, 0.0, 3600.0), "output_remaining":output_remaining, "cost":recipe["cost"].duplicate(true)})

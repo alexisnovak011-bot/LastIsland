@@ -1069,7 +1069,8 @@ func _update_day_night() -> void:
 	# Full day/night cycle: 30 minutes of daylight and 30 minutes of night.
 	var cycle: float = fposmod(day_time, DAY_LENGTH_SECONDS) / DAY_LENGTH_SECONDS
 	var sun_height := sin(cycle * TAU)
-	var daylight := smoothstep(-0.08, 0.24, sun_height)
+	var daylight := clampf((sun_height + 0.08) / 0.32, 0.0, 1.0)
+	daylight = daylight * daylight * (3.0 - 2.0 * daylight)
 	var night_strength := 1.0 - daylight
 	sun_light.rotation_degrees = Vector3(-maxf(0.0, sun_height) * 78.0, -32.0 + cycle * 360.0, 0.0)
 	sun_light.light_energy = (0.015 + daylight * 1.22) * weather_energy_multiplier

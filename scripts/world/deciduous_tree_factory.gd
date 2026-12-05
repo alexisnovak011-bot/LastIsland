@@ -17,24 +17,39 @@ static func build_mesh(seed_value: int, kind: String, season: String = "summer")
     var bark_light := Color(0.79, 0.77, 0.68) if kind == "birch" else Color(0.39, 0.25, 0.14)
     _add_tapered_segment(trunk, Vector3.ZERO, Vector3(0.0, height, 0.0), 0.34 if kind == "oak" else 0.22, 0.075, 9, bark_dark, bark_light)
     if kind == "birch":
-        for band in range(10):
-            var y := 1.0 + float(band) * 0.88 + rng.randf_range(-0.12, 0.12)
+        for band in range(16):
+            var y := 0.75 + float(band) * 0.62 + rng.randf_range(-0.16, 0.16)
             var angle := rng.randf_range(0.0, TAU)
-            var center := Vector3(cos(angle) * lerpf(0.19, 0.10, y / height), y, sin(angle) * lerpf(0.19, 0.10, y / height))
-            var finish := center + Vector3(rng.randf_range(-0.035, 0.035), rng.randf_range(0.12, 0.32), 0.0)
-            _add_tapered_segment(trunk, center, finish, 0.045, 0.018, 5, bark_dark, bark_dark)
-        for branch in range(7):
-            var angle := TAU * float(branch) / 7.0 + rng.randf_range(-0.2, 0.2)
-            var start_y := rng.randf_range(6.0, 9.5)
-            var start := Vector3(0.0, start_y, 0.0)
-            var finish := Vector3(cos(angle) * rng.randf_range(1.7, 2.8), start_y + rng.randf_range(1.4, 2.6), sin(angle) * rng.randf_range(1.7, 2.8))
-            _add_tapered_segment(trunk, start, finish, 0.085, 0.018, 5, bark_light, bark_light.darkened(0.12))
-    else:
-        for branch in range(7):
-            var angle := TAU * float(branch) / 7.0 + rng.randf_range(-0.18, 0.18)
-            var start := Vector3(0.0, rng.randf_range(5.2, 7.0), 0.0)
-            var finish := Vector3(cos(angle) * rng.randf_range(2.0, 3.2), rng.randf_range(8.0, 10.2), sin(angle) * rng.randf_range(2.0, 3.2))
-            _add_tapered_segment(trunk, start, finish, 0.17, 0.045, 6, bark_dark, bark_light)
+            var band_radius := lerpf(0.19, 0.075, y / height)
+            var center := Vector3(cos(angle) * band_radius, y, sin(angle) * band_radius)
+            var finish := center + Vector3(rng.randf_range(-0.045, 0.045), rng.randf_range(0.10, 0.30), rng.randf_range(-0.045, 0.045))
+            _add_tapered_segment(trunk, center, finish, rng.randf_range(0.025, 0.048), 0.012, 5, bark_dark, bark_dark)
+    # Buttress roots break the straight pole-like silhouette and anchor the tree.
+    for root_index in range(6):
+        var root_angle := TAU * float(root_index) / 6.0 + rng.randf_range(-0.18, 0.18)
+        var root_direction := Vector3(cos(root_angle), 0.0, sin(root_angle))
+        var root_length := rng.randf_range(0.55, 0.95) if kind == "oak" else rng.randf_range(0.34, 0.62)
+        var root_tip := root_direction * root_length + Vector3(0.0, -0.035, 0.0)
+        var root_radius := 0.17 if kind == "oak" else 0.105
+        _add_tapered_segment(trunk, Vector3(0.0, 0.20, 0.0), root_tip, root_radius, 0.018, 5, bark_dark, bark_light.darkened(0.12))
+    # Primary boughs and secondary branches create a connected woody structure.
+    var primary_count := 9 if kind == "birch" else 11
+    for branch in range(primary_count):
+        var angle := TAU * float(branch) / float(primary_count) + rng.randf_range(-0.28, 0.28)
+        var start_y := rng.randf_range(5.8, 9.3) if kind == "birch" else rng.randf_range(4.0, 8.6)
+        var start := Vector3(rng.randf_range(-0.10, 0.10), start_y, rng.randf_range(-0.10, 0.10))
+        var branch_length := rng.randf_range(1.8, 3.0) if kind == "birch" else rng.randf_range(2.3, 4.0)
+        var branch_rise := rng.randf_range(1.2, 2.8) if kind == "birch" else rng.randf_range(0.35, 1.8)
+        var finish := start + Vector3(cos(angle) * branch_length, branch_rise, sin(angle) * branch_length)
+        var branch_radius := 0.085 if kind == "birch" else 0.16
+        _add_tapered_segment(trunk, start, finish, branch_radius, 0.018, 6, bark_light, bark_dark.lerp(bark_light, 0.42))
+        for twig in range(3):
+            var twig_t := 0.38 + float(twig) * 0.20
+            var twig_start := start.lerp(finish, twig_t)
+            var twig_angle := angle + rng.randf_range(-0.78, 0.78)
+            var twig_length := rng.randf_range(0.65, 1.25) if kind == "birch" else rng.randf_range(0.85, 1.55)
+            var twig_finish := twig_start + Vector3(cos(twig_angle) * twig_length, rng.randf_range(0.35, 1.05), sin(twig_angle) * twig_length)
+            _add_tapered_segment(trunk, twig_start, twig_finish, branch_radius * 0.40, 0.006, 5, bark_light, bark_dark)
     var leaf_color := Color(0.16, 0.34, 0.12)
     match season:
         "spring": leaf_color = Color(0.38, 0.56, 0.22)
@@ -124,7 +139,9 @@ static func _add_ellipsoid(surface: SurfaceTool, center: Vector3, radii: Vector3
 
 static func _ellipsoid_point(center: Vector3, radii: Vector3, latitude: float, longitude: float) -> Vector3:
     var horizontal := cos(latitude)
-    return center + Vector3(cos(longitude) * horizontal * radii.x, sin(latitude) * radii.y, sin(longitude) * horizontal * radii.z)
+    # Slight multi-frequency deformation prevents the canopy from reading as perfect spheres.
+    var irregularity := 1.0 + 0.055 * sin(longitude * 3.0 + latitude * 4.0) + 0.035 * cos(longitude * 5.0 - latitude * 3.0)
+    return center + Vector3(cos(longitude) * horizontal * radii.x, sin(latitude) * radii.y, sin(longitude) * horizontal * radii.z) * irregularity
 
 static func _add_tapered_segment(surface: SurfaceTool, start: Vector3, finish: Vector3, start_radius: float, end_radius: float, sides: int, start_color: Color, end_color: Color) -> void:
     var axis := finish - start

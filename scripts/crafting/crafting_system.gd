@@ -9,7 +9,7 @@ const RECIPES := {
     "campfire":{"cost":{"wood":8,"stone":4},"output":"campfire","amount":1,"time":7.0,"tier":0},
     "reinforced_wall":{"cost":{"wood":8,"stone":4,"scrap":3},"output":"reinforced_wall","amount":1,"time":12.0,"tier":1},
     "ammo_bundle":{"cost":{"scrap":2},"output":"rifle_ammo","amount":30,"time":6.0,"tier":1},
-    "warm_jacket":{"cost":{"hide":3,"cloth":5},"output":"warm_jacket","amount":1,"time":10.0,"tier":0}
+    "warm_jacket":{"cost":{"scrap":3,"cloth":5},"output":"warm_jacket","amount":1,"time":10.0,"tier":0}
 }
 var queue: Array[Dictionary] = []
 var active_time := 0.0

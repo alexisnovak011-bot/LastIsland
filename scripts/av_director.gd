@@ -9,7 +9,7 @@ var world: Node3D
 var weather_clock: float = 0.0
 var weather_duration: float = 105.0
 var weather_index: int = 0
-var weather_names: Array[String] = ["Ясно", "Дождь", "Песчаная мгла"]
+var weather_names: Array[String] = ["Ясно", "Дождь", "Песчаная мгла", "Густой туман", "Гроза"]
 var ambience: AudioStreamPlayer
 var weather_audio: AudioStreamPlayer
 var thunder_player: AudioStreamPlayer
@@ -35,12 +35,17 @@ func _process(delta: float) -> void:
     weather_clock += delta
     if weather_clock >= weather_duration:
         weather_clock = 0.0
-        _apply_weather((weather_index + 1) % weather_names.size())
-    if weather_index == 1:
+        var weighted_weather: Array[int] = [0, 0, 1, 1, 2, 3, 4]
+        var next_weather: int = weighted_weather[rng.randi_range(0, weighted_weather.size() - 1)]
+        if next_weather == weather_index:
+            next_weather = (next_weather + 1) % weather_names.size()
+        _apply_weather(next_weather)
+        weather_duration = rng.randf_range(105.0, 180.0)
+    if weather_index == 4:
         lightning_clock -= delta
         if lightning_clock <= 0.0:
             lightning_clock = rng.randf_range(12.0, 28.0)
-            if rng.randf() > 0.45:
+            if rng.randf() > 0.35:
                 _flash_lightning()
     if lightning_flash > 0.0:
         lightning_flash = maxf(0.0, lightning_flash - delta)
@@ -200,26 +205,28 @@ func _apply_weather(index: int) -> void:
     match weather_index:
         0:
             rain_particles.emitting = false
-            dust_particles.emitting = true
+            rain_particles.amount = 120
+            dust_particles.emitting = false
             weather_audio.stop()
             ambience.volume_db = -21.0
             environment.fog_density = 0.0019
-            environment.fog_light_color = Color(0.43, 0.39, 0.32)
-            environment.adjustment_contrast = 1.12
+            environment.fog_light_color = Color(0.43, 0.48, 0.49)
+            environment.adjustment_contrast = 1.08
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(1.0, 0.9, 0.76), 1.0)
+                world.call("set_weather_tint", Color(1.0, 0.94, 0.84), 1.0)
         1:
             rain_particles.emitting = true
+            rain_particles.amount = 135
             dust_particles.emitting = false
             weather_audio.stream = RAIN_LOOP
             weather_audio.volume_db = -15.0
             weather_audio.play()
             ambience.volume_db = -25.0
             environment.fog_density = 0.0032
-            environment.fog_light_color = Color(0.36, 0.39, 0.42)
-            environment.adjustment_contrast = 1.18
+            environment.fog_light_color = Color(0.36, 0.42, 0.47)
+            environment.adjustment_contrast = 1.10
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(0.66, 0.74, 0.84), 0.78)
+                world.call("set_weather_tint", Color(0.70, 0.78, 0.88), 0.82)
         2:
             rain_particles.emitting = false
             dust_particles.emitting = true
@@ -228,10 +235,33 @@ func _apply_weather(index: int) -> void:
             weather_audio.play()
             ambience.volume_db = -28.0
             environment.fog_density = 0.008
-            environment.fog_light_color = Color(0.58, 0.43, 0.27)
+            environment.fog_light_color = Color(0.58, 0.46, 0.34)
+            environment.adjustment_contrast = 1.04
+            if world.has_method("set_weather_tint"):
+                world.call("set_weather_tint", Color(0.84, 0.70, 0.52), 0.74)
+        3:
+            rain_particles.emitting = false
+            dust_particles.emitting = false
+            weather_audio.stop()
+            ambience.volume_db = -24.0
+            environment.fog_density = 0.011
+            environment.fog_light_color = Color(0.54, 0.60, 0.63)
+            environment.adjustment_contrast = 1.02
+            if world.has_method("set_weather_tint"):
+                world.call("set_weather_tint", Color(0.78, 0.84, 0.90), 0.76)
+        4:
+            rain_particles.emitting = true
+            rain_particles.amount = 230
+            dust_particles.emitting = false
+            weather_audio.stream = RAIN_LOOP
+            weather_audio.volume_db = -10.5
+            weather_audio.play()
+            ambience.volume_db = -29.0
+            environment.fog_density = 0.0065
+            environment.fog_light_color = Color(0.31, 0.37, 0.45)
             environment.adjustment_contrast = 1.08
             if world.has_method("set_weather_tint"):
-                world.call("set_weather_tint", Color(0.82, 0.64, 0.42), 0.7)
+                world.call("set_weather_tint", Color(0.58, 0.68, 0.82), 0.66)
 
 func _flash_lightning() -> void:
     lightning_flash = 0.18

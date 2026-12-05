@@ -328,9 +328,9 @@ func _spawn_island_pois() -> void:
 			1, 3, 5:
 				landmark_style = "port"
 			2, 6:
-			landmark_style = "military"
+				landmark_style = "military"
 			7:
-			landmark_style = "refinery"
+				landmark_style = "refinery"
 		_make_custom_building(building, Vector3.ZERO, Vector3(11.0, 4.2, 9.0), landmark_style, landmark_name)
 		_set_site_visibility(building, 145.0)
 		if i == 2 or i == 6:

@@ -614,7 +614,9 @@ func _build_coastal_city(base: Vector3) -> void:
 		_box(city, Vector3(pump_x, 1.55, pump_z), Vector3(0.72, 0.48, 0.12), Color(0.08, 0.10, 0.10), false, "Fuel dispenser display")
 	_make_site_sign(city, Vector3(22.0, 6.0, 36.0), "АЗС  •  24/7", Color(0.88, 0.72, 0.38))
 	_cylinder(city, Vector3(-30.0, 2.4, 31.0), 2.2, 4.8, Color(0.35, 0.34, 0.29), true, "City water tank")
-	_spawn_facility_loot(Vector3(base.x, base.y, base.z), "pribrezhny_city", [Vector3(4.0, 0.0, 13.0), Vector3(-15.0, 0.0, 31.0), Vector3(28.0, 0.0, 40.0)])
+	_spawn_facility_loot(base, "city_store", [Vector3(4.0, 0.0, 13.0)])
+	_spawn_facility_loot(base, "city_pharmacy", [Vector3(-15.0, 0.0, 31.0)])
+	_spawn_facility_loot(base, "fuel_station", [Vector3(28.0, 0.0, 40.0)])
 
 
 func _build_military_checkpoint(base: Vector3) -> void:
@@ -1822,8 +1824,12 @@ func loot_nearest_container(container: Node3D) -> void:
 	var drops: Dictionary = {"wood": randi_range(1, 4), "stone": randi_range(0, 3), "berries": randi_range(0, 2), "water": randi_range(0, 2), "medkit": 1 if randf() < 0.16 else 0, "scrap": randi_range(1, 3), "cloth": randi_range(0, 2), "herbs": randi_range(0, 3), "rifle_ammo": randi_range(4, 16), "pistol_ammo": randi_range(0, 10)}
 	# Each major location now has its own useful scavenging profile.
 	match str(container.get_meta("facility_id", "")):
-		"pribrezhny_city":
-			drops = {"water": randi_range(2, 5), "berries": randi_range(1, 4), "cloth": randi_range(1, 3), "medkit": 1 if randf() < 0.35 else 0, "scrap": randi_range(0, 2)}
+		"city_store":
+			drops = {"water": randi_range(2, 5), "berries": randi_range(2, 6), "meat": randi_range(0, 2), "cloth": randi_range(0, 2)}
+		"city_pharmacy":
+			drops = {"medkit": 1 if randf() < 0.65 else 0, "bandage": randi_range(1, 4), "herbs": randi_range(2, 5), "water": randi_range(0, 2)}
+		"fuel_station":
+			drops = {"scrap": randi_range(2, 5), "water": randi_range(1, 3), "cloth": randi_range(0, 2), "pistol_ammo": randi_range(0, 5)}
 		"fort_sever7":
 			drops = {"rifle_ammo": randi_range(12, 30), "pistol_ammo": randi_range(8, 20), "scrap": randi_range(2, 5), "medkit": 1 if randf() < 0.25 else 0, "cloth": randi_range(0, 2)}
 		"bio_research":

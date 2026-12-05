@@ -40,7 +40,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 		var angle := TAU * float(root_index) / 6.0 + rng.randf_range(-0.12, 0.12)
 		var direction := Vector3(cos(angle), 0.0, sin(angle))
 		var root_end := direction * rng.randf_range(0.72, 1.02) * width_factor + Vector3(0.0, -0.06, 0.0)
-		_add_tapered_segment(bark, Vector3(0.0, 0.22, 0.0), root_end, 0.19, 0.035, 5, dark_bark, dark_bark.darkened(0.12))
+		_add_tapered_segment(bark, Vector3(0.0, 0.22 * height_factor, 0.0), root_end, 0.19 * width_factor, 0.035 * width_factor, 5, dark_bark, dark_bark.darkened(0.12))
 
 	# Dense, irregular branch whorls create a real crown silhouette.
 	# The previous version used only a few hair-thin needle rods per branch;
@@ -69,7 +69,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 			var rise := (0.42 if level < 2 else 0.18) * height_factor
 			var finish: Vector3 = radial * length + Vector3(0.0, whorl_y + rise, 0.0)
 			var branch_radius := lerpf(0.11, 0.035, float(level) / 7.0) * width_factor
-			_add_tapered_segment(bark, start, finish, branch_radius, 0.018, 6, orange_bark, dark_bark.lerp(orange_bark, 0.55))
+			_add_tapered_segment(bark, start, finish, branch_radius, 0.018 * width_factor, 6, orange_bark, dark_bark.lerp(orange_bark, 0.55))
 
 			var branch_axis: Vector3 = (finish - start).normalized()
 			var side: Vector3 = branch_axis.cross(Vector3.UP).normalized()
@@ -96,7 +96,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 						center,
 						spray_tip,
 						spray_radius,
-						0.008,
+						0.008 * width_factor,
 						5,
 						needle_color.darkened(0.12),
 						needle_color.lightened(0.04)
@@ -105,7 +105,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 				var under_dir := (radial * 0.72 - up_axis * 0.48 + side * rng.randf_range(-0.3, 0.3)).normalized()
 				var under_tip := center + under_dir * rng.randf_range(0.48, 0.72) * pad_scale
 				var under_color: Color = needle_colors[rng.randi_range(0, needle_colors.size() - 1)]
-				_add_tapered_segment(foliage, center, under_tip, 0.18 * pad_scale, 0.012, 5, under_color.darkened(0.16), under_color)
+				_add_tapered_segment(foliage, center, under_tip, 0.18 * pad_scale, 0.012 * width_factor, 5, under_color.darkened(0.16), under_color)
 
 			# Fine needle tips remain visible around the outside of each bough.
 			for tip_index in range(4):
@@ -113,7 +113,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 				var tip_center := start.lerp(finish, tip_along)
 				var tip_dir := (radial + side * rng.randf_range(-0.55, 0.55) + up_axis * rng.randf_range(-0.2, 0.65)).normalized()
 				var tip_color: Color = needle_colors[rng.randi_range(1, needle_colors.size() - 1)]
-				_add_tapered_segment(foliage, tip_center, tip_center + tip_dir * rng.randf_range(0.28, 0.46), 0.055, 0.003, 4, tip_color.darkened(0.08), tip_color)
+				_add_tapered_segment(foliage, tip_center, tip_center + tip_dir * rng.randf_range(0.28, 0.46), 0.055 * width_factor, 0.003 * width_factor, 4, tip_color.darkened(0.08), tip_color)
 
 	# A narrow central leader keeps the characteristic pointed young-to-middle-aged top.
 	_add_tapered_segment(bark, Vector3(0.0, 13.0 * height_factor, 0.0), Vector3(0.0, tree_height, 0.0), 0.075 * width_factor, 0.012 * width_factor, 6, orange_bark, orange_bark)

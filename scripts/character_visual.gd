@@ -122,14 +122,21 @@ func _build_model() -> void:
     _build_arms_for_weapon(cloth_material, dark_cloth_material, skin, glove_material)
 
 func _build_arms_for_weapon(cloth: StandardMaterial3D, dark: StandardMaterial3D, skin: StandardMaterial3D, gloves: StandardMaterial3D) -> void:
+    # Left hand wraps around the front handguard; right hand closes around the pistol grip.
     _segment(left_arm, Vector3(-0.405, 1.47, 0.0), Vector3(-0.33, 1.22, -0.13), 0.105, cloth)
-    _segment(left_arm, Vector3(-0.33, 1.22, -0.13), Vector3(-0.17, 1.30, -0.43), 0.082, cloth)
-    _sphere(left_arm, Vector3(-0.17, 1.30, -0.43), Vector3(0.075, 0.065, 0.085), gloves)
+    _segment(left_arm, Vector3(-0.33, 1.22, -0.13), Vector3(-0.085, 1.30, -0.66), 0.082, cloth)
+    _sphere(left_arm, Vector3(-0.085, 1.30, -0.66), Vector3(0.075, 0.065, 0.085), gloves)
     _box(left_arm, Vector3(-0.405, 1.47, 0.0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, -0.18))
+    for finger_index in range(4):
+        var finger_x := -0.12 + float(finger_index) * 0.018
+        _segment(left_arm, Vector3(finger_x, 1.27, -0.65), Vector3(finger_x + 0.008, 1.245, -0.70), 0.014, gloves)
     _segment(right_arm, Vector3(0.405, 1.47, 0.0), Vector3(0.32, 1.20, -0.12), 0.105, cloth)
-    _segment(right_arm, Vector3(0.32, 1.20, -0.12), Vector3(0.16, 1.26, -0.34), 0.082, cloth)
-    _sphere(right_arm, Vector3(0.16, 1.26, -0.34), Vector3(0.075, 0.065, 0.085), gloves)
+    _segment(right_arm, Vector3(0.32, 1.20, -0.12), Vector3(0.115, 1.22, -0.36), 0.082, cloth)
+    _sphere(right_arm, Vector3(0.115, 1.22, -0.36), Vector3(0.075, 0.065, 0.085), gloves)
     _box(right_arm, Vector3(0.405, 1.47, 0.0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, 0.18))
+    for finger_index in range(4):
+        var finger_x := 0.085 + float(finger_index) * 0.018
+        _segment(right_arm, Vector3(finger_x, 1.19, -0.34), Vector3(finger_x, 1.16, -0.38), 0.014, gloves)
 
 func set_weapon_model(weapon_name: String) -> void:
     current_weapon = weapon_name
@@ -154,7 +161,7 @@ func set_weapon_model(weapon_name: String) -> void:
         var shotgun := weapon_name == "shotgun"
         _box(weapon_root, Vector3(0, 1.29, -0.42), Vector3(0.12, 0.12, 0.42 if not shotgun else 0.48), receiver, Vector3.ZERO)
         _box(weapon_root, Vector3(0, 1.285, -0.12), Vector3(0.105, 0.105, 0.28), polymer, Vector3.ZERO)
-        _box(weapon_root, Vector3(0, 1.16, -0.37), Vector3(0.075, 0.20, 0.12), polymer, Vector3(0.08, 0, 0))
+        _box(weapon_root, Vector3(0.105, 1.17, -0.36), Vector3(0.075, 0.20, 0.12), polymer, Vector3(0.08, 0, 0))
         _cylinder(weapon_root, Vector3(0, 1.31, -0.79 if not shotgun else -0.86), 0.022 if not shotgun else 0.027, 0.54 if not shotgun else 0.65, steel, PI * 0.5)
         _box(weapon_root, Vector3(0, 1.40, -0.57), Vector3(0.075, 0.035, 0.11), polymer, Vector3.ZERO)
         _box(weapon_root, Vector3(0, 1.39, -0.81), Vector3(0.045, 0.07, 0.035), steel, Vector3.ZERO)

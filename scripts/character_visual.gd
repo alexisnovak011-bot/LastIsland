@@ -5,6 +5,13 @@ extends Node3D
 var phase: float = 0.0
 var gait_speed: float = 0.0
 var attack_pose: float = 0.0
+var aim_blend: float = 0.0
+var fire_timer: float = 0.0
+var reload_timer: float = 0.0
+var reload_duration: float = 2.15
+var reload_blend: float = 0.0
+var crouch_blend: float = 0.0
+var sprint_blend: float = 0.0
 var left_arm: Node3D
 var right_arm: Node3D
 var left_leg: Node3D
@@ -117,28 +124,39 @@ func _build_model() -> void:
     # Arms are built as separate upper/forearm segments and placed around the weapon grip.
     left_arm = Node3D.new()
     left_arm.name = "LeftArm"
+    left_arm.position = Vector3(-0.405, 1.47, 0.0)
     root_visual.add_child(left_arm)
     right_arm = Node3D.new()
     right_arm.name = "RightArm"
+    right_arm.position = Vector3(0.405, 1.47, 0.0)
     root_visual.add_child(right_arm)
     _build_arms_for_weapon(cloth_material, dark_cloth_material, skin, glove_material)
 
-func _build_arms_for_weapon(cloth: StandardMaterial3D, dark: StandardMaterial3D, skin: StandardMaterial3D, gloves: StandardMaterial3D) -> void:
-    # Left hand wraps around the front handguard; right hand closes around the pistol grip.
-    _segment(left_arm, Vector3(-0.405, 1.47, 0.0), Vector3(-0.33, 1.22, -0.13), 0.105, cloth)
-    _segment(left_arm, Vector3(-0.33, 1.22, -0.13), Vector3(-0.085, 1.30, -0.66), 0.082, cloth)
-    _sphere(left_arm, Vector3(-0.085, 1.30, -0.66), Vector3(0.075, 0.065, 0.085), gloves)
-    _box(left_arm, Vector3(-0.405, 1.47, 0.0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, -0.18))
+func _build_arms_for_weapon(cloth: StandardMaterial3D, dark: StandardMaterial3D, _skin: StandardMaterial3D, gloves: StandardMaterial3D) -> void:
+    # Arms rotate from the shoulder joints, not from the character's feet.
+    _segment(left_arm, Vector3(0.075, -0.25, -0.13), Vector3(0.32, -0.17, -0.66), 0.082, cloth)
+    _sphere(left_arm, Vector3(0.32, -0.17, -0.66), Vector3(0.075, 0.065, 0.085), gloves)
+    _box(left_arm, Vector3(0, 0, 0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, -0.18))
     for finger_index in range(4):
-        var finger_x := -0.12 + float(finger_index) * 0.018
-        _segment(left_arm, Vector3(finger_x, 1.27, -0.65), Vector3(finger_x + 0.008, 1.245, -0.70), 0.014, gloves)
-    _segment(right_arm, Vector3(0.405, 1.47, 0.0), Vector3(0.32, 1.20, -0.12), 0.105, cloth)
-    _segment(right_arm, Vector3(0.32, 1.20, -0.12), Vector3(0.115, 1.22, -0.36), 0.082, cloth)
-    _sphere(right_arm, Vector3(0.115, 1.22, -0.36), Vector3(0.075, 0.065, 0.085), gloves)
-    _box(right_arm, Vector3(0.405, 1.47, 0.0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, 0.18))
+        var left_finger_x: float = 0.285 + float(finger_index) * 0.018
+        _segment(left_arm, Vector3(left_finger_x, -0.20, -0.65), Vector3(left_finger_x + 0.008, -0.225, -0.70), 0.014, gloves)
+    _segment(right_arm, Vector3(-0.085, -0.27, -0.12), Vector3(-0.29, -0.25, -0.36), 0.082, cloth)
+    _sphere(right_arm, Vector3(-0.29, -0.25, -0.36), Vector3(0.075, 0.065, 0.085), gloves)
+    _box(right_arm, Vector3(0, 0, 0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, 0.18))
     for finger_index in range(4):
-        var finger_x := 0.085 + float(finger_index) * 0.018
-        _segment(right_arm, Vector3(finger_x, 1.19, -0.34), Vector3(finger_x, 1.16, -0.38), 0.014, gloves)
+        var right_finger_x: float = -0.32 + float(finger_index) * 0.018
+        _segment(right_arm, Vector3(right_finger_x, -0.28, -0.34), Vector3(right_finger_x, -0.31, -0.38), 0.014, gloves)
+
+func set_aiming(enabled: bool) -> void:
+    aim_blend = 1.0 if enabled else 0.0
+
+func play_fire_animation() -> void:
+    fire_timer = 0.19
+
+func play_reload_animation(weapon_name: String = "") -> void:
+    reload_duration = 2.8 if weapon_name == "shotgun" else (1.45 if weapon_name == "pistol" else 2.15)
+    reload_timer = reload_duration
+
 
 func set_weapon_model(weapon_name: String) -> void:
     current_weapon = weapon_name
@@ -172,23 +190,48 @@ func set_weapon_model(weapon_name: String) -> void:
         _box(weapon_root, Vector3(0, 1.23, -0.66), Vector3(0.075, 0.12, 0.09), polymer, Vector3.ZERO)
     weapon_root.position = Vector3.ZERO
 
-func animate(delta: float, horizontal_speed: float, moving: bool, attacking: bool = false) -> void:
-    phase += delta * (8.5 if moving else 2.0)
+func animate(delta: float, horizontal_speed: float, moving: bool, attacking: bool = false, aiming: bool = false, reloading: bool = false, sprinting: bool = false, crouching: bool = false) -> void:
+    phase += delta * (9.5 if sprinting else (8.5 if moving else 1.8))
     gait_speed = move_toward(gait_speed, 1.0 if moving else 0.0, delta * 4.5)
-    var swing: float = sin(phase) * 0.42 * gait_speed
-    left_leg.rotation.x = swing
-    right_leg.rotation.x = -swing
+    aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 7.0)
+    crouch_blend = move_toward(crouch_blend, 1.0 if crouching else 0.0, delta * 5.0)
+    sprint_blend = move_toward(sprint_blend, 1.0 if sprinting else 0.0, delta * 5.0)
+    fire_timer = maxf(0.0, fire_timer - delta)
+    reload_timer = maxf(0.0, reload_timer - delta)
+    var reload_progress: float = 1.0 - reload_timer / maxf(0.01, reload_duration)
+    var reload_active: bool = reload_timer > 0.0 or reloading
+    var reload_target: float = 1.0 if reload_active else 0.0
+    reload_blend = move_toward(reload_blend, reload_target, delta * (5.0 if reload_active else 3.0))
+    attack_pose = move_toward(attack_pose, 1.0 if attacking else 0.0, delta * 9.0)
+
+    var walk_swing: float = sin(phase) * 0.42 * gait_speed
+    left_leg.rotation.x = walk_swing * (1.0 - crouch_blend * 0.25)
+    right_leg.rotation.x = -walk_swing * (1.0 - crouch_blend * 0.25)
+    left_leg.rotation.z = -0.025 * crouch_blend
+    right_leg.rotation.z = 0.025 * crouch_blend
     torso.rotation.z = sin(phase) * 0.012 * gait_speed
-    head.rotation.x = sin(phase * 0.5) * 0.012
-    root_visual.position.y = absf(sin(phase * 2.0)) * 0.025 * gait_speed
-    attack_pose = move_toward(attack_pose, 1.0 if attacking else 0.0, delta * 7.0)
-    # Arms remain wrapped around the weapon; only a restrained recoil is added.
+    torso.rotation.x = aim_blend * 0.055 + crouch_blend * 0.13 + sprint_blend * 0.035
+    head.rotation.x = sin(phase * 0.5) * 0.012 - aim_blend * 0.025
+    root_visual.position.y = absf(sin(phase * 2.0)) * (0.025 if not sprinting else 0.035) * gait_speed
+
+    # Weapon remains shouldered while walking; sprint lowers the muzzle slightly.
+    var reload_curve: float = sin(clampf(reload_progress, 0.0, 1.0) * PI)
+    var fire_kick: float = 1.0 if fire_timer > 0.0 else 0.0
+    var walk_bob: float = sin(phase * 2.0) * 0.008 * gait_speed
     if is_instance_valid(weapon_root):
-        weapon_root.rotation.x = -attack_pose * 0.045
-        weapon_root.position.y = attack_pose * 0.012 + sin(phase) * 0.008 * gait_speed
-    else:
-        left_arm.rotation.x = swing * 0.5
-        right_arm.rotation.x = -swing * 0.5
+        var target_weapon_position := Vector3(0.0, aim_blend * 0.025 - sprint_blend * 0.055, sprint_blend * 0.12)
+        target_weapon_position += Vector3(0.0, -reload_blend * (0.11 + reload_curve * 0.035), reload_blend * 0.16)
+        weapon_root.position = target_weapon_position + Vector3(0.0, walk_bob, fire_kick * 0.025)
+        weapon_root.rotation = Vector3(
+            -aim_blend * 0.025 - sprint_blend * 0.16 - reload_blend * (0.22 + reload_curve * 0.12) - fire_kick * 0.13,
+            0.0,
+            sprint_blend * 0.10
+        )
+    # Shoulder pivots create a visible transition into aiming and reload handling.
+    left_arm.rotation.x = -aim_blend * 0.045 - sprint_blend * 0.34 - reload_blend * (0.16 + reload_curve * 0.08) + walk_swing * 0.035
+    left_arm.rotation.z = aim_blend * 0.025 + sprint_blend * 0.16
+    right_arm.rotation.x = -aim_blend * 0.055 - sprint_blend * 0.22 + reload_blend * (0.48 + reload_curve * 0.30) + fire_kick * 0.10
+    right_arm.rotation.z = -aim_blend * 0.035 - sprint_blend * 0.12 - reload_blend * 0.12
 
 func _material(tint: Color, roughness_value: float) -> StandardMaterial3D:
     var result := StandardMaterial3D.new()

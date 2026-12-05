@@ -55,10 +55,10 @@ func _draw() -> void:
     draw_string(font, panel_position + Vector2(22, 32), "КАРТА ОСТРОВА", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.90, 0.94, 0.85))
     draw_string(font, panel_position + Vector2(22, 54), "Масштаб: %.1f×  ·  Нажми на карту, чтобы поставить метку" % zoom, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.68, 0.76, 0.67))
 
-    var map_diameter := minf(panel_size.y - 100.0, panel_size.x * 0.68)
+    var map_diameter := minf(panel_size.y - 100.0, panel_size.x * 0.62)
     map_draw_radius = map_diameter * 0.5
     map_world_scale = map_draw_radius / 500.0 * zoom
-    map_center = panel_position + Vector2(24.0 + map_diameter * 0.5, panel_size.y * 0.54)
+    map_center = panel_position + Vector2(16.0 + map_diameter * 0.5, panel_size.y * 0.54)
     var map_texture_size := Vector2.ONE * MAP_WORLD_RADIUS * 2.0 * map_world_scale
     var map_rect := Rect2(map_center + pan_offset - map_texture_size * 0.5, map_texture_size)
     if _terrain_map_texture != null:
@@ -105,9 +105,9 @@ func _draw() -> void:
         if point.distance_to(map_center) <= map_draw_radius - 10.0:
             var is_major := i in MAJOR_POI_IDS
             var pin_color := Color(0.95, 0.68, 0.25) if is_major else Color(0.78, 0.86, 0.72)
-            draw_circle(point, 8.0 if is_major else 5.0, Color(0.08, 0.12, 0.10, 0.95))
-            draw_circle(point, 5.5 if is_major else 3.0, pin_color)
-            draw_string(font, point + Vector2(9, -7), "%d  %s" % [i + 1, POI_NAMES[i]], HORIZONTAL_ALIGNMENT_LEFT, 130, 10 if is_major else 9, Color(0.98, 0.97, 0.86))
+            draw_circle(point, 8.0 if is_major else 6.0, Color(0.08, 0.12, 0.10, 0.96))
+            draw_circle(point, 5.5 if is_major else 4.0, pin_color)
+            draw_string(font, point + Vector2(-3.0, 3.5), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, 10, 8, Color(0.08, 0.12, 0.10))
 
     if is_instance_valid(world.player):
         var player_position := Vector2(world.player.global_position.x, world.player.global_position.z)
@@ -133,21 +133,27 @@ func _draw() -> void:
         draw_string(font, panel_position + Vector2(panel_size.x * 0.70, 104), "МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.53, 0.92, 0.78))
         draw_string(font, panel_position + Vector2(panel_size.x * 0.70, 126), "До метки: %.0f м" % player_position.distance_to(selected_marker), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.87, 0.78))
 
-    var legend_x := panel_position.x + panel_size.x * 0.70
+    var legend_x := panel_position.x + panel_size.x * 0.67
     var legend_y := panel_position.y + 170.0
     draw_string(font, Vector2(legend_x, legend_y), "ВАЖНЫЕ МЕСТА", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.88, 0.92, 0.82))
     var short_names := ["ГОРОД · МАГАЗИНЫ · АЗС", "ЛЕСОПИЛКА · СКЛАД", "ФОРТ · ВОЕННАЯ БАЗА", "БИОЦЕНТР · ЛАБОРАТОРИИ", "ОХОТНИЧИЙ ПОСТ", "ГРЕЙХЕЙВЕН · ПОРТ", "МЕТЕОСТАНЦИЯ", "ВОСТОЧНЫЙ НПЗ"]
     for i in range(short_names.size()):
         draw_string(font, Vector2(legend_x, legend_y + 22.0 + float(i) * 17.0), "%d · %s" % [i + 1, short_names[i]], HORIZONTAL_ALIGNMENT_LEFT, 150, 10, Color(0.82, 0.87, 0.78))
-    draw_string(font, Vector2(legend_x, legend_y + 170), "МЕТКИ И МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.92, 0.82))
-    draw_circle(Vector2(legend_x + 5, legend_y + 192), 4, Color(0.25, 0.86, 0.62))
-    draw_string(font, Vector2(legend_x + 15, legend_y + 196), "Игрок", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.82, 0.87, 0.78))
-    draw_circle(Vector2(legend_x + 5, legend_y + 212), 4, Color(0.95, 0.38, 0.22))
-    draw_string(font, Vector2(legend_x + 15, legend_y + 216), "Твоя метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.82, 0.87, 0.78))
-    draw_string(font, Vector2(legend_x, legend_y + 246), "Касание — метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 0.81, 0.72))
-    draw_string(font, Vector2(legend_x, legend_y + 263), "Перетаскивание — сдвиг", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.81, 0.72))
-    draw_string(font, Vector2(legend_x, legend_y + 280), "Правая кнопка — удалить", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.81, 0.72))
-    draw_string(font, Vector2(legend_x, legend_y + 300), "РЕЛЬЕФ · БИОМЫ · ДОРОГИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.86, 0.89, 0.79))
+    draw_string(font, Vector2(legend_x, legend_y + 165), "ТИПЫ МЕСТНОСТИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.88, 0.92, 0.82))
+    var biome_names := ["Побережье", "Лес", "Луга", "Нагорье", "Болото", "Промзона"]
+    var biome_colors := [Color(0.72, 0.66, 0.48), Color(0.20, 0.36, 0.19), Color(0.42, 0.52, 0.25), Color(0.40, 0.42, 0.39), Color(0.25, 0.34, 0.25), Color(0.37, 0.37, 0.34)]
+    for biome_index in range(biome_names.size()):
+        var biome_y := legend_y + 185.0 + float(biome_index) * 15.0
+        draw_rect(Rect2(Vector2(legend_x, biome_y - 8.0), Vector2(10.0, 10.0)), biome_colors[biome_index], true)
+        draw_string(font, Vector2(legend_x + 15.0, biome_y), biome_names[biome_index], HORIZONTAL_ALIGNMENT_LEFT, 105, 9, Color(0.82, 0.87, 0.78))
+    draw_string(font, Vector2(legend_x, legend_y + 285), "МЕТКИ И МАРШРУТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.88, 0.92, 0.82))
+    draw_circle(Vector2(legend_x + 5, legend_y + 303), 4, Color(0.25, 0.86, 0.62))
+    draw_string(font, Vector2(legend_x + 15, legend_y + 307), "Игрок", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.82, 0.87, 0.78))
+    draw_circle(Vector2(legend_x + 5, legend_y + 321), 4, Color(0.95, 0.38, 0.22))
+    draw_string(font, Vector2(legend_x + 15, legend_y + 325), "Твоя метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.82, 0.87, 0.78))
+    draw_string(font, Vector2(legend_x, legend_y + 350), "Касание — метка", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 366), "Перетаскивание — сдвиг", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.75, 0.81, 0.72))
+    draw_string(font, Vector2(legend_x, legend_y + 382), "Размер острова: 1 км", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.86, 0.89, 0.79))
 
     close_rect = Rect2(panel_position + Vector2(panel_size.x - 48.0, 10.0), Vector2(36.0, 36.0))
     draw_rect(close_rect, Color(0.28, 0.12, 0.10, 0.95), true)

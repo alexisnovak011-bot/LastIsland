@@ -108,41 +108,42 @@ def search_assets(query: str, animal: bool) -> list[dict]:
 # A broad text-search hit is not proof that a model matches its intended role.
 # At least one role-specific term must occur in the model's searchable metadata.
 ROLE_TERMS = {
-    "wildlife_deer": ("deer", "stag", "doe"),
-    "wildlife_boar": ("boar",),
-    "wildlife_fox": ("fox",),
-    "wildlife_wolf": ("wolf",),
-    "player_survivor": ("survivor", "soldier", "character", "human"),
-    "zombie_standard": ("zombie", "infected"),
-    "zombie_brute": ("zombie", "infected", "mutant"),
-    "zombie_crawler": ("zombie", "infected", "crawler"),
-    "zombie_runner": ("zombie", "infected", "runner"),
-    "weapon_rifle": ("rifle",),
-    "weapon_pistol": ("pistol", "handgun"),
-    "weapon_shotgun": ("shotgun",),
-    "world_house": ("house", "building", "cottage"),
-    "world_factory": ("factory", "warehouse", "industrial building"),
-    "world_suv": ("suv", "off-road vehicle", "4x4 vehicle"),
-    "world_ambulance": ("ambulance",),
-    "world_barrel": ("barrel",),
-    "world_crate": ("crate",),
-    "world_chest": ("chest",),
-    "world_campfire": ("campfire", "fire pit"),
-    "tree_oak": ("oak tree", "oak"),
-    "tree_pine": ("pine tree", "pine"),
-    "grass": ("grass",),
-    "fern": ("fern",),
-    "shrub": ("shrub", "bush"),
-    "mossy_rock": ("rock", "boulder"),
+    "wildlife_deer": (("deer", "stag", "doe"),),
+    "wildlife_boar": (("boar",),),
+    "wildlife_fox": (("fox",),),
+    "wildlife_wolf": (("wolf",),),
+    "player_survivor": (("survivor", "soldier"), ("character", "human")),
+    "zombie_standard": (("zombie", "infected"),),
+    "zombie_brute": (("zombie", "infected"), ("brute", "mutant", "bloated", "heavy")),
+    "zombie_crawler": (("zombie", "infected"), ("crawler", "crawling")),
+    "zombie_runner": (("zombie", "infected"), ("runner", "fast")),
+    "weapon_rifle": (("rifle",),),
+    "weapon_pistol": (("pistol", "handgun"),),
+    "weapon_shotgun": (("shotgun",),),
+    "world_house": (("house", "building", "cottage"),),
+    "world_factory": (("factory", "warehouse"),),
+    "world_suv": (("suv", "off-road vehicle", "4x4 vehicle"),),
+    "world_ambulance": (("ambulance",),),
+    "world_barrel": (("barrel",),),
+    "world_crate": (("crate",),),
+    "world_chest": (("chest",),),
+    "world_campfire": (("campfire", "fire pit"),),
+    "tree_oak": (("oak",),),
+    "tree_pine": (("pine",),),
+    "grass": (("grass",),),
+    "fern": (("fern",),),
+    "shrub": (("shrub", "bush"),),
+    "mossy_rock": (("rock", "boulder"),),
 }
 
 
 def matches_role(filename: str, asset: dict) -> bool:
-    terms = ROLE_TERMS.get(filename, ())
+    required_groups = ROLE_TERMS.get(filename, ())
     metadata = " ".join(str(asset.get(key, "")) for key in (
         "name", "description", "category", "tags", "keywords"
     )).lower()
-    return any(term in metadata for term in terms)
+    return all(any(term in metadata for term in group) for group in required_groups)
+
 
 
 def main() -> int:

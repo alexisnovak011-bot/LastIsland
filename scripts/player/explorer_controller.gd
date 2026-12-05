@@ -7,6 +7,9 @@ const JUMP_VELOCITY: float = 5.0
 const MOUSE_SENSITIVITY: float = 0.0025
 const TOUCH_SENSITIVITY: float = 0.004
 const FLY_SPEED_MULTIPLIER: float = 2.0
+const GROUND_ACCELERATION: float = 18.0
+const GROUND_DECELERATION: float = 24.0
+const TURN_SPEED: float = 10.0
 const JOYSTICK_RADIUS: float = 76.0
 const STANCE_STAND: int = 0
 const STANCE_CROUCH: int = 1
@@ -34,6 +37,7 @@ var joystick_knob: Panel
 var joystick_center: Vector2 = Vector2.ZERO
 var touch_root: Control
 var figure: Node3D
+var figure_pose_pivot: Node3D
 var left_leg: MeshInstance3D
 var right_leg: MeshInstance3D
 var left_arm: MeshInstance3D
@@ -304,6 +308,17 @@ func _build_human_figure() -> void:
 	# Trouser seams and knee stitching.
 	_add_detail_box(figure, "Trouser_Center_Seam", Vector3(0.012, 0.50, 0.012), Vector3(0.0, 0.55, -0.155), jacket_shadow)
 
+	# Move the complete visual rig under a hip-height pivot. This lets the
+	# prone pose rotate around the pelvis instead of burying the model in terrain.
+	figure_pose_pivot = Node3D.new()
+	figure_pose_pivot.name = "PosePivot"
+	figure_pose_pivot.position.y = 0.9
+	figure.add_child(figure_pose_pivot)
+	for visual_child in figure.get_children():
+		if visual_child == figure_pose_pivot:
+			continue
+		visual_child.reparent(figure_pose_pivot, true)
+
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "ThirdPersonCameraPivot"
@@ -507,29 +522,35 @@ func _process_walking(delta: float) -> void:
 		if jump_requested or Input.is_key_pressed(KEY_SPACE):
 			velocity.y = JUMP_VELOCITY
 		else:
-			# A small downward bias keeps the capsule in continuous contact with
-			# the terrain instead of hovering or losing floor contact on seams.
-			velocity.y = -0.5
+			velocity.y = -0.35
 	else:
 		velocity.y -= gravity_value * delta
 	jump_requested = false
 
+	# Movement is camera-relative, but the body turns smoothly toward the
+	# actual travel direction, including left/right joystick movement.
 	var input_vector := _movement_input()
-	var forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-	var right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
-	var direction := (right * input_vector.x + forward * -input_vector.y).normalized()
+	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
+	var camera_right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
+	var direction := (camera_right * input_vector.x - camera_forward * input_vector.y)
+	if direction.length() > 1.0:
+		direction = direction.normalized()
+
 	var speed: float = RUN_SPEED if sprint_enabled or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
 	if current_stance == STANCE_CROUCH:
-		speed *= 0.55
+		speed *= 0.48
 	elif current_stance == STANCE_PRONE:
-		speed *= 0.25
-	if direction.length() > 0.01:
-		velocity.x = direction.x * speed
-		velocity.z = direction.z * speed
-		rotation.y = camera_yaw
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, WALK_SPEED * 5.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, WALK_SPEED * 5.0 * delta)
+		speed *= 0.22
+
+	var target_x := direction.x * speed
+	var target_z := direction.z * speed
+	var acceleration: float = GROUND_ACCELERATION if direction.length() > 0.08 else GROUND_DECELERATION
+	velocity.x = move_toward(velocity.x, target_x, acceleration * delta)
+	velocity.z = move_toward(velocity.z, target_z, acceleration * delta)
+
+	if direction.length() > 0.08:
+		var target_yaw := atan2(-direction.x, -direction.z)
+		rotation.y = rotate_toward(rotation.y, target_yaw, TURN_SPEED * delta)
 	move_and_slide()
 
 func _process_flight(delta: float) -> void:
@@ -547,13 +568,25 @@ func _animate_figure() -> void:
 	if not is_instance_valid(figure):
 		return
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	var moving := horizontal_speed > 0.35 and not is_dev_flying
-	var phase := float(Time.get_ticks_msec()) * 0.012
-	var swing := sin(phase) * 0.34 if moving else 0.0
-	left_leg.rotation.x = swing
-	right_leg.rotation.x = -swing
-	left_arm.rotation.x = -swing * 0.7
-	right_arm.rotation.x = swing * 0.7
+	var moving := horizontal_speed > 0.25 and not is_dev_flying
+	var speed_factor: float = clampf(horizontal_speed / RUN_SPEED, 0.0, 1.0)
+	var phase := float(Time.get_ticks_msec()) * (0.009 + speed_factor * 0.009)
+	var swing := sin(phase) * 0.42 * speed_factor if moving else 0.0
+	if current_stance == STANCE_STAND:
+		left_leg.rotation.x = swing
+		right_leg.rotation.x = -swing
+		left_arm.rotation.x = -swing * 0.72
+		right_arm.rotation.x = swing * 0.72
+	elif current_stance == STANCE_CROUCH:
+		left_leg.rotation.x = -0.55 + swing * 0.45
+		right_leg.rotation.x = -0.55 - swing * 0.45
+		left_arm.rotation.x = -0.25
+		right_arm.rotation.x = -0.25
+	else:
+		left_leg.rotation.x = 0.0
+		right_leg.rotation.x = 0.0
+		left_arm.rotation.x = 0.0
+		right_arm.rotation.x = 0.0
 
 
 func _toggle_crouch() -> void:
@@ -566,21 +599,26 @@ func _toggle_prone() -> void:
 
 func _apply_stance() -> void:
 	var capsule := player_collision.shape as CapsuleShape3D
+	player_collision.rotation = Vector3.ZERO
+	figure.position = Vector3.ZERO
+	figure.scale = Vector3.ONE
+	figure_pose_pivot.rotation = Vector3.ZERO
 	if current_stance == STANCE_STAND:
 		capsule.height = 1.8
 		player_collision.position.y = 0.9
-		figure.position.y = 0.0
-		figure.rotation.z = 0.0
 	elif current_stance == STANCE_CROUCH:
 		capsule.height = 1.25
 		player_collision.position.y = 0.625
-		figure.position.y = -0.35
-		figure.rotation.z = 0.0
+		# Scale from the feet: the boots remain on the surface instead of
+		# translating the entire model below the ground.
+		figure.scale.y = 0.78
 	else:
-		capsule.height = 0.72
-		player_collision.position.y = 0.36
-		figure.position.y = -0.85
-		figure.rotation.z = deg_to_rad(82.0)
+		# A horizontal capsule matches the lying body; its lower side stays
+		# tangent to the ground. The visual rig rotates around hip height.
+		capsule.height = 1.8
+		player_collision.position.y = capsule.radius
+		player_collision.rotation.x = deg_to_rad(90.0)
+		figure_pose_pivot.rotation.x = deg_to_rad(-90.0)
 
 func _toggle_dev_flight() -> void:
 	is_dev_flying = not is_dev_flying

@@ -18,6 +18,7 @@ const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
 const PineTreeFactoryScript = preload("res://scripts/world/pine_tree_factory.gd")
 const WorldMapScript = preload("res://scripts/world/world_map_overlay.gd")
 const LifeDirectorScript = preload("res://scripts/world/life_director.gd")
+const VehicleControllerScript = preload("res://scripts/world/vehicle_controller.gd")
 
 var player: Variant
 var hud: Variant
@@ -27,6 +28,7 @@ var day_time: float = 0.0
 var game_over: bool = false
 var resource_nodes: Array[Node3D] = []
 var loot_containers: Array[Node3D] = []
+var vehicles: Array[Node3D] = []
 var network_session: Node
 var weapon_definitions: Dictionary = {
 	"rifle": {"name": "Штурмовая винтовка", "damage": 30.0, "interval": 0.105, "magazine": 30, "reserve_key": "rifle_ammo", "reload": 2.15, "range": 75.0},
@@ -1660,12 +1662,16 @@ func _world_asset_collision_kind(path: String) -> String:
 	return ""
 
 func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_scale: float, rotation_y: float, collision_size: Vector3 = Vector3.ZERO, collision_center_y: float = -1.0) -> Node3D:
+	var collision_kind := _world_asset_collision_kind(path)
 	var packed_model: PackedScene = load(path) as PackedScene
 	if packed_model == null:
 		push_warning("World model could not be loaded: " + path)
 		return null
-	var asset_root: Node3D = Node3D.new()
+	var asset_root: Node3D = CharacterBody3D.new() if collision_kind == "vehicle" else Node3D.new()
 	asset_root.name = path.get_file().get_basename()
+	if collision_kind == "vehicle":
+		asset_root.set_script(VehicleControllerScript)
+		asset_root.call("configure", self)
 	var grounded_position := world_position
 	if is_instance_valid(chunk_streamer):
 		grounded_position.y = float(chunk_streamer.call("height_at", world_position.x, world_position.z)) + world_position.y
@@ -1673,6 +1679,8 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 	asset_root.scale = Vector3.ONE
 	asset_root.rotation.y = rotation_y
 	add_child(asset_root)
+	if collision_kind == "vehicle":
+		vehicles.append(asset_root)
 	var instance: Node3D = packed_model.instantiate() as Node3D
 	if instance == null:
 		asset_root.queue_free()
@@ -1687,13 +1695,7 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 	if fitted_bounds.size.y > 0.001:
 		instance.position.y -= fitted_bounds.position.y
 	_set_asset_visibility_range(instance, 90.0)
-	var collision_kind := _world_asset_collision_kind(path)
 	if collision_size != Vector3.ZERO or collision_kind != "":
-		var static_body := StaticBody3D.new()
-		static_body.name = "AssetCollision"
-		static_body.collision_layer = 1
-		static_body.collision_mask = 0
-		asset_root.add_child(static_body)
 		var collision := CollisionShape3D.new()
 		match collision_kind:
 			"tree":
@@ -1724,7 +1726,17 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 				fallback_box.size = target_size
 				collision.shape = fallback_box
 				collision.position = target_size * 0.5
-		static_body.add_child(collision)
+		if collision_kind == "vehicle":
+			asset_root.collision_layer = 1
+			asset_root.collision_mask = 1
+			asset_root.add_child(collision)
+		else:
+			var static_body := StaticBody3D.new()
+			static_body.name = "AssetCollision"
+			static_body.collision_layer = 1
+			static_body.collision_mask = 0
+			asset_root.add_child(static_body)
+			static_body.add_child(collision)
 	return asset_root
 
 func _box(parent: Node, pos: Vector3, size: Vector3, color: Color, collision: bool, label: String = "") -> Node3D:
@@ -1846,6 +1858,16 @@ func gather_nearest() -> void:
 		if container_distance < best_dist:
 			best_dist = container_distance
 			best = container
+	for vehicle in vehicles:
+		if not is_instance_valid(vehicle):
+			continue
+		var vehicle_distance: float = player.global_position.distance_to(vehicle.global_position)
+		if vehicle_distance < best_dist:
+			best_dist = vehicle_distance
+			best = vehicle
+	if best != null and best.is_in_group("drivable_vehicles"):
+		best.call("interact_with_player", player)
+		return
 	if best == null:
 		hud.toast("Рядом нет ресурсов или контейнеров")
 		return
@@ -2232,6 +2254,18 @@ func _serialize_campfires() -> Array:
 			result.append([fire.position.x, fire.position.y, fire.position.z])
 	return result
 
+func _serialize_vehicles() -> Array:
+	var result: Array = []
+	for vehicle in vehicles:
+		if is_instance_valid(vehicle) and vehicle.has_method("serialize_state"):
+			result.append(vehicle.call("serialize_state"))
+	return result
+
+func _restore_vehicles(saved: Array) -> void:
+	for index in range(mini(vehicles.size(), saved.size())):
+		if is_instance_valid(vehicles[index]) and saved[index] is Dictionary and vehicles[index].has_method("restore_state"):
+			vehicles[index].call("restore_state", saved[index])
+
 func _restore_campfires(saved: Array) -> void:
 	for fire in campfires:
 		if is_instance_valid(fire): fire.queue_free()
@@ -2376,7 +2410,7 @@ func _restore_loot_containers(saved: Array) -> void:
 		container.set_meta("looted", bool(entry.get("looted", false)))
 
 func save_game() -> void:
-	var data: Dictionary = {"version": 4, "pos": [player.global_position.x, player.global_position.y, player.global_position.z], "resources": resources, "health": player.health, "hunger": player.hunger, "thirst": player.thirst, "stamina": player.stamina, "day_time": day_time, "ammo": magazine_ammo, "weapon": current_weapon, "magazines": magazine_ammo_by_weapon, "is_reloading": false, "built_count": built_count, "built_pieces": _serialize_built_pieces(), "looted_containers": _serialize_loot_containers(), "resource_nodes": _serialize_resource_nodes(), "inventory": inventory_system.call("serialize") if is_instance_valid(inventory_system) else {}, "survival": survival_system.call("get_status") if is_instance_valid(survival_system) else {}, "progression": progression_system.call("serialize") if is_instance_valid(progression_system) else {}, "crafting": crafting_system.call("serialize") if is_instance_valid(crafting_system) else {}, "campfires": _serialize_campfires(), "world_seed": GameState.world_seed, "season": str(GameState.current_season_id)}
+	var data: Dictionary = {"version": 4, "pos": [player.global_position.x, player.global_position.y, player.global_position.z], "resources": resources, "health": player.health, "hunger": player.hunger, "thirst": player.thirst, "stamina": player.stamina, "day_time": day_time, "ammo": magazine_ammo, "weapon": current_weapon, "magazines": magazine_ammo_by_weapon, "is_reloading": false, "built_count": built_count, "built_pieces": _serialize_built_pieces(), "looted_containers": _serialize_loot_containers(), "resource_nodes": _serialize_resource_nodes(), "inventory": inventory_system.call("serialize") if is_instance_valid(inventory_system) else {}, "survival": survival_system.call("get_status") if is_instance_valid(survival_system) else {}, "progression": progression_system.call("serialize") if is_instance_valid(progression_system) else {}, "crafting": crafting_system.call("serialize") if is_instance_valid(crafting_system) else {}, "campfires": _serialize_campfires(), "vehicles": _serialize_vehicles(), "world_seed": GameState.world_seed, "season": str(GameState.current_season_id)}
 	var f: FileAccess = FileAccess.open("user://survival_save.json", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -2458,6 +2492,7 @@ func load_game() -> void:
 		if is_instance_valid(crafting_system):
 			crafting_system.call("restore", data.get("crafting", {}))
 		_restore_campfires(data.get("campfires", []))
+		_restore_vehicles(data.get("vehicles", []))
 		if data.has("season"):
 			var restored_season := str(data["season"])
 			GameState.current_season_id = StringName(restored_season)

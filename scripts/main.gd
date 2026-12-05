@@ -1107,6 +1107,58 @@ func _world_asset_target_size(path: String) -> Vector3:
 		return Vector3(1.1, 0.85, 0.75)
 	return Vector3.ONE
 
+func _apply_world_asset_pbr_textures(root: Node, asset_path: String) -> void:
+	var normalized_path := asset_path.to_lower()
+	for child in root.get_children():
+		if child is MeshInstance3D:
+			var mesh_instance := child as MeshInstance3D
+			if mesh_instance.mesh != null:
+				for surface_index in range(mesh_instance.mesh.get_surface_count()):
+					var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+					if source_material == null or source_material.albedo_texture != null:
+						continue
+					var material_name := source_material.resource_name.to_lower()
+					var base_color := source_material.albedo_color
+					var category := "concrete"
+					if normalized_path.contains("tree") or normalized_path.contains("shrub") or normalized_path.contains("fern") or normalized_path.contains("grass"):
+						if material_name.contains("leaf") or material_name.contains("foliage") or material_name.contains("orange") or base_color.g > base_color.r * 1.08:
+							category = "foliage"
+						else:
+							category = "weathered_wood"
+					elif normalized_path.contains("car") or normalized_path.contains("ambulance") or normalized_path.contains("barrel"):
+						category = "rusted_metal"
+					elif normalized_path.contains("crate") or normalized_path.contains("chest") or material_name.contains("wood"):
+						category = "weathered_wood"
+					elif normalized_path.contains("rock"):
+						category = "concrete"
+					var texture_root := "res://assets/textures/pbr/" + category + "_"
+					var albedo_map := load(texture_root + "albedo.png") as Texture2D
+					var normal_map := load(texture_root + "normal.png") as Texture2D
+					var roughness_map := load(texture_root + "roughness.png") as Texture2D
+					var metallic_map := load(texture_root + "metallic.png") as Texture2D
+					if albedo_map == null:
+						continue
+					var textured_material := source_material.duplicate() as BaseMaterial3D
+					if textured_material == null:
+						continue
+					# GLBs from several free asset packs contain vertex/material colors
+					# but no image textures. Supply the project's PBR maps while keeping
+					# each source material's authored tint.
+					textured_material.albedo_color = base_color.lerp(Color.WHITE, 0.28)
+					textured_material.albedo_texture = albedo_map
+					textured_material.normal_enabled = normal_map != null
+					textured_material.normal_texture = normal_map
+					textured_material.normal_scale = 0.52
+					textured_material.roughness_texture = roughness_map
+					textured_material.roughness = 0.9
+					textured_material.metallic_texture = metallic_map
+					if category == "rusted_metal":
+						textured_material.metallic = 0.12
+					textured_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+					mesh_instance.set_surface_override_material(surface_index, textured_material)
+		_apply_world_asset_pbr_textures(child, asset_path)
+
+
 func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_scale: float, rotation_y: float, collision_size: Vector3 = Vector3.ZERO, collision_center_y: float = -1.0) -> Node3D:
 	var packed_model: PackedScene = load(path) as PackedScene
 	if packed_model == null:
@@ -1126,6 +1178,7 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 		asset_root.queue_free()
 		return null
 	asset_root.add_child(instance)
+	_apply_world_asset_pbr_textures(instance, path)
 	var target_size := _world_asset_target_size(path)
 	ScaleStandards.fit_within_dimensions(instance, target_size)
 	_set_asset_visibility_range(instance, 90.0)

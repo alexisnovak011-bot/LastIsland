@@ -1219,31 +1219,30 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 			"tree":
 				var trunk := CapsuleShape3D.new()
 				trunk.radius = clampf(minf(target_size.x, target_size.z) * 0.075, 0.22, 0.38)
-				trunk.height = maxf(target_size.y * 0.78, 1.5)
+				trunk.height = maxf(target_size.y * 0.32, 2.4)
 				collision.shape = trunk
-				collision.position = Vector3(0.0, trunk.height * 0.5, 0.0)
+				collision.position = Vector3(target_size.x * 0.5, trunk.height * 0.5, target_size.z * 0.5)
 			"building":
 				var building_box := BoxShape3D.new()
 				building_box.size = target_size * Vector3(0.90, 0.90, 0.90)
 				collision.shape = building_box
-				# Keep the collider centered on the model footprint; the previous
-				# positive X/Z offset created invisible obstacles beside buildings.
-				collision.position = Vector3(0.0, building_box.size.y * 0.5, 0.0)
+				# Imported models are shifted so their local bounds start at zero.
+				# Their collision boxes must therefore be centered at half-size.
 			"vehicle":
 				var vehicle_box := BoxShape3D.new()
 				vehicle_box.size = target_size * Vector3(0.88, 0.72, 0.90)
 				collision.shape = vehicle_box
-				collision.position = Vector3(0.0, vehicle_box.size.y * 0.5, 0.0)
+				collision.position = target_size * 0.5
 			"solid":
 				var prop_box := BoxShape3D.new()
 				prop_box.size = target_size * Vector3(0.82, 0.82, 0.82)
 				collision.shape = prop_box
-				collision.position = Vector3(0.0, prop_box.size.y * 0.5, 0.0)
+				collision.position = target_size * 0.5
 			_:
 				var fallback_box := BoxShape3D.new()
 				fallback_box.size = target_size
 				collision.shape = fallback_box
-				collision.position = Vector3(0.0, fallback_box.size.y * 0.5, 0.0)
+				collision.position = target_size * 0.5
 		static_body.add_child(collision)
 	return asset_root
 

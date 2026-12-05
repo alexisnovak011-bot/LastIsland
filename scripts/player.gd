@@ -38,6 +38,8 @@ var last_on_floor: bool = true
 var was_crouching: bool = false
 var death_animation_started: bool = false
 var weapon_recoil: float = 0.0
+var first_person_reload_timer: float = 0.0
+var first_person_reload_duration: float = 2.15
 var camera_bob_time: float = 0.0
 var gyro_enabled: bool = false
 var gyro_sensitivity: float = 1.0
@@ -312,7 +314,7 @@ func _physics_process(delta: float) -> void:
             _play_player_clip("Jump_Land", false, 0.06)
         _update_player_animation(horizontal_speed, moving_fast, crouching)
     elif is_instance_valid(character_visual) and character_visual.has_method("animate"):
-        character_visual.call("animate", delta, horizontal_speed, horizontal_speed > 0.45 and is_on_floor(), false)
+        character_visual.call("animate", delta, horizontal_speed, horizontal_speed > 0.45 and is_on_floor(), false, aiming, world.is_reloading, moving_fast, crouching)
     last_on_floor = is_on_floor()
 
     if is_on_floor() and horizontal_speed > 1.0:
@@ -370,6 +372,13 @@ func _process(delta: float) -> void:
             yaw -= gyro_rate.y * gyro_sensitivity * delta
             pitch = clampf(pitch + gyro_rate.x * gyro_sensitivity * delta, -0.9, 0.55)
     weapon_recoil = move_toward(weapon_recoil, 0.0, delta * 2.8)
+    first_person_reload_timer = maxf(0.0, first_person_reload_timer - delta)
+    if is_instance_valid(first_person_weapon_mount):
+        var reload_progress: float = 1.0 - first_person_reload_timer / maxf(0.01, first_person_reload_duration)
+        var reload_pose: float = sin(clampf(reload_progress, 0.0, 1.0) * PI) if first_person_reload_timer > 0.0 else 0.0
+        var aim_offset: Vector3 = Vector3(0.0, 0.018, -0.045) if aiming else Vector3.ZERO
+        first_person_weapon_mount.position = Vector3(0.245, -0.29, -0.66) + aim_offset + Vector3(0.055 * reload_pose, -0.15 * reload_pose, 0.11 * reload_pose + weapon_recoil * 0.025)
+        first_person_weapon_mount.rotation = Vector3(-0.48 * reload_pose - weapon_recoil * 0.12, 0.0, 0.16 * reload_pose)
     if is_instance_valid(first_person_rig) and first_person_rig.visible:
         var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
         camera_bob_time += delta * (10.0 if horizontal_speed > 3.0 else 6.0)
@@ -417,6 +426,8 @@ func toggle_camera() -> void:
 
 func set_aiming(enabled: bool) -> void:
     aiming = enabled
+    if is_instance_valid(character_visual) and character_visual.has_method("set_aiming"):
+        character_visual.call("set_aiming", enabled)
 
 func play_melee_attack() -> void:
     if player_model_loaded:
@@ -433,10 +444,14 @@ func play_weapon_action() -> void:
             _play_player_clip("Walk_Shoot", false, 0.05)
         elif not _play_player_clip("Idle_Shoot", false, 0.05):
             _play_player_clip("Punch", false, 0.05)
-    elif is_instance_valid(character_visual) and character_visual.has_method("animate"):
-        character_visual.call("animate", 0.016, horizontal_speed, horizontal_speed > 0.45, true)
+    elif is_instance_valid(character_visual) and character_visual.has_method("play_fire_animation"):
+        character_visual.call("play_fire_animation")
 
 func play_reload_animation() -> void:
+    first_person_reload_duration = 2.8 if world.current_weapon == "shotgun" else (1.45 if world.current_weapon == "pistol" else 2.15)
+    first_person_reload_timer = first_person_reload_duration
+    if is_instance_valid(character_visual) and character_visual.has_method("play_reload_animation"):
+        character_visual.call("play_reload_animation", world.current_weapon)
     if not player_model_loaded:
         return
     if _has_player_animation("Reload"):

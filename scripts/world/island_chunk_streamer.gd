@@ -198,6 +198,8 @@ func _apply_quality_to_chunk(chunk: Node3D) -> void:
                 geometry.visibility_range_end = grass_distance
             "Bushes":
                 geometry.visibility_range_end = bush_distance
+            "Ferns":
+                geometry.visibility_range_end = 42.0 if quality_tier == 0 else (78.0 if quality_tier == 2 else 62.0)
             "Rocks":
                 geometry.visibility_range_end = rock_distance
             "TreeTrunks", "ScotsPinesAdult", "ScotsPinesYoung", "BirchTrees", "OakTrees":
@@ -500,6 +502,34 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         bush_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(bush_instance)
 
+    # Ferns add a distinct forest-floor layer under tree canopies.
+    var fern_mesh := _build_fern_mesh()
+    var ferns := MultiMesh.new()
+    ferns.transform_format = MultiMesh.TRANSFORM_3D
+    ferns.mesh = fern_mesh
+    var fern_transforms: Array[Transform3D] = []
+    for i in range(rng.randi_range(7, 13)):
+        var fx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var fz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var fwx := root.position.x + fx
+        var fwz := root.position.z + fz
+        var fh := height_at(fwx, fwz)
+        var fbiome := BiomeCatalogScript.biome_at(fwx, fwz, fh, Vector2(fwx, fwz).length())
+        if fbiome == "forest" or fbiome == "swamp":
+            var fern_scale := rng.randf_range(0.72, 1.28)
+            var fern_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * fern_scale)
+            fern_transforms.append(Transform3D(fern_basis, Vector3(fx, fh, fz)))
+    ferns.instance_count = fern_transforms.size()
+    for i in range(fern_transforms.size()):
+        ferns.set_instance_transform(i, fern_transforms[i])
+    if ferns.instance_count > 0:
+        var fern_instance := MultiMeshInstance3D.new()
+        fern_instance.name = "Ferns"
+        fern_instance.multimesh = ferns
+        fern_instance.visibility_range_end = 62.0
+        fern_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(fern_instance)
+
     # Small biome-aware rock groups add ground-level detail with one draw call per chunk.
     var rock_mesh := SphereMesh.new()
     rock_mesh.radius = 0.62
@@ -585,6 +615,50 @@ func _add_deciduous_tree_group(root: Node3D, positions: Array[Vector3], kind: St
     instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.add_child(instance)
     root.add_child(collision_body)
+
+# A radial fern mesh uses paired leaflets along seven curved fronds.
+# It is instanced as one mesh per chunk to keep the forest floor inexpensive.
+func _build_fern_mesh() -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for frond in range(7):
+        var angle := TAU * float(frond) / 7.0
+        var direction := Vector3(cos(angle), 0.0, sin(angle))
+        var side := Vector3(-direction.z, 0.0, direction.x)
+        var previous := Vector3.ZERO
+        for segment in range(6):
+            var t := float(segment) / 5.0
+            var center := direction * (0.18 + t * 0.78) + Vector3.UP * (0.12 + sin(t * PI * 0.82) * 0.72)
+            var width := 0.035 * (1.0 - t * 0.55)
+            var stem_color := Color(0.13, 0.24, 0.075)
+            if segment > 0:
+                _add_fern_triangle(surface, previous - side * width, previous + side * width, center, stem_color)
+            previous = center
+            if segment < 5:
+                var leaflet_length := 0.18 * (1.0 - t * 0.45)
+                var leaf_color := Color(0.19, 0.37, 0.095).lightened(float((frond + segment) % 3) * 0.055)
+                var left_tip := center - side * leaflet_length + direction * 0.045 + Vector3.UP * 0.07
+                var right_tip := center + side * leaflet_length + direction * 0.045 + Vector3.UP * 0.07
+                _add_fern_triangle(surface, center, left_tip, center + direction * 0.16 + Vector3.UP * 0.035, leaf_color)
+                _add_fern_triangle(surface, center, center + direction * 0.16 + Vector3.UP * 0.035, right_tip, leaf_color)
+    surface.generate_normals()
+    var material := StandardMaterial3D.new()
+    material.vertex_color_use_as_albedo = true
+    material.roughness = 0.96
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    surface.set_material(material)
+    var mesh := surface.commit()
+    if mesh.get_surface_count() > 0:
+        mesh.surface_set_material(0, material)
+    return mesh
+
+func _add_fern_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+    surface.set_color(color)
+    surface.add_vertex(a)
+    surface.set_color(color.lightened(0.08))
+    surface.add_vertex(b)
+    surface.set_color(color.darkened(0.08))
+    surface.add_vertex(c)
 
 # A shrub is a compact cluster of overlapping irregular lobes, not a single sphere.
 # The lobes share one mesh/material so the chunk still uses one foliage draw call.

@@ -302,7 +302,7 @@ func _create_chunk(key: Vector2i) -> Node3D:
     var collision_faces := PackedVector3Array()
     # Adaptive terrain tessellation: keep the mobile baseline unchanged, add
     # smaller ground facets only on the high preset for smoother hills and banks.
-    var grid_cells := 12 if quality_tier == 0 else (24 if quality_tier == 2 else GRID_CELLS)
+    var grid_cells := 12 if quality_tier == 0 else GRID_CELLS
     for z in range(grid_cells):
         for x in range(grid_cells):
             var x0 := float(x) / float(grid_cells) * CHUNK_SIZE
@@ -393,7 +393,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var oak_positions: Array[Vector3] = []
     # Forest density scales with the selected Android quality tier.
     # MultiMesh keeps foliage draw calls batched while trunk colliders remain per tree.
-    var tree_sample_count := 32 if quality_tier == 0 else (48 if quality_tier == 1 else 64)
+    var tree_sample_count := 28 if quality_tier == 0 else (40 if quality_tier == 1 else 48)
     for i in range(tree_sample_count):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
@@ -459,14 +459,14 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             adult_instance.name = "ScotsPinesAdult"
             adult_instance.multimesh = adult_pines
             adult_instance.visibility_range_end = 0.0
-            adult_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            adult_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(adult_instance)
         if young_pines.instance_count > 0:
             var young_instance := MultiMeshInstance3D.new()
             young_instance.name = "ScotsPinesYoung"
             young_instance.multimesh = young_pines
             young_instance.visibility_range_end = 0.0
-            young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(young_instance)
         root.add_child(tree_collision_body)
     _add_deciduous_tree_group(root, birch_positions, "birch", int(seed_value) ^ (key.x * 31337) ^ (key.y * 7919), chunk_season)
@@ -482,7 +482,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.use_custom_data = true
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    var grass_sample_count := 280 if quality_tier == 0 else (420 if quality_tier == 1 else 560)
+    var grass_sample_count := 220 if quality_tier == 0 else (320 if quality_tier == 1 else 420)
     for i in range(grass_sample_count):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)

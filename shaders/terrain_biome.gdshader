@@ -7,6 +7,13 @@ uniform sampler2D meadow_texture : source_color, filter_linear_mipmap, repeat_en
 uniform sampler2D highlands_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D swamp_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D industrial_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D coast_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D forest_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D meadow_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D highlands_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D swamp_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D industrial_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform float normal_strength : hint_range(0.0, 1.0) = 0.48;
 
 uniform float detail_strength : hint_range(0.0, 1.0) = 0.8;
 
@@ -52,6 +59,21 @@ vec3 sample_biome(float biome, vec2 uv) {
     return texture(industrial_texture, uv).rgb;
 }
 
+vec3 sample_biome_normal(float biome, vec2 uv) {
+    if (biome < 0.5) {
+        return texture(coast_normal, uv).rgb;
+    } else if (biome < 1.5) {
+        return texture(forest_normal, uv).rgb;
+    } else if (biome < 2.5) {
+        return texture(meadow_normal, uv).rgb;
+    } else if (biome < 3.5) {
+        return texture(highlands_normal, uv).rgb;
+    } else if (biome < 4.5) {
+        return texture(swamp_normal, uv).rgb;
+    }
+    return texture(industrial_normal, uv).rgb;
+}
+
 void fragment() {
     vec2 terrain_uv = UV * 15.0;
     // Blend only around the five biome borders. This removes hard pixel-like
@@ -63,6 +85,9 @@ void fragment() {
     vec3 lower_color = sample_biome(lower_biome, terrain_uv);
     vec3 upper_color = sample_biome(upper_biome, terrain_uv);
     vec3 terrain_color = mix(lower_color, upper_color, blend);
+    vec3 lower_normal = sample_biome_normal(lower_biome, terrain_uv);
+    vec3 upper_normal = sample_biome_normal(upper_biome, terrain_uv);
+    vec3 terrain_normal = normalize(mix(lower_normal, upper_normal, blend) * 2.0 - 1.0);
 
     vec3 seasonal_tint = vec3(1.0);
     if (season_value < 0.5) {
@@ -90,6 +115,8 @@ void fragment() {
     terrain_color *= 1.0 - slope_mask;
 
     ALBEDO = terrain_color * seasonal_tint;
+    NORMAL_MAP = normalize(mix(vec3(0.0, 0.0, 1.0), terrain_normal, normal_strength)) * 0.5 + 0.5;
+    NORMAL_MAP_DEPTH = normal_strength;
     ROUGHNESS = 0.96;
     METALLIC = 0.0;
 }

@@ -607,7 +607,12 @@ func _make_custom_building(parent: Node, center: Vector3, size: Vector3, style: 
 	var wall_material := _architecture_material(style)
 	var trim_material := _mat(Color(0.20, 0.22, 0.21), "rusted_metal" if style == "port" or style == "refinery" else "concrete")
 	var roof_material := _mat(Color(0.16, 0.18, 0.17), "rusted_metal" if style == "port" or style == "refinery" else "concrete")
-	var glass_material := _mat(Color(0.045, 0.105, 0.12), "glass")
+	var glass_material := StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.045, 0.105, 0.12, 0.92)
+	glass_material.roughness = 0.19
+	glass_material.metallic = 0.28
+	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var root := Node3D.new()
 	root.name = "Original_" + sign_text.replace(" ", "_")
 	root.position = center
@@ -1420,9 +1425,9 @@ func _zombie_archetype_for_model(model_index: int, fallback_index: int) -> Strin
 
 func _spawn_world_assets() -> void:
 	# Original local architecture replaces the former generic imported houses/factory.
-	_make_custom_building(self, Vector3(-29, 0, -13), Vector3(9.0, 5.2, 8.0), "residential", "ЗАБРОШЕННЫЙ ДОМ")
-	_make_custom_building(self, Vector3(-25, 0, 28), Vector3(8.0, 4.6, 7.2), "residential", "ДОМ ЛЕСНИКА")
-	_make_custom_building(self, Vector3(29, 0, 19), Vector3(13.0, 6.5, 10.5), "refinery", "ТЕХНИЧЕСКИЙ ЦЕХ")
+	_make_custom_building(self, Vector3(-29, float(chunk_streamer.call("height_at", -29.0, -13.0)), -13), Vector3(9.0, 5.2, 8.0), "residential", "ЗАБРОШЕННЫЙ ДОМ")
+	_make_custom_building(self, Vector3(-25, float(chunk_streamer.call("height_at", -25.0, 28.0)), 28), Vector3(8.0, 4.6, 7.2), "residential", "ДОМ ЛЕСНИКА")
+	_make_custom_building(self, Vector3(29, float(chunk_streamer.call("height_at", 29.0, 19.0)), 19), Vector3(13.0, 6.5, 10.5), "refinery", "ТЕХНИЧЕСКИЙ ЦЕХ")
 	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(-14, 0, 17), 1.45, 0.8, Vector3(1.5, 1.4, 2.55), 0.40)
 	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(33, 0, -9), 1.3, 2.1, Vector3(1.4, 1.3, 2.4), 0.38)
 	_spawn_world_asset("res://assets/models/world/car_ambulance.glb", Vector3(19, 0, -24), 1.12, -0.35, Vector3(1.5, 1.9, 3.25), 0.65)
@@ -1500,10 +1505,6 @@ func _set_asset_visibility_range(root_node: Node, max_distance: float) -> void:
 
 
 func _world_asset_target_size(path: String) -> Vector3:
-	if path.contains("house_suburban"):
-		return Vector3(8.0, 4.8, 7.0)
-	if path.contains("factory_building"):
-		return Vector3(12.0, 7.0, 10.0)
 	if path.contains("car_ambulance"):
 		return Vector3(2.05, 2.6, 5.5)
 	if path.contains("car_suv"):
@@ -1590,8 +1591,6 @@ func _apply_world_asset_pbr_textures(root: Node, asset_path: String) -> void:
 
 func _world_asset_collision_kind(path: String) -> String:
 	var normalized_path := path.to_lower()
-	if normalized_path.contains("house") or normalized_path.contains("factory_building"):
-		return "building"
 	if normalized_path.contains("tree_pine") or normalized_path.contains("tree_oak") or normalized_path.contains("tree_default"):
 		return "tree"
 	if normalized_path.contains("car_suv") or normalized_path.contains("car_ambulance"):

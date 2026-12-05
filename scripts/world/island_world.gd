@@ -16,6 +16,8 @@ func _ready() -> void:
 	_build_ocean()
 	_build_terrain()
 	_build_lakes()
+	_build_rivers()
+	_build_forest_sample()
 	_spawn_explorer()
 
 func _build_environment() -> void:
@@ -206,6 +208,130 @@ func _build_lakes() -> void:
 		water.cull_mode = BaseMaterial3D.CULL_DISABLED
 		lake.material_override = water
 		add_child(lake)
+
+func _build_rivers() -> void:
+	# Two shallow visible river corridors for the first walkable geography sample.
+	_build_river("Western_River", [
+		Vector2(-3200.0, -1900.0), Vector2(-2950.0, -1250.0),
+		Vector2(-2700.0, -700.0), Vector2(-2450.0, -300.0),
+		Vector2(-2200.0, 250.0), Vector2(-1900.0, 850.0),
+		Vector2(-1650.0, 1450.0), Vector2(-1150.0, 1950.0),
+		Vector2(-650.0, 2550.0), Vector2(-300.0, 3300.0)
+	], 18.0)
+	_build_river("Central_River", [
+		Vector2(350.0, -1900.0), Vector2(180.0, -1250.0),
+		Vector2(80.0, -650.0), Vector2(220.0, 50.0),
+		Vector2(500.0, 700.0), Vector2(850.0, 1350.0),
+		Vector2(1150.0, 2050.0), Vector2(1450.0, 2850.0)
+	], 13.0)
+
+func _build_river(river_name: String, points: Array[Vector2], width: float) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for segment in range(points.size() - 1):
+		for step in range(12):
+			var t0: float = float(step) / 12.0
+			var t1: float = float(step + 1) / 12.0
+			var p0: Vector2 = points[segment].lerp(points[segment + 1], t0)
+			var p1: Vector2 = points[segment].lerp(points[segment + 1], t1)
+			var tangent := (p1 - p0).normalized()
+			var side := Vector2(-tangent.y, tangent.x) * width * 0.5
+			var l0 := p0 + side
+			var r0 := p0 - side
+			var l1 := p1 + side
+			var r1 := p1 - side
+			var base_index := tool.get_vertex_count()
+			tool.add_vertex(Vector3(l0.x, _height_at(l0.x, l0.y) + 1.6, l0.y))
+			tool.add_vertex(Vector3(r0.x, _height_at(r0.x, r0.y) + 1.6, r0.y))
+			tool.add_vertex(Vector3(l1.x, _height_at(l1.x, l1.y) + 1.6, l1.y))
+			tool.add_vertex(Vector3(r1.x, _height_at(r1.x, r1.y) + 1.6, r1.y))
+			tool.add_index(base_index)
+			tool.add_index(base_index + 2)
+			tool.add_index(base_index + 1)
+			tool.add_index(base_index + 1)
+			tool.add_index(base_index + 2)
+			tool.add_index(base_index + 3)
+	tool.generate_normals()
+	var river_mesh := tool.commit()
+	var river := MeshInstance3D.new()
+	river.name = river_name
+	river.mesh = river_mesh
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.035, 0.24, 0.31, 0.92)
+	water.roughness = 0.2
+	water.metallic = 0.08
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.cull_mode = BaseMaterial3D.CULL_DISABLED
+	river.material_override = water
+	add_child(river)
+
+func _build_forest_sample() -> void:
+	# A compact MultiMesh forest gives the western lowlands scale and landmarks
+	# while keeping draw calls low on Android.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 918273
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.42
+	trunk_mesh.bottom_radius = 0.62
+	trunk_mesh.height = 5.2
+	trunk_mesh.radial_segments = 6
+	var leaf_mesh := ConeMesh.new()
+	leaf_mesh.bottom_radius = 3.2
+	leaf_mesh.height = 10.5
+	leaf_mesh.radial_segments = 7
+	var trunk_material := StandardMaterial3D.new()
+	trunk_material.albedo_color = Color(0.19, 0.12, 0.075)
+	trunk_material.roughness = 1.0
+	var leaf_material := StandardMaterial3D.new()
+	leaf_material.albedo_color = Color(0.075, 0.17, 0.085)
+	leaf_material.roughness = 1.0
+	trunk_mesh.material = trunk_material
+	leaf_mesh.material = leaf_material
+
+	var positions: Array[Vector3] = []
+	var scales: Array[float] = []
+	var attempts := 0
+	while positions.size() < 360 and attempts < 1800:
+		attempts += 1
+		var x := rng.randf_range(-3750.0, -650.0)
+		var z := rng.randf_range(-1750.0, 2450.0)
+		var h := _height_at(x, z)
+		var edge := _island_edge(x / HALF_WORLD, z / HALF_WORLD)
+		if edge > 0.82 or h < 12.0 or h > 390.0:
+			continue
+		var near_lake := false
+		for lake_center in [Vector2(-2450.0, -300.0), Vector2(-1650.0, 1450.0), Vector2(-650.0, 2050.0)]:
+			if Vector2(x, z).distance_to(lake_center) < 260.0:
+				near_lake = true
+				break
+		if near_lake:
+			continue
+		positions.append(Vector3(x, h, z))
+		scales.append(rng.randf_range(0.72, 1.35))
+
+	var trunks := MultiMesh.new()
+	trunks.transform_format = MultiMesh.TRANSFORM_3D
+	trunks.mesh = trunk_mesh
+	trunks.instance_count = positions.size()
+	var crowns := MultiMesh.new()
+	crowns.transform_format = MultiMesh.TRANSFORM_3D
+	crowns.mesh = leaf_mesh
+	crowns.instance_count = positions.size()
+	for i in range(positions.size()):
+		var pos: Vector3 = positions[i]
+		var scale_value: float = scales[i]
+		var yaw := rng.randf_range(0.0, TAU)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value)
+		trunks.set_instance_transform(i, Transform3D(basis, pos + Vector3(0.0, 2.6 * scale_value, 0.0)))
+		crowns.set_instance_transform(i, Transform3D(basis, pos + Vector3(0.0, 8.0 * scale_value, 0.0)))
+	var trunk_instance := MultiMeshInstance3D.new()
+	trunk_instance.name = "Western_Forest_Trunks"
+	trunk_instance.multimesh = trunks
+	add_child(trunk_instance)
+	var crown_instance := MultiMeshInstance3D.new()
+	crown_instance.name = "Western_Forest_Crowns"
+	crown_instance.multimesh = crowns
+	add_child(crown_instance)
 
 func _spawn_explorer() -> void:
 	var explorer_script: Script = load("res://scripts/player/explorer_controller.gd")

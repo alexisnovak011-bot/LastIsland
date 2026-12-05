@@ -64,7 +64,7 @@ func _draw() -> void:
     var poi_positions: Array[Vector2] = []
     for i in range(8):
         var angle := TAU * float(i) / 8.0 + 0.22
-        var radius := 135.0 + float((i * 73) % 195)
+        var radius := 410.0 if i == 5 else 135.0 + float((i * 73) % 195)
         var px := 260.0 if i == 7 else cos(angle) * radius
         var pz := 130.0 if i == 7 else sin(angle) * radius
         poi_positions.append(Vector2(px, pz))

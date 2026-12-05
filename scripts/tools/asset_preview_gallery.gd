@@ -82,6 +82,7 @@ func _load_manifest_models() -> void:
 	var loaded := 0
 	var skipped := 0
 	var model_roots: Array[Node3D] = []
+	var model_entries: Array[Dictionary] = []
 	for entry in entries:
 		if typeof(entry) != TYPE_DICTIONARY:
 			skipped += 1
@@ -99,7 +100,7 @@ func _load_manifest_models() -> void:
 			skipped += 1
 			continue
 		var instance := packed.instantiate()
-		if not instance is Node3D:
+		if not (instance is Node3D):
 			instance.free()
 			skipped += 1
 			continue
@@ -113,6 +114,7 @@ func _load_manifest_models() -> void:
 			var fit_scale := minf(1.0, MAX_MODEL_EXTENT_M / extent)
 			model.scale = Vector3.ONE * fit_scale
 		model_roots.append(model)
+		model_entries.append(entry)
 		loaded += 1
 
 	if loaded == 0:
@@ -129,7 +131,7 @@ func _load_manifest_models() -> void:
 		model.position = Vector3(x, 0.0, z)
 		add_child(model)
 
-		var entry: Dictionary = entries[index]
+		var entry: Dictionary = model_entries[index]
 		var title := Label3D.new()
 		title.text = str(entry.get("name", entry.get("file", "Модель")))
 		title.position = Vector3(x, 2.8, z)

@@ -67,6 +67,9 @@ var _pending_ambience: float = 0.65
 var _pending_gyro: bool = false
 var _pending_gyro_sensitivity: float = 1.0
 var _minimap_refresh_clock: float = 0.0
+var flight_up_pressed: bool = false
+var flight_down_pressed: bool = false
+var developer_flight_active: bool = false
 
 func setup(world_node: Node, player_node: CharacterBody3D) -> void:
     world = world_node
@@ -141,6 +144,11 @@ func _build_ui() -> void:
     _button("ОНЛАЙН", Vector2(1, 0), Vector2(-365, 62), Vector2(82, 42), "network", 11)
     _button("РЮКЗАК", Vector2(0, 0), Vector2(18, 116), Vector2(92, 40), "inventory", 11)
     _button("КАРТА", Vector2(0, 0), Vector2(18, 162), Vector2(92, 40), "map", 11)
+    _button("ПОЛЁТ DEV", Vector2(0, 0), Vector2(18, 208), Vector2(112, 40), "dev_flight", 11, Color(0.12, 0.22, 0.30, 0.92))
+    _button("ВВЕРХ", Vector2(0, 0), Vector2(18, 254), Vector2(76, 40), "flight_up", 11)
+    _button("ВНИЗ", Vector2(0, 0), Vector2(100, 254), Vector2(76, 40), "flight_down", 11)
+    _buttons["flight_up"].hide()
+    _buttons["flight_down"].hide()
     _button("ГОТОВО", Vector2(0.5, 0), Vector2(-54, 18), Vector2(108, 44), "hud_done", 13)
     edit_done_button = _buttons.get("hud_done")
     edit_done_button.hide()
@@ -366,6 +374,13 @@ func _button(caption: String, anchor: Vector2, offset: Vector2, button_size: Vec
         "network": b.pressed.connect(func(): network_panel.visible = not network_panel.visible; inventory_panel.hide(); utility_panel.hide(); craft_panel.hide(); settings_panel.hide())
         "inventory": b.pressed.connect(func(): inventory_panel.visible = not inventory_panel.visible; network_panel.hide(); utility_panel.hide(); craft_panel.hide(); settings_panel.hide())
         "map": b.pressed.connect(world.toggle_world_map)
+        "dev_flight": b.pressed.connect(world.toggle_developer_flight)
+        "flight_up":
+            b.button_down.connect(func(): flight_up_pressed = true)
+            b.button_up.connect(func(): flight_up_pressed = false)
+        "flight_down":
+            b.button_down.connect(func(): flight_down_pressed = true)
+            b.button_up.connect(func(): flight_down_pressed = false)
         "settings": b.pressed.connect(_toggle_settings)
         "hud_done": b.pressed.connect(_finish_hud_edit)
         "aim": b.pressed.connect(_toggle_aim)
@@ -726,8 +741,28 @@ func set_camera_mode(first_person: bool) -> void:
     if is_instance_valid(camera_button):
         camera_button.text = "1-Е ЛИЦО" if first_person else "3-Е ЛИЦО"
 
+func set_developer_flight(enabled: bool) -> void:
+    developer_flight_active = enabled
+    var toggle_button: Button = _buttons.get("dev_flight")
+    var up_button: Button = _buttons.get("flight_up")
+    var down_button: Button = _buttons.get("flight_down")
+    if is_instance_valid(toggle_button):
+        toggle_button.text = "ВЫХОД DEV" if enabled else "ПОЛЁТ DEV"
+    if is_instance_valid(up_button):
+        up_button.visible = enabled
+    if is_instance_valid(down_button):
+        down_button.visible = enabled
+    flight_up_pressed = false
+    flight_down_pressed = false
+    if is_instance_valid(toast_label):
+        toast_label.text = "РЕЖИМ РАЗРАБОТЧИКА: СВОБОДНЫЙ ПОЛЁТ" if enabled else "ОБЫЧНЫЙ РЕЖИМ"
+
 func _is_action_zone(point: Vector2) -> bool:
     # Do not let the global touch recognizer steal touches intended for HUD buttons or menus.
+    for action in ["dev_flight", "flight_up", "flight_down"]:
+        var control: Button = _buttons.get(action)
+        if is_instance_valid(control) and control.visible and control.get_global_rect().has_point(point):
+            return true
     if (is_instance_valid(settings_panel) and settings_panel.visible and settings_panel.get_global_rect().has_point(point)) or (is_instance_valid(utility_panel) and utility_panel.visible and utility_panel.get_global_rect().has_point(point)) or (is_instance_valid(craft_panel) and craft_panel.visible and craft_panel.get_global_rect().has_point(point)) or (is_instance_valid(network_panel) and network_panel.visible and network_panel.get_global_rect().has_point(point)) or (is_instance_valid(inventory_panel) and inventory_panel.visible and inventory_panel.get_global_rect().has_point(point)):
         return true
     var right_cluster := point.x > size.x - 520.0 and point.y > size.y - 330.0

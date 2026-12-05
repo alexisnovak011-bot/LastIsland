@@ -134,7 +134,12 @@ func _height_at(x: float, z: float) -> float:
 	# Lower, rolling forested west and drier southeast plateau.
 	var west_hills := 65.0 * _gaussian(x, z, -2450.0, 250.0, 1700.0, 2400.0)
 	var southeast_uplift := 105.0 * _gaussian(x, z, 2050.0, 2150.0, 1850.0, 1450.0)
-	var interior := 58.0 + broad_hills + fine_relief + mountains + west_hills + southeast_uplift
+	var lake_basins := 145.0 * _gaussian(x, z, -2450.0, -300.0, 360.0, 250.0)
+	lake_basins += 155.0 * _gaussian(x, z, -1650.0, 1450.0, 430.0, 270.0)
+	lake_basins += 110.0 * _gaussian(x, z, -650.0, 2050.0, 210.0, 145.0)
+	lake_basins += 410.0 * _gaussian(x, z, 550.0, 250.0, 390.0, 280.0)
+	lake_basins += 170.0 * _gaussian(x, z, 1450.0, 1050.0, 260.0, 190.0)
+	var interior := 58.0 + broad_hills + fine_relief + mountains + west_hills + southeast_uplift - lake_basins
 	return lerp(coast_drop, interior, land_mask)
 
 func _terrain_color(x: float, z: float, height: float) -> Color:
@@ -175,7 +180,7 @@ func _build_lakes() -> void:
 		var plane := PlaneMesh.new()
 		plane.size = sizes[i]
 		lake.mesh = plane
-		lake.position = Vector3(lake_data[i].x, 43.0 + float(i % 2) * 18.0, lake_data[i].z)
+		lake.position = Vector3(lake_data[i].x, _height_at(lake_data[i].x, lake_data[i].z) + 4.0, lake_data[i].z)
 		var water := StandardMaterial3D.new()
 		water.albedo_color = Color(0.025, 0.19, 0.23)
 		water.roughness = 0.18

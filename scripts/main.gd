@@ -58,6 +58,7 @@ var weather_tint_target: Color = Color.WHITE
 var weather_energy_target: float = 1.0
 var world_map: Control
 var _material_cache: Dictionary = {}
+var _architecture_material_cache: Dictionary = {}
 var _pine_tree_mesh: ArrayMesh
 var chunk_streamer: Node3D
 var season_manager: Node
@@ -329,34 +330,21 @@ func _spawn_island_pois() -> void:
 		var base := Vector3(px, ground_y, pz)
 		poi_positions.append(base)
 		var landmark_name: String = ["Северное поселение", "Старая лесопилка", "Радиовышка", "Заброшенный склад", "Охотничий пост", "Старая железнодорожная станция", "Метеостанция", "Промышленный двор"][i]
-		var color := Color(0.30, 0.25, 0.18) if i % 2 == 0 else Color(0.31, 0.34, 0.32)
-		var landmark_model := ""
+		var building := Node3D.new()
+		building.name = landmark_name
+		building.position = base
+		building.set_meta("poi_id", "poi_%02d" % i)
+		add_child(building)
+		var landmark_style := "residential"
 		match i:
-			0, 4, 5, 6:
-				landmark_model = "res://assets/models/world/house_suburban.glb"
-			1, 3, 7:
-				landmark_model = "res://assets/models/world/factory_building.glb"
-		var building: Node3D
-		if not landmark_model.is_empty():
-			building = _spawn_world_asset(landmark_model, Vector3(px, 0.0, pz), 1.0, world_rng.randf_range(-0.18, 0.18), Vector3.ONE)
-			if is_instance_valid(building):
-				building.name = landmark_name
-				building.set_meta("poi_id", "poi_%02d" % i)
-				_set_asset_visibility_range(building, 145.0)
-		else:
-			building = Node3D.new()
-			building.name = landmark_name
-			building.position = base
-			building.set_meta("poi_id", "poi_%02d" % i)
-			add_child(building)
-			_box(building, Vector3(0, 1.25, -3.9), Vector3(10, 2.5, 0.2), color, true, "POI north wall")
-			_box(building, Vector3(0, 1.25, 3.9), Vector3(10, 2.5, 0.2), color, true, "POI south wall")
-			_box(building, Vector3(-4.9, 1.25, 0), Vector3(0.2, 2.5, 8), color, true, "POI west wall")
-			_box(building, Vector3(4.9, 1.25, -2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
-			_box(building, Vector3(4.9, 1.25, 2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
-			_box(building, Vector3(4.9, 2.45, 0), Vector3(0.2, 0.3, 2.8), color, true, "POI doorway lintel")
-			_box(building, Vector3(0, 2.65, 0), Vector3(10.8, 0.3, 8.8), Color(0.18, 0.20, 0.19), true, "POI roof")
-			_set_asset_visibility_range(building, 145.0)
+			1, 3, 5:
+				landmark_style = "port"
+			2, 6:
+			landmark_style = "military"
+			7:
+			landmark_style = "refinery"
+		_make_custom_building(building, Vector3.ZERO, Vector3(11.0, 4.2, 9.0), landmark_style, landmark_name)
+		_set_site_visibility(building, 145.0)
 		if i == 2 or i == 6:
 			for level in range(4):
 				_box(self, base + Vector3(-7.0, 2.0 + float(level) * 2.1, -3.0), Vector3(0.35, 4.0, 0.35), Color(0.20, 0.21, 0.19), true, "Radio tower leg")
@@ -366,9 +354,9 @@ func _spawn_island_pois() -> void:
 		for barrel_index in range(2):
 			_cylinder(self, base + Vector3(-6.5 + float(barrel_index) * 2.0, 0.65, 5.0), 0.48, 1.3, Color(0.34, 0.20, 0.13), true, "POI supply barrel")
 		if i == 0:
-			# A small rural settlement around the northern landmark.
-			for house_offset in [Vector3(-13.0, 0.0, 10.0), Vector3(13.0, 0.0, -9.0)]:
-				_spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(base.x + house_offset.x, house_offset.y, base.z + house_offset.z), 1.0, world_rng.randf_range(-0.3, 0.3))
+			# Original village homes: varied footprints, custom walls, roofs and collision.
+			_make_custom_building(self, Vector3(base.x - 13.0, base.y, base.z + 10.0), Vector3(8.5, 4.8, 7.5), "residential", "ЖИЛОЙ ДОМ")
+			_make_custom_building(self, Vector3(base.x + 13.0, base.y, base.z - 9.0), Vector3(9.5, 5.2, 8.0), "residential", "ДОМ")
 		if i == 5:
 			# A compact abandoned rail stop with sleepers, steel rails and a platform.
 			var platform_y := float(chunk_streamer.call("height_at", base.x - 5.0, base.z)) + 0.18
@@ -531,24 +519,152 @@ func _make_site_sign(parent: Node, local_position: Vector3, sign_text: String, s
 	parent.add_child(sign)
 
 
-func _make_site_hall(parent: Node, center: Vector3, size: Vector3, wall_color: Color, roof_color: Color, hall_name: String) -> void:
-	var width := size.x
-	var height := size.y
-	var depth := size.z
-	_box(parent, center + Vector3(0.0, 0.12, 0.0), Vector3(width, 0.24, depth), Color(0.30, 0.31, 0.29), true, hall_name + " foundation")
-	_box(parent, center + Vector3(-width * 0.5 + 0.18, height * 0.5, 0.0), Vector3(0.36, height, depth), wall_color, true, hall_name + " left wall")
-	_box(parent, center + Vector3(width * 0.5 - 0.18, height * 0.5, 0.0), Vector3(0.36, height, depth), wall_color, true, hall_name + " right wall")
-	_box(parent, center + Vector3(0.0, height * 0.5, -depth * 0.5 + 0.18), Vector3(width, height, 0.36), wall_color, true, hall_name + " rear wall")
-	var front_z := center.z + depth * 0.5 - 0.18
-	var side_width := maxf(1.0, (width - 4.0) * 0.5)
-	_box(parent, center + Vector3(-width * 0.5 + side_width * 0.5, height * 0.5, depth * 0.5 - 0.18), Vector3(side_width, height, 0.36), wall_color, true, hall_name + " front left")
-	_box(parent, center + Vector3(width * 0.5 - side_width * 0.5, height * 0.5, depth * 0.5 - 0.18), Vector3(side_width, height, 0.36), wall_color, true, hall_name + " front right")
-	_box(parent, Vector3(center.x, center.y + height - 0.45, front_z), Vector3(4.0, 0.9, 0.36), wall_color.darkened(0.08), true, hall_name + " entrance lintel")
-	_box(parent, center + Vector3(0.0, height + 0.18, 0.0), Vector3(width + 0.8, 0.36, depth + 0.8), roof_color, false, hall_name + " roof")
-	for window_x in [-width * 0.25, width * 0.25]:
-		_box(parent, center + Vector3(window_x, height * 0.62, depth * 0.5 + 0.015), Vector3(2.0, 1.15, 0.06), Color(0.075, 0.13, 0.14), false, hall_name + " front window")
-		_box(parent, center + Vector3(-width * 0.5 - 0.015, height * 0.62, window_x), Vector3(0.06, 1.15, 2.0), Color(0.075, 0.13, 0.14), false, hall_name + " side window")
-	_make_site_sign(parent, center + Vector3(0.0, height + 1.25, depth * 0.5 + 0.35), hall_name)
+func _architecture_material(style: String) -> StandardMaterial3D:
+	if _architecture_material_cache.has(style):
+		return _architecture_material_cache[style] as StandardMaterial3D
+	var base := Color(0.52, 0.49, 0.42)
+	var roughness := 0.88
+	var metallic := 0.0
+	match style:
+		"residential":
+			base = Color(0.56, 0.49, 0.39)
+			roughness = 0.94
+		"commercial":
+			base = Color(0.48, 0.39, 0.31)
+			roughness = 0.91
+		"military":
+			base = Color(0.34, 0.39, 0.32)
+			roughness = 0.9
+		"laboratory":
+			base = Color(0.57, 0.61, 0.57)
+			roughness = 0.72
+		"port":
+			base = Color(0.31, 0.38, 0.39)
+			roughness = 0.76
+			metallic = 0.28
+		"refinery":
+			base = Color(0.38, 0.37, 0.32)
+			roughness = 0.72
+			metallic = 0.34
+		"concrete":
+			base = Color(0.43, 0.44, 0.41)
+			roughness = 0.96
+	var image := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = abs(hash(style)) + 8262026
+	for y in range(96):
+		for x in range(96):
+			var noise := rng.randf_range(-0.045, 0.045)
+			var seam := false
+			if style == "port" or style == "refinery":
+				seam = (x % 12) <= 1 or (y % 24) <= 1
+			elif style == "residential" or style == "commercial":
+				seam = (y % 16) <= 1 or ((x + (8 if (y / 16) % 2 == 0 else 0)) % 24) <= 1
+			else:
+				seam = (y % 24) <= 1 or (x % 32) <= 1
+			var shade := 0.72 if seam else 1.0
+			var pixel := Color(
+				clampf(base.r * shade + noise, 0.0, 1.0),
+				clampf(base.g * shade + noise, 0.0, 1.0),
+				clampf(base.b * shade + noise, 0.0, 1.0),
+				1.0
+			)
+			image.set_pixel(x, y, pixel)
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = ImageTexture.create_from_image(image)
+	material.roughness = roughness
+	material.metallic = metallic
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.uv1_scale = Vector3(1.5, 1.5, 1.5)
+	_architecture_material_cache[style] = material
+	return material
+
+
+func _architecture_box(parent: Node, local_position: Vector3, size: Vector3, material: Material, solid: bool, label: String) -> Node3D:
+	var body: Node3D = StaticBody3D.new() if solid else Node3D.new()
+	body.name = label
+	body.position = local_position
+	parent.add_child(body)
+	var mesh_instance := MeshInstance3D.new()
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = size
+	mesh_instance.mesh = box_mesh
+	mesh_instance.material_override = material
+	body.add_child(mesh_instance)
+	if solid:
+		var collision := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = size
+		collision.shape = box_shape
+		body.add_child(collision)
+	return body
+
+
+func _make_custom_building(parent: Node, center: Vector3, size: Vector3, style: String, sign_text: String) -> Node3D:
+	var width := maxf(size.x, 6.0)
+	var height := maxf(size.y, 3.8)
+	var depth := maxf(size.z, 6.0)
+	var wall_material := _architecture_material(style)
+	var trim_material := _mat(Color(0.20, 0.22, 0.21), "rusted_metal" if style == "port" or style == "refinery" else "concrete")
+	var roof_material := _mat(Color(0.16, 0.18, 0.17), "rusted_metal" if style == "port" or style == "refinery" else "concrete")
+	var glass_material := _mat(Color(0.045, 0.105, 0.12), "glass")
+	var root := Node3D.new()
+	root.name = "Original_" + sign_text.replace(" ", "_")
+	root.position = center
+	parent.add_child(root)
+	# Concrete plinth and floor; all walls are independent colliders so doorways stay passable.
+	_architecture_box(root, Vector3(0.0, 0.14, 0.0), Vector3(width + 0.45, 0.28, depth + 0.45), trim_material, true, "Building foundation")
+	var thickness := 0.30
+	_architecture_box(root, Vector3(-width * 0.5 + thickness * 0.5, height * 0.5, 0.0), Vector3(thickness, height, depth), wall_material, true, "Left structural wall")
+	_architecture_box(root, Vector3(width * 0.5 - thickness * 0.5, height * 0.5, 0.0), Vector3(thickness, height, depth), wall_material, true, "Right structural wall")
+	_architecture_box(root, Vector3(0.0, height * 0.5, -depth * 0.5 + thickness * 0.5), Vector3(width, height, thickness), wall_material, true, "Rear structural wall")
+	var front_z := depth * 0.5 - thickness * 0.5
+	var door_width := minf(2.2, width * 0.24)
+	var side_width := (width - door_width) * 0.5
+	_architecture_box(root, Vector3(-width * 0.5 + side_width * 0.5, height * 0.5, front_z), Vector3(side_width, height, thickness), wall_material, true, "Front left structural wall")
+	_architecture_box(root, Vector3(width * 0.5 - side_width * 0.5, height * 0.5, front_z), Vector3(side_width, height, thickness), wall_material, true, "Front right structural wall")
+	_architecture_box(root, Vector3(0.0, height - 0.38, front_z), Vector3(door_width, 0.76, thickness), wall_material, true, "Door lintel")
+	# Recessed entrance, frame, threshold and a visible door leaf.
+	_architecture_box(root, Vector3(0.0, 1.15, depth * 0.5 + 0.015), Vector3(door_width * 0.72, 2.3, 0.08), trim_material, false, "Entrance door")
+	_architecture_box(root, Vector3(-door_width * 0.5, 1.2, depth * 0.5 + 0.08), Vector3(0.12, 2.5, 0.16), trim_material, false, "Door frame left")
+	_architecture_box(root, Vector3(door_width * 0.5, 1.2, depth * 0.5 + 0.08), Vector3(0.12, 2.5, 0.16), trim_material, false, "Door frame right")
+	_architecture_box(root, Vector3(0.0, 0.08, depth * 0.5 + 0.18), Vector3(door_width + 0.5, 0.16, 0.55), trim_material, false, "Entrance step")
+	# Window frames and dark reflective glazing on front and side elevations.
+	var window_width := minf(2.0, width * 0.18)
+	for window_x in [-width * 0.28, width * 0.28]:
+		_architecture_box(root, Vector3(window_x, height * 0.62, depth * 0.5 + 0.035), Vector3(window_width + 0.28, 1.42, 0.12), trim_material, false, "Window frame")
+		_architecture_box(root, Vector3(window_x, height * 0.62, depth * 0.5 + 0.105), Vector3(window_width, 1.16, 0.035), glass_material, false, "Window glass")
+		_architecture_box(root, Vector3(window_x, height * 0.62, depth * 0.5 + 0.13), Vector3(0.07, 1.16, 0.045), trim_material, false, "Window mullion")
+	# Facade bands, corner protection, roof silhouette and rooftop equipment.
+	_architecture_box(root, Vector3(0.0, 0.34, depth * 0.5 + 0.02), Vector3(width, 0.18, 0.12), trim_material, false, "Facade base course")
+	_architecture_box(root, Vector3(0.0, height - 0.24, depth * 0.5 + 0.02), Vector3(width, 0.16, 0.12), trim_material, false, "Facade upper band")
+	for corner_x in [-width * 0.5 + 0.12, width * 0.5 - 0.12]:
+		_architecture_box(root, Vector3(corner_x, height * 0.5, depth * 0.5 + 0.025), Vector3(0.20, height, 0.20), trim_material, false, "Facade corner trim")
+	if style == "residential":
+		var left_roof := _architecture_box(root, Vector3(-width * 0.25, height + 0.42, 0.0), Vector3(width * 0.58, 0.22, depth + 0.65), roof_material, false, "Pitched roof left")
+		left_roof.rotation.z = -0.42
+		var right_roof := _architecture_box(root, Vector3(width * 0.25, height + 0.42, 0.0), Vector3(width * 0.58, 0.22, depth + 0.65), roof_material, false, "Pitched roof right")
+		right_roof.rotation.z = 0.42
+		_architecture_box(root, Vector3(0.0, height + 0.78, 0.0), Vector3(0.22, 0.22, depth + 0.72), trim_material, false, "Roof ridge")
+	else:
+		_architecture_box(root, Vector3(0.0, height + 0.18, 0.0), Vector3(width + 0.7, 0.36, depth + 0.7), roof_material, false, "Flat industrial roof")
+		for roof_x in [-width * 0.5, width * 0.5]:
+			_architecture_box(root, Vector3(roof_x, height + 0.48, 0.0), Vector3(0.28, 0.6, depth + 0.55), trim_material, false, "Roof parapet")
+	# Industrial structures receive visible ventilation housings and service panels.
+	if style == "laboratory" or style == "refinery" or style == "port":
+		for vent_x in [-width * 0.28, width * 0.28]:
+			_architecture_box(root, Vector3(vent_x, height + 0.72, -depth * 0.18), Vector3(1.1, 0.72, 0.9), trim_material, false, "Roof ventilation unit")
+		_architecture_box(root, Vector3(width * 0.5 + 0.10, height * 0.55, -depth * 0.2), Vector3(0.12, 1.3, 1.0), trim_material, false, "External service panel")
+	var sign := Label3D.new()
+	sign.text = sign_text
+	sign.font_size = 30
+	sign.pixel_size = 0.009
+	sign.modulate = Color(0.88, 0.83, 0.68)
+	sign.outline_size = 6
+	sign.outline_modulate = Color(0.04, 0.05, 0.045)
+	sign.position = Vector3(0.0, height + (1.05 if style == "residential" else 0.72), depth * 0.5 + 0.24)
+	root.add_child(sign)
+	return root
 
 
 func _make_site_fence(parent: Node, center: Vector3, half_width: float, half_depth: float, fence_color: Color = Color(0.24, 0.27, 0.25)) -> void:
@@ -609,23 +725,30 @@ func _build_coastal_city(base: Vector3) -> void:
 	]
 	for house_index in range(house_offsets.size()):
 		var offset: Vector3 = house_offsets[house_index]
-		var house := _spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(base.x + offset.x, 0.0, base.z + offset.z), 1.0, float(house_index) * 0.37, Vector3.ONE)
-		if is_instance_valid(house):
-			house.name = "Pribrezhny residential house " + str(house_index + 1)
-			_set_asset_visibility_range(house, 220.0)
+		var house_size := Vector3(8.5 + float(house_index % 3), 4.8 + float(house_index % 2) * 0.5, 7.5 + float((house_index + 1) % 3) * 0.6)
+		var house := _make_custom_building(city, offset, house_size, "residential", "ПРИБРЕЖНЫЙ • ДОМ")
+		house.name = "Pribrezhny original residential house " + str(house_index + 1)
+		_set_site_visibility(house, 220.0)
 	_make_site_hall(city, Vector3(0.0, 0.0, 8.0), Vector3(16.0, 5.2, 11.0), Color(0.43, 0.40, 0.34), Color(0.18, 0.20, 0.19), "ПРОДУКТЫ • МАГАЗИН")
 	_make_site_hall(city, Vector3(-17.0, 0.0, 27.0), Vector3(14.0, 5.0, 10.0), Color(0.48, 0.46, 0.40), Color(0.22, 0.22, 0.20), "АПТЕКА • МЕДПУНКТ")
+	_make_site_hall(city, Vector3(22.0, 0.0, 45.0), Vector3(12.0, 5.0, 9.0), Color(0.39, 0.43, 0.40), Color(0.16, 0.20, 0.19), "АЗС • МАГАЗИН")
 	# A separate service station with a canopy, four collision-safe pumps and a forecourt.
 	_box(city, Vector3(22.0, 0.18, 28.0), Vector3(22.0, 0.36, 16.0), Color(0.27, 0.28, 0.26), true, "Gas station forecourt")
 	for column_x in [-8.0, 8.0]:
 		for column_z in [-5.0, 5.0]:
 			_box(city, Vector3(22.0 + column_x, 2.2, 28.0 + column_z), Vector3(0.42, 4.4, 0.42), Color(0.52, 0.53, 0.48), true, "Gas station canopy column")
 	_box(city, Vector3(22.0, 4.55, 28.0), Vector3(19.0, 0.55, 13.0), Color(0.72, 0.70, 0.62), true, "Gas station canopy roof")
+	_box(city, Vector3(22.0, 4.18, 21.55), Vector3(19.0, 0.18, 0.22), Color(0.70, 0.12, 0.07), false, "АЗС canopy red fascia")
+	_box(city, Vector3(22.0, 4.18, 34.45), Vector3(19.0, 0.18, 0.22), Color(0.70, 0.12, 0.07), false, "АЗС canopy red fascia")
+	for light_x in [-6.0, 0.0, 6.0]:
+		var canopy_light := _box(city, Vector3(22.0 + light_x, 4.22, 28.0), Vector3(2.2, 0.05, 0.7), Color(0.92, 0.88, 0.70), false, "Gas canopy light")
 	for pump_index in range(4):
 		var pump_x := 16.0 + float(pump_index % 2) * 12.0
 		var pump_z := 25.0 + float(pump_index / 2) * 6.0
 		_box(city, Vector3(pump_x, 0.85, pump_z), Vector3(1.15, 1.7, 0.85), Color(0.72, 0.18, 0.10), true, "Fuel dispenser")
 		_box(city, Vector3(pump_x, 1.55, pump_z), Vector3(0.72, 0.48, 0.12), Color(0.08, 0.10, 0.10), false, "Fuel dispenser display")
+		_box(city, Vector3(pump_x + 0.62, 1.05, pump_z), Vector3(0.08, 0.85, 0.08), Color(0.08, 0.09, 0.08), false, "Fuel hose")
+		_box(city, Vector3(pump_x + 0.68, 0.65, pump_z - 0.05), Vector3(0.12, 0.36, 0.12), Color(0.12, 0.13, 0.12), false, "Fuel nozzle")
 	_make_site_sign(city, Vector3(22.0, 6.0, 36.0), "АЗС  •  24/7", Color(0.88, 0.72, 0.38))
 	_cylinder(city, Vector3(-30.0, 2.4, 31.0), 2.2, 4.8, Color(0.35, 0.34, 0.29), true, "City water tank")
 	_spawn_facility_loot(base, "city_store", [Vector3(4.0, 0.0, 13.0)])
@@ -1296,10 +1419,10 @@ func _zombie_archetype_for_model(model_index: int, fallback_index: int) -> Strin
 			return "walker"
 
 func _spawn_world_assets() -> void:
-	# CC0 models from the bundled Kenney / Quaternius Shooter Asset Library.
-	_spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(-29, 0, -13), 4.8, 0.35, Vector3(1.3, 0.84, 1.03), 0.42)
-	_spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(-25, 0, 28), 4.1, -0.7, Vector3(1.2, 0.82, 1.0), 0.41)
-	_spawn_world_asset("res://assets/models/world/factory_building.glb", Vector3(29, 0, 19), 4.2, -0.55, Vector3(2.08, 1.47, 1.24), 0.74)
+	# Original local architecture replaces the former generic imported houses/factory.
+	_make_custom_building(self, Vector3(-29, 0, -13), Vector3(9.0, 5.2, 8.0), "residential", "ЗАБРОШЕННЫЙ ДОМ")
+	_make_custom_building(self, Vector3(-25, 0, 28), Vector3(8.0, 4.6, 7.2), "residential", "ДОМ ЛЕСНИКА")
+	_make_custom_building(self, Vector3(29, 0, 19), Vector3(13.0, 6.5, 10.5), "refinery", "ТЕХНИЧЕСКИЙ ЦЕХ")
 	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(-14, 0, 17), 1.45, 0.8, Vector3(1.5, 1.4, 2.55), 0.40)
 	_spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(33, 0, -9), 1.3, 2.1, Vector3(1.4, 1.3, 2.4), 0.38)
 	_spawn_world_asset("res://assets/models/world/car_ambulance.glb", Vector3(19, 0, -24), 1.12, -0.35, Vector3(1.5, 1.9, 3.25), 0.65)

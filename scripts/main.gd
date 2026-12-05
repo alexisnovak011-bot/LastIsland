@@ -2084,9 +2084,12 @@ func loot_nearest_container(container: Node3D) -> void:
 	hud.toast("Найдено: " + summary)
 	_update_hud()
 
-func notify_noise(_noise_position: Vector3, _radius: float) -> void:
-	# No hostile agents are active in this world-building phase.
-	pass
+func notify_noise(noise_position: Vector3, radius: float) -> void:
+	if radius <= 0.0:
+		return
+	for agent in get_tree().get_nodes_in_group("hostile_agents"):
+		if is_instance_valid(agent) and agent.has_method("hear_noise"):
+			agent.call("hear_noise", noise_position, radius)
 
 func attack() -> void:
 	# Melee combat will be reintroduced with the new enemy system later.

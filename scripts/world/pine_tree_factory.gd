@@ -15,7 +15,7 @@ const TRUNK_COLLISION_HEIGHT := 3.2
 static var _mesh_cache: Dictionary = {}
 
 static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayMesh:
-	var normalized_variant := "young" if variant == "young" else "adult"
+	var normalized_variant := "spruce" if variant == "spruce" else ("young" if variant == "young" else "adult")
 	var seed_variant := posmod(seed_value, 4)
 	var cache_key := normalized_variant + "_" + str(seed_variant)
 	if _mesh_cache.has(cache_key):
@@ -25,7 +25,8 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	# per-instance scale and rotation add another layer of variation.
 	rng.seed = 8262026 + seed_variant * 7919 + (1000 if normalized_variant == "young" else 0)
 	var height_factor := 0.48 if normalized_variant == "young" else 1.0
-	var width_factor := 0.62 if normalized_variant == "young" else 1.0
+	var width_factor := 0.62 if normalized_variant == "young" else (0.82 if normalized_variant == "spruce" else 1.0)
+	var crown_factor := 0.72 if normalized_variant == "spruce" else 1.0
 	var tree_height := TREE_HEIGHT * height_factor
 	var result := ArrayMesh.new()
 
@@ -70,14 +71,14 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	]
 	for level in range(whorl_heights.size()):
 		var whorl_y: float = float(whorl_heights[level]) * height_factor
-		var branch_count := 6 if level < 4 else 5
+		var branch_count := 7 if normalized_variant == "spruce" and level < 4 else (6 if level < 4 else 5)
 		for branch_index in range(branch_count):
 			var angle := TAU * float(branch_index) / float(branch_count)
 			angle += float(level) * 0.57 + rng.randf_range(-0.25, 0.25)
 			var radial := Vector3(cos(angle), 0.0, sin(angle))
 			var start := Vector3(0.0, whorl_y, 0.0)
-			var length: float = whorl_lengths[level] * width_factor * rng.randf_range(0.86, 1.10)
-			var rise := (-0.08 if level < 2 else 0.18) * height_factor + rng.randf_range(-0.10, 0.16)
+			var length: float = whorl_lengths[level] * width_factor * crown_factor * rng.randf_range(0.86, 1.10)
+			var rise := (-0.24 if normalized_variant == "spruce" else (-0.08 if level < 2 else 0.18)) * height_factor + rng.randf_range(-0.10, 0.16)
 			var finish: Vector3 = radial * length + Vector3(0.0, whorl_y + rise, 0.0)
 			var branch_radius := lerpf(0.11, 0.035, float(level) / 7.0) * width_factor
 			_add_tapered_segment(bark, start, finish, branch_radius, 0.018 * width_factor, 6, orange_bark, dark_bark.lerp(orange_bark, 0.55))
@@ -93,7 +94,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 			for cluster in range(3):
 				var along := 0.28 + float(cluster) * 0.25
 				var center := start.lerp(finish, along)
-				var pad_scale := (1.0 - float(level) * 0.045) * width_factor
+				var pad_scale := (1.0 - float(level) * 0.045) * width_factor * crown_factor
 				# Compact low-poly needle masses fill the gaps between sprays. These
 				# overlapping clumps give the crown a dense, readable silhouette
 				# instead of making every bough look like a bare stick.
@@ -108,7 +109,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 				for spray in range(4):
 					var fan_angle := TAU * float(spray) / 4.0 + rng.randf_range(-0.26, 0.26)
 					var fan_dir := (radial * 0.55 + side * cos(fan_angle) * 0.72 + up_axis * (0.25 + sin(fan_angle) * 0.62)).normalized()
-					var spray_length := rng.randf_range(0.62, 0.92) * pad_scale
+					var spray_length := rng.randf_range(0.62, 0.92) * pad_scale * (0.88 if normalized_variant == "spruce" else 1.0)
 					var spray_tip := center + fan_dir * spray_length
 					var color_index := rng.randi_range(0, needle_colors.size() - 1)
 					var needle_color: Color = needle_colors[color_index]

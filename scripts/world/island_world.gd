@@ -228,6 +228,7 @@ func _build_rivers() -> void:
 func _build_river(river_name: String, points: Array[Vector2], width: float) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var vertex_index := 0
 	for segment in range(points.size() - 1):
 		for step in range(12):
 			var t0: float = float(step) / 12.0
@@ -240,7 +241,8 @@ func _build_river(river_name: String, points: Array[Vector2], width: float) -> v
 			var r0 := p0 - side
 			var l1 := p1 + side
 			var r1 := p1 - side
-			var base_index := tool.get_vertex_count()
+			var base_index: int = vertex_index
+			vertex_index += 4
 			tool.add_vertex(Vector3(l0.x, _height_at(l0.x, l0.y) + 1.6, l0.y))
 			tool.add_vertex(Vector3(r0.x, _height_at(r0.x, r0.y) + 1.6, r0.y))
 			tool.add_vertex(Vector3(l1.x, _height_at(l1.x, l1.y) + 1.6, l1.y))

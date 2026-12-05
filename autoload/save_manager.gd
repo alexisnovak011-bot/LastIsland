@@ -52,11 +52,32 @@ func save_slot(slot_id: String, payload: Dictionary) -> Error:
 
     var absolute_destination: String = ProjectSettings.globalize_path(destination)
     var absolute_temporary: String = ProjectSettings.globalize_path(temporary_path)
-    if FileAccess.file_exists(destination):
-        DirAccess.remove_absolute(absolute_destination)
+    var backup_path: String = destination + ".bak"
+    var absolute_backup: String = ProjectSettings.globalize_path(backup_path)
+
+    # Keep the previous complete save until the new temporary file is safely installed.
+    if FileAccess.file_exists(backup_path):
+        DirAccess.remove_absolute(absolute_backup)
+    var had_previous_save: bool = FileAccess.file_exists(destination)
+    if had_previous_save:
+        var backup_error: Error = DirAccess.rename_absolute(absolute_destination, absolute_backup)
+        if backup_error != OK:
+            DirAccess.remove_absolute(absolute_temporary)
+            EventBus.save_completed.emit(slot_id, false)
+            return backup_error
+
     var rename_error: Error = DirAccess.rename_absolute(absolute_temporary, absolute_destination)
-    EventBus.save_completed.emit(slot_id, rename_error == OK)
-    return rename_error
+    if rename_error != OK:
+        if had_previous_save and FileAccess.file_exists(backup_path):
+            DirAccess.rename_absolute(absolute_backup, absolute_destination)
+        DirAccess.remove_absolute(absolute_temporary)
+        EventBus.save_completed.emit(slot_id, false)
+        return rename_error
+
+    if FileAccess.file_exists(backup_path):
+        DirAccess.remove_absolute(absolute_backup)
+    EventBus.save_completed.emit(slot_id, true)
+    return OK
 
 func load_slot(slot_id: String) -> Dictionary:
     var path: String = _slot_path(slot_id)
@@ -64,28 +85,28 @@ func load_slot(slot_id: String) -> Dictionary:
         EventBus.load_completed.emit(slot_id, false)
         return {}
 
-    var file := FileAccess.open(path, FileAccess.READ)
-    if file == null:
-        EventBus.load_completed.emit(slot_id, false)
-        return {}
+    var candidate_paths: Array[String] = [path, path + ".bak"]
+    for candidate_path in candidate_paths:
+        if not FileAccess.file_exists(candidate_path):
+            continue
+        var file := FileAccess.open(candidate_path, FileAccess.READ)
+        if file == null:
+            continue
+        var parsed: Variant = JSON.parse_string(file.get_as_text())
+        file.close()
+        if not (parsed is Dictionary):
+            continue
+        var data: Dictionary = parsed
+        if int(data.get("save_version", -1)) != SAVE_VERSION:
+            continue
+        var payload: Variant = data.get("payload", {})
+        if not (payload is Dictionary):
+            continue
+        EventBus.load_completed.emit(slot_id, true)
+        return payload
 
-    var parsed: Variant = JSON.parse_string(file.get_as_text())
-    file.close()
-    if not (parsed is Dictionary):
-        EventBus.load_completed.emit(slot_id, false)
-        return {}
-
-    var data: Dictionary = parsed
-    if int(data.get("save_version", -1)) != SAVE_VERSION:
-        EventBus.load_completed.emit(slot_id, false)
-        return {}
-    var payload: Variant = data.get("payload", {})
-    if not (payload is Dictionary):
-        EventBus.load_completed.emit(slot_id, false)
-        return {}
-
-    EventBus.load_completed.emit(slot_id, true)
-    return payload
+    EventBus.load_completed.emit(slot_id, false)
+    return {}
 
 func list_slots() -> PackedStringArray:
     _ensure_save_directory()

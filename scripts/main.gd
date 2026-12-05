@@ -340,7 +340,7 @@ func _spawn_island_pois() -> void:
 			if is_instance_valid(building):
 				building.name = landmark_name
 				building.set_meta("poi_id", "poi_%02d" % i)
-				_set_asset_visibility_range(building, 360.0)
+				_set_asset_visibility_range(building, 145.0)
 		else:
 			building = Node3D.new()
 			building.name = landmark_name
@@ -354,7 +354,7 @@ func _spawn_island_pois() -> void:
 			_box(building, Vector3(4.9, 1.25, 2.7), Vector3(0.2, 2.5, 2.6), color, true, "POI east wall")
 			_box(building, Vector3(4.9, 2.45, 0), Vector3(0.2, 0.3, 2.8), color, true, "POI doorway lintel")
 			_box(building, Vector3(0, 2.65, 0), Vector3(10.8, 0.3, 8.8), Color(0.18, 0.20, 0.19), true, "POI roof")
-			_set_asset_visibility_range(building, 360.0)
+			_set_asset_visibility_range(building, 145.0)
 		if i == 2 or i == 6:
 			for level in range(4):
 				_box(self, base + Vector3(-7.0, 2.0 + float(level) * 2.1, -3.0), Vector3(0.35, 4.0, 0.35), Color(0.20, 0.21, 0.19), true, "Radio tower leg")

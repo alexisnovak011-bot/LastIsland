@@ -397,11 +397,17 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     bush_mesh.radial_segments = 7
     bush_mesh.rings = 4
     var bush_material := StandardMaterial3D.new()
-    bush_material.roughness = 1.0
+    bush_material.roughness = 0.94
+    bush_material.albedo_texture = load("res://assets/textures/pbr/foliage_albedo.png") as Texture2D
+    bush_material.normal_enabled = true
+    bush_material.normal_texture = load("res://assets/textures/pbr/foliage_normal.png") as Texture2D
+    bush_material.normal_scale = 0.28
+    bush_material.roughness_texture = load("res://assets/textures/pbr/foliage_roughness.png") as Texture2D
+    bush_material.uv1_scale = Vector3(1.8, 1.8, 1.8)
     match season_id:
-        "autumn": bush_material.albedo_color = Color(0.42, 0.29, 0.12)
-        "winter": bush_material.albedo_color = Color(0.30, 0.34, 0.28)
-        _: bush_material.albedo_color = Color(0.12, 0.29, 0.10)
+        "autumn": bush_material.albedo_color = Color(0.72, 0.54, 0.31)
+        "winter": bush_material.albedo_color = Color(0.62, 0.68, 0.58)
+        _: bush_material.albedo_color = Color(0.62, 0.82, 0.58)
     bush_mesh.material = bush_material
     var bushes := MultiMesh.new()
     bushes.transform_format = MultiMesh.TRANSFORM_3D
@@ -436,7 +442,12 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     rock_mesh.radial_segments = 8
     rock_mesh.rings = 4
     var rock_material := StandardMaterial3D.new()
-    rock_material.roughness = 1.0
+    rock_material.roughness = 0.96
+    rock_material.albedo_texture = load("res://assets/textures/pbr/concrete_albedo.png") as Texture2D
+    rock_material.normal_enabled = true
+    rock_material.normal_texture = load("res://assets/textures/pbr/concrete_normal.png") as Texture2D
+    rock_material.normal_scale = 0.38
+    rock_material.roughness_texture = load("res://assets/textures/pbr/concrete_roughness.png") as Texture2D
     rock_mesh.material = rock_material
     var rocks := MultiMesh.new()
     rocks.transform_format = MultiMesh.TRANSFORM_3D
@@ -479,6 +490,9 @@ func _build_grass_tuft_mesh(base_color: Color) -> ArrayMesh:
     grass_shader.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+uniform sampler2D grass_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
 void vertex() {
     float phase = INSTANCE_CUSTOM.r;
     float height_factor = clamp(VERTEX.y / 0.8, 0.0, 1.0);
@@ -488,12 +502,18 @@ void vertex() {
     VERTEX.z += cross_gust * height_factor * height_factor;
 }
 void fragment() {
-    ALBEDO = COLOR.rgb;
-    ROUGHNESS = 1.0;
+    vec3 grass_texel = texture(grass_albedo, UV * vec2(1.0, 1.8)).rgb;
+    ALBEDO = mix(grass_texel, COLOR.rgb, 0.38);
+    NORMAL_MAP = texture(grass_normal, UV * vec2(1.0, 1.8)).rgb;
+    NORMAL_MAP_DEPTH = 0.16;
+    ROUGHNESS = texture(grass_roughness, UV * vec2(1.0, 1.8)).r;
 }
 """
     var blade_material := ShaderMaterial.new()
     blade_material.shader = grass_shader
+    blade_material.set_shader_parameter("grass_albedo", load("res://assets/textures/pbr/foliage_albedo.png"))
+    blade_material.set_shader_parameter("grass_normal", load("res://assets/textures/pbr/foliage_normal.png"))
+    blade_material.set_shader_parameter("grass_roughness", load("res://assets/textures/pbr/foliage_roughness.png"))
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     surface.set_material(blade_material)
@@ -534,7 +554,22 @@ void fragment() {
             else:
                 colors.append(base_color)
     for i in range(vertices.size()):
+        var blade_vertex := i % 9
+        var blade_uv := Vector2.ZERO
+        match blade_vertex:
+            1, 3:
+                blade_uv = Vector2(1.0, 0.0)
+            2, 5:
+                blade_uv = Vector2(0.0, 0.58)
+            4, 7:
+                blade_uv = Vector2(1.0, 0.58)
+            8:
+                blade_uv = Vector2(0.5, 1.0)
+            _:
+                blade_uv = Vector2(0.0, 0.0)
         surface.set_color(colors[i])
+        surface.set_uv(blade_uv)
         surface.add_vertex(vertices[i])
     surface.generate_normals()
+    surface.generate_tangents()
     return surface.commit()

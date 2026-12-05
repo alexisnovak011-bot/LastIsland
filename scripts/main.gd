@@ -140,44 +140,45 @@ func _make_world() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.075, 0.19, 0.34)
-	sky_material.sky_horizon_color = Color(0.62, 0.72, 0.79)
-	sky_material.ground_bottom_color = Color(0.10, 0.13, 0.12)
-	sky_material.ground_horizon_color = Color(0.48, 0.52, 0.47)
-	sky_material.sun_angle_max = 18.0
-	sky_material.sun_curve = 0.22
+	# Desaturated natural sky palette: deeper zenith, pale atmospheric horizon.
+	sky_material.sky_top_color = Color(0.055, 0.115, 0.205)
+	sky_material.sky_horizon_color = Color(0.49, 0.58, 0.63)
+	sky_material.ground_bottom_color = Color(0.075, 0.085, 0.075)
+	sky_material.ground_horizon_color = Color(0.34, 0.39, 0.36)
+	sky_material.sun_angle_max = 12.0
+	sky_material.sun_curve = 0.16
 	environment.sky.sky_material = sky_material
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.82
+	environment.ambient_light_energy = 0.72
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# Compatibility renderer is retained for broad Android support. Screen-space effects
 	# are intentionally avoided; surface detail comes from PBR textures and normal maps.
 	environment.glow_enabled = false
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.48, 0.55, 0.57)
-	environment.fog_density = 0.00115
-	environment.fog_sky_affect = 0.18
+	environment.fog_light_color = Color(0.43, 0.49, 0.48)
+	environment.fog_density = 0.00135
+	environment.fog_sky_affect = 0.28
 	environment.adjustment_enabled = true
-	environment.adjustment_brightness = 1.02
-	environment.adjustment_contrast = 1.075
-	environment.adjustment_saturation = 1.075
+	environment.adjustment_brightness = 0.99
+	environment.adjustment_contrast = 1.10
+	environment.adjustment_saturation = 0.94
 	env.environment = environment
 	environment_node = env
 	add_child(env)
 
 	sun_light = DirectionalLight3D.new()
 	sun_light.rotation_degrees = Vector3(-48, -32, 0)
-	sun_light.light_energy = 1.32
-	sun_light.light_color = Color(1.0, 0.91, 0.79)
+	sun_light.light_energy = 1.22
+	sun_light.light_color = Color(1.0, 0.91, 0.80)
 	sun_light.shadow_enabled = true
-	sun_light.directional_shadow_max_distance = 88.0
+	sun_light.directional_shadow_max_distance = 96.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun_light.directional_shadow_split_1 = 0.08
 	sun_light.directional_shadow_split_2 = 0.22
 	sun_light.directional_shadow_split_3 = 0.48
-	sun_light.shadow_bias = 0.045
-	sun_light.shadow_normal_bias = 1.15
-	sun_light.light_angular_distance = 0.72
+	sun_light.shadow_bias = 0.035
+	sun_light.shadow_normal_bias = 1.0
+	sun_light.light_angular_distance = 1.15
 	add_child(sun_light)
 
 	var ocean := MeshInstance3D.new()
@@ -643,16 +644,16 @@ func _update_day_night() -> void:
 		"winter": seasonal_tint = Color(0.82, 0.90, 1.08)
 	sun_light.light_color = Color(0.48, 0.56, 0.78).lerp(Color(1.0, 0.86, 0.68), daylight) * weather_tint * seasonal_tint
 	if environment_node and environment_node.environment:
-		environment_node.environment.ambient_light_energy = 0.28 + daylight * 0.55
+		environment_node.environment.ambient_light_energy = 0.24 + daylight * 0.48
 		var weather_mode: int = 0
 		if is_instance_valid(av_director):
 			weather_mode = int(av_director.get("weather_index"))
 		if weather_mode == 1:
-			environment_node.environment.fog_density = 0.0032 - daylight * 0.0005
+			environment_node.environment.fog_density = 0.0038 - daylight * 0.00065
 		elif weather_mode == 2:
-			environment_node.environment.fog_density = 0.008
+			environment_node.environment.fog_density = 0.009
 		else:
-			environment_node.environment.fog_density = 0.0022 - daylight * 0.0007
+			environment_node.environment.fog_density = 0.0025 - daylight * 0.00075
 
 
 func _make_ruin_details() -> void:

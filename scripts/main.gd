@@ -2383,6 +2383,8 @@ func load_game() -> void:
 		hud.toast("Сохранение не найдено или повреждено")
 		return
 	if data is Dictionary:
+		# Restore the saved world seed before regenerating streamed terrain around the save point.
+		GameState.world_seed = int(data.get("world_seed", GameState.world_seed))
 		var saved_pos: Array = data.get("pos", [0.0, 1.2, 0.0])
 		var destination := Vector3(float(saved_pos[0]), float(saved_pos[1]), float(saved_pos[2]))
 		# Preload destination chunks and collision before teleporting the player.

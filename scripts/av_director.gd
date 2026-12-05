@@ -38,6 +38,8 @@ var puddle_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var puddle_recenter_clock: float = 0.0
 var puddle_wetness: float = 0.0
 var puddle_target: float = 0.0
+var cloud_drift_clock: float = 0.0
+var terrain_wetness_clock: float = 0.0
 
 func setup(world_node: Node3D) -> void:
     world = world_node
@@ -65,14 +67,25 @@ func _process(delta: float) -> void:
     weather_cloudiness = lerpf(weather_cloudiness, weather_cloudiness_target, blend)
     if is_instance_valid(cloud_material):
         cloud_material.albedo_color = Color(0.72, 0.76, 0.79, 0.045 + weather_cloudiness * 0.50)
+    cloud_drift_clock += delta
     if is_instance_valid(cloud_multimesh_instance):
-        cloud_multimesh_instance.rotation.y = fposmod(cloud_multimesh_instance.rotation.y + delta * 0.0007, TAU)
+        cloud_multimesh_instance.position = Vector3(
+            sin(cloud_drift_clock * 0.012) * 5.0,
+            sin(cloud_drift_clock * 0.006) * 0.7,
+            cos(cloud_drift_clock * 0.009) * 4.0
+        )
     if puddle_target > puddle_wetness:
         puddle_wetness = move_toward(puddle_wetness, puddle_target, delta * 0.34)
     else:
         puddle_wetness = maxf(0.0, puddle_wetness - delta * 0.010)
     if is_instance_valid(puddle_material):
         puddle_material.set_shader_parameter("wetness", puddle_wetness)
+    terrain_wetness_clock -= delta
+    if terrain_wetness_clock <= 0.0 and is_instance_valid(world):
+        terrain_wetness_clock = 0.35
+        var terrain_streamer: Node = world.get_node_or_null("IslandChunkStreamer")
+        if terrain_streamer != null and terrain_streamer.has_method("set_weather_wetness"):
+            terrain_streamer.call("set_weather_wetness", puddle_wetness)
     for puddle in puddles:
         if is_instance_valid(puddle):
             puddle.visible = puddle_wetness > 0.008
@@ -302,19 +315,35 @@ func _update_puddle_positions(delta: float) -> void:
             too_far = puddle.global_position.distance_to(player_position) > 48.0
         if not too_far:
             continue
-        var angle: float = puddle_rng.randf_range(0.0, TAU)
-        var radius: float = puddle_rng.randf_range(10.0, 39.0)
-        var x: float = player_position.x + cos(angle) * radius
-        var z: float = player_position.z + sin(angle) * radius
-        var ground_y: float = float(streamer.call("height_at", x, z))
-        puddle.global_position = Vector3(x, ground_y + 0.035, z)
-        puddle.scale = Vector3(
-            puddle_rng.randf_range(2.2, 5.2),
-            1.0,
-            puddle_rng.randf_range(1.3, 3.6)
-        )
-        puddle.rotation.y = puddle_rng.randf_range(0.0, TAU)
-        puddle.set_meta("placed", true)
+        var found_flat_spot: bool = false
+        for attempt in range(7):
+            var angle: float = puddle_rng.randf_range(0.0, TAU)
+            var radius: float = puddle_rng.randf_range(9.0, 36.0)
+            var x: float = player_position.x + cos(angle) * radius
+            var z: float = player_position.z + sin(angle) * radius
+            var ground_y: float = float(streamer.call("height_at", x, z))
+            var north_y: float = float(streamer.call("height_at", x, z - 1.8))
+            var south_y: float = float(streamer.call("height_at", x, z + 1.8))
+            var east_y: float = float(streamer.call("height_at", x + 1.8, z))
+            var west_y: float = float(streamer.call("height_at", x - 1.8, z))
+            var local_relief: float = maxf(
+                maxf(absf(north_y - ground_y), absf(south_y - ground_y)),
+                maxf(absf(east_y - ground_y), absf(west_y - ground_y))
+            )
+            if local_relief > 0.42:
+                continue
+            puddle.global_position = Vector3(x, ground_y + 0.045, z)
+            puddle.scale = Vector3(
+                puddle_rng.randf_range(2.2, 5.2),
+                1.0,
+                puddle_rng.randf_range(1.3, 3.6)
+            )
+            puddle.rotation.y = puddle_rng.randf_range(0.0, TAU)
+            puddle.set_meta("placed", true)
+            found_flat_spot = true
+            break
+        if not found_flat_spot and not bool(puddle.get_meta("placed", false)):
+            puddle.visible = false
 
 
 func _create_lightning() -> void:
@@ -439,6 +468,12 @@ func _apply_weather(index: int) -> void:
 
 func _flash_lightning() -> void:
     lightning_flash = 0.34
+    lightning.position = Vector3(
+        rng.randf_range(-48.0, 48.0),
+        rng.randf_range(28.0, 42.0),
+        rng.randf_range(-48.0, 48.0)
+    )
+    lightning_flash = rng.randf_range(0.30, 0.42)
     lightning.light_energy = 6.5
     thunder_player.stop()
     thunder_player.play()

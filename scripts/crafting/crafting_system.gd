@@ -23,7 +23,33 @@ func enqueue(recipe_id: String, inventory: Node, workbench_tier: int = 0) -> boo
     var recipe: Dictionary = RECIPES[recipe_id]
     if int(recipe["tier"]) > workbench_tier or not bool(inventory.call("consume_cost", recipe["cost"])):
         return false
-    queue.append({"recipe":recipe_id, "remaining":float(recipe["time"]), "output_remaining":int(recipe["amount"])})
+    queue.append({"recipe":recipe_id, "remaining":float(recipe["time"]), "output_remaining":int(recipe["amount"]), "cost":recipe["cost"].duplicate(true)})
+    return true
+
+func cancel_recipe(index: int, inventory: Node) -> bool:
+    if index < 0 or index >= queue.size() or not is_instance_valid(inventory):
+        return false
+    var entry: Dictionary = queue[index]
+    var recipe_id := str(entry.get("recipe", ""))
+    if not RECIPES.has(recipe_id):
+        queue.remove_at(index)
+        return true
+    var recipe: Dictionary = RECIPES[recipe_id]
+    var refund: Dictionary = entry.get("cost", recipe["cost"])
+    var accepted_by_item: Dictionary = {}
+    # Refund all ingredients or none. Roll back partial adds if capacity is low.
+    for raw_item_id in refund:
+        var item_id := str(raw_item_id)
+        var amount := maxi(0, int(refund[raw_item_id]))
+        var accepted := int(inventory.call("add_item", item_id, amount))
+        accepted_by_item[item_id] = accepted
+        if accepted != amount:
+            for rollback_id in accepted_by_item:
+                var rollback_amount := int(accepted_by_item[rollback_id])
+                if rollback_amount > 0:
+                    inventory.call("remove_item", str(rollback_id), rollback_amount)
+            return false
+    queue.remove_at(index)
     return true
 
 func tick(delta: float, inventory: Node) -> void:
@@ -77,4 +103,7 @@ func restore(data: Dictionary) -> void:
         if not is_finite(saved_remaining):
             saved_remaining = float(recipe["time"])
         var output_remaining := clampi(int(entry.get("output_remaining", recipe["amount"])), 0, int(recipe["amount"]))
-        queue.append({"recipe":recipe_id, "remaining":clampf(saved_remaining, 0.0, 3600.0), "output_remaining":output_remaining})
+        var saved_cost: Variant = entry.get("cost", recipe["cost"])
+        if not (saved_cost is Dictionary):
+            saved_cost = recipe["cost"]
+        queue.append({"recipe":recipe_id, "remaining":clampf(saved_remaining, 0.0, 3600.0), "output_remaining":output_remaining, "cost":saved_cost.duplicate(true)})

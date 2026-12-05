@@ -3,9 +3,9 @@ class_name PineTreeFactory
 ## Procedural low-poly Scots pine (Pinus sylvestris), authored in metres.
 ## One shared ArrayMesh per chunk + MultiMesh instances keeps Android draw calls low.
 
-const TREE_HEIGHT := 12.4
+const TREE_HEIGHT := 16.0
 const TRUNK_COLLISION_RADIUS := 0.38
-const TRUNK_COLLISION_HEIGHT := 2.8
+const TRUNK_COLLISION_HEIGHT := 3.2
 
 static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
@@ -38,8 +38,8 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 
 	# Branch whorls are irregular, not perfect stacked cones. The lower trunk
 	# stays visible; the mature crown is broad and softly rounded.
-	var whorl_heights := [4.25, 5.55, 6.9, 8.2, 9.45, 10.55]
-	var whorl_lengths := [2.65, 2.95, 2.72, 2.35, 1.86, 1.22]
+	var whorl_heights := [5.2, 7.0, 8.8, 10.55, 12.2, 13.65]
+	var whorl_lengths := [3.05, 3.35, 3.05, 2.65, 2.05, 1.35]
 	var foliage := SurfaceTool.new()
 	foliage.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var needle_colors := [
@@ -79,7 +79,7 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 					_add_tapered_segment(foliage, center, needle_tip, 0.036, 0.004, 3, needle_color.darkened(0.08), needle_color)
 
 	# A narrow central leader keeps the characteristic pointed young-to-middle-aged top.
-	_add_tapered_segment(bark, Vector3(0.0, 9.5, 0.0), Vector3(0.0, TREE_HEIGHT, 0.0), 0.075, 0.012, 6, orange_bark, orange_bark)
+	_add_tapered_segment(bark, Vector3(0.0, 13.0, 0.0), Vector3(0.0, TREE_HEIGHT, 0.0), 0.075, 0.012, 6, orange_bark, orange_bark)
 
 	var bark_material := StandardMaterial3D.new()
 	bark_material.vertex_color_use_as_albedo = true

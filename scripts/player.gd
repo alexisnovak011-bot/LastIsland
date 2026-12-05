@@ -5,6 +5,7 @@ const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
 
 var world
 var camera_pivot: Node3D
+var camera_target_height: float = 1.55
 var camera: Camera3D
 var camera_arm: SpringArm3D
 var aiming: bool = false
@@ -257,16 +258,17 @@ func _physics_process(delta: float) -> void:
     if crouching != was_crouching:
         body_capsule.height = 1.25 if crouching else 1.8
         body_collision.position.y = 0.625 if crouching else 0.9
-        camera_pivot.position.y = 1.12 if crouching else 1.55
+        camera_target_height = 1.12 if crouching else 1.55
         was_crouching = crouching
 
     # Smooth body and camera response while keeping movement aligned to the intended heading.
     rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 15.0))
     camera_pivot.rotation.x = lerp_angle(camera_pivot.rotation.x, pitch, minf(1.0, delta * 13.0))
+    camera_pivot.position.y = lerpf(camera_pivot.position.y, camera_target_height, minf(1.0, delta * 7.5))
     var target_fov: float = 48.0 if aiming and first_person_rig.visible else (60.0 if aiming else (72.0 if first_person_rig.visible else (78.0 if moving_fast else 76.0)))
     camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * (7.0 if moving_fast else 9.0)))
     var target_arm_length: float = 0.0 if first_person_rig.visible else (2.65 if aiming else (4.85 if moving_fast else 4.6))
-    var target_arm_offset: float = 0.0 if first_person_rig.visible else (0.30 if aiming else 0.48)
+    var target_arm_offset: float = 0.0 if first_person_rig.visible else (0.28 if aiming else (0.56 if moving_fast else 0.48))
     camera_arm.spring_length = lerpf(camera_arm.spring_length, target_arm_length, minf(1.0, delta * 9.0))
     camera_arm.position.x = lerpf(camera_arm.position.x, target_arm_offset, minf(1.0, delta * 9.0))
     var basis: Basis = Basis(Vector3.UP, yaw)

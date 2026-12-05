@@ -9,6 +9,8 @@ var calories := 100.0
 var insulation := 0.0
 var hydration := 100.0
 var condition := "normal"
+var bleeding_seconds := 0.0
+var bleeding_damage_per_second := 0.0
 var tick := 0.0
 
 func update_survival(delta: float, world_time: float, season_id: String, biome_id: String, ambient_temperature: float, is_raining: bool, sheltered: bool, player_ref: Node) -> void:
@@ -47,13 +49,35 @@ func update_survival(delta: float, world_time: float, season_id: String, biome_i
         condition = "dehydration"
     elif calories < 20.0:
         condition = "starvation"
+    if bleeding_seconds > 0.0:
+        var bleed_step: float = minf(step, bleeding_seconds)
+        if is_instance_valid(player_ref) and bleeding_damage_per_second > 0.0:
+            player_ref.call("take_damage", bleeding_damage_per_second * bleed_step)
+        bleeding_seconds = maxf(0.0, bleeding_seconds - bleed_step)
+        if bleeding_seconds <= 0.0:
+            bleeding_damage_per_second = 0.0
+
     if is_instance_valid(player_ref):
         if condition in ["hypothermia", "overheating"]:
             player_ref.call("take_damage", 0.12 * step)
+    if bleeding_seconds > 0.0 and condition == "normal":
+        condition = "bleeding"
     status_changed.emit(get_status())
 
 func get_status() -> Dictionary:
-    return {"temperature":core_temperature, "wetness":wetness, "calories":calories, "hydration":hydration, "condition":condition, "insulation":insulation}
+    return {"temperature":core_temperature, "wetness":wetness, "calories":calories, "hydration":hydration, "condition":condition, "insulation":insulation, "bleeding_seconds":bleeding_seconds}
+
+func apply_bleeding(duration_seconds: float, damage_per_second: float = 0.25) -> void:
+    if duration_seconds <= 0.0 or damage_per_second <= 0.0:
+        return
+    bleeding_seconds = clampf(maxf(bleeding_seconds, duration_seconds), 0.0, 120.0)
+    bleeding_damage_per_second = clampf(maxf(bleeding_damage_per_second, damage_per_second), 0.0, 1.5)
+    status_changed.emit(get_status())
+
+func stop_bleeding() -> void:
+    bleeding_seconds = 0.0
+    bleeding_damage_per_second = 0.0
+    status_changed.emit(get_status())
 
 func consume_food(calories_value: float, water_value: float = 0.0) -> void:
     calories = clampf(calories + calories_value, 0.0, 100.0)
@@ -65,4 +89,6 @@ func restore(data: Dictionary) -> void:
     calories = float(data.get("calories", 100.0))
     hydration = float(data.get("hydration", 100.0))
     condition = str(data.get("condition", "normal"))
-    insulation = float(data.get("insulation", 0.0))
+    insulation = clampf(float(data.get("insulation", 0.0)), -10.0, 20.0)
+    bleeding_seconds = clampf(float(data.get("bleeding_seconds", 0.0)), 0.0, 120.0)
+    bleeding_damage_per_second = clampf(float(data.get("bleeding_damage_per_second", 0.0)), 0.0, 1.5)

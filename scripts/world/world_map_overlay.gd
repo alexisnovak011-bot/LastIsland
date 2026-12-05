@@ -341,6 +341,19 @@ func _save_markers() -> void:
         return
     var destination := ProjectSettings.globalize_path("user://world_map_markers.json")
     var temporary := ProjectSettings.globalize_path(temporary_path)
-    if FileAccess.file_exists("user://world_map_markers.json"):
-        DirAccess.remove_absolute(destination)
-    DirAccess.rename_absolute(temporary, destination)
+    var backup := destination + ".bak"
+    var had_previous := FileAccess.file_exists("user://world_map_markers.json")
+    if had_previous:
+        if FileAccess.file_exists("user://world_map_markers.json.bak"):
+            DirAccess.remove_absolute(backup)
+        var backup_error := DirAccess.rename_absolute(destination, backup)
+        if backup_error != OK:
+            DirAccess.remove_absolute(temporary)
+            return
+    var replace_error := DirAccess.rename_absolute(temporary, destination)
+    if replace_error != OK:
+        if had_previous and FileAccess.file_exists("user://world_map_markers.json.bak"):
+            DirAccess.rename_absolute(backup, destination)
+        return
+    if had_previous and FileAccess.file_exists("user://world_map_markers.json.bak"):
+        DirAccess.remove_absolute(backup)

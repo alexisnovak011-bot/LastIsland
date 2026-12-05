@@ -19,7 +19,7 @@ const WorldMapScript = preload("res://scripts/world/world_map_overlay.gd")
 
 var player: Variant
 var hud: Variant
-var resources: Dictionary = {"wood": 0, "stone": 0, "berries": 0, "water": 0, "medkit": 0, "scrap": 0, "cloth": 0, "herbs": 0, "bandage": 0, "stone_axe": 0, "campfire": 0, "reinforced_wall": 0, "warm_jacket": 0, "meat": 0, "hide": 0, "rifle_ammo": 120, "pistol_ammo": 48, "shells": 20}
+var resources: Dictionary = {"wood": 0, "stone": 0, "berries": 0, "water": 0, "medkit": 0, "scrap": 0, "cloth": 0, "herbs": 0, "bandage": 0, "stone_axe": 0, "campfire": 0, "reinforced_wall": 0, "warm_jacket": 0, "rifle_ammo": 120, "pistol_ammo": 48, "shells": 20}
 var built_count: int = 0
 var day_time: float = 0.0
 var game_over: bool = false
@@ -1939,7 +1939,7 @@ func loot_nearest_container(container: Node3D) -> void:
 	# Each major location now has its own useful scavenging profile.
 	match str(container.get_meta("facility_id", "")):
 		"city_store":
-			drops = {"water": randi_range(2, 5), "berries": randi_range(2, 6), "meat": randi_range(0, 2), "cloth": randi_range(0, 2)}
+			drops = {"water": randi_range(2, 5), "berries": randi_range(2, 6), "cloth": randi_range(0, 2)}
 		"city_pharmacy":
 			drops = {"medkit": 1 if randf() < 0.65 else 0, "bandage": randi_range(1, 4), "herbs": randi_range(2, 5), "water": randi_range(0, 2)}
 		"fuel_station":
@@ -2180,7 +2180,7 @@ func consume_berries() -> void:
 
 func _update_hud() -> void:
 	if hud:
-		hud.set_stats(player.health, player.hunger, player.thirst, resources, int(day_time / 120.0) + 1, magazine_ammo, int(weapon_definitions[current_weapon]["magazine"]), current_weapon, int(resources.get(str(weapon_definitions[current_weapon]["reserve_key"]), 0)), player.stamina)
+		hud.set_stats(player.health, player.hunger, player.thirst, resources, int(day_time / DAY_LENGTH_SECONDS) + 1, magazine_ammo, int(weapon_definitions[current_weapon]["magazine"]), current_weapon, int(resources.get(str(weapon_definitions[current_weapon]["reserve_key"]), 0)), player.stamina)
 		if hud.has_method("set_environment_status") and is_instance_valid(survival_system):
 			hud.call("set_environment_status", str(GameState.current_season_id), current_biome_id, survival_system.call("get_status"), float(inventory_system.call("get_weight")) if is_instance_valid(inventory_system) else 0.0, int(progression_system.get("level")) if is_instance_valid(progression_system) else 1)
 

@@ -57,6 +57,40 @@ func _create_central_safety_floor() -> void:
     floor_body.add_child(floor_collision)
     add_child(floor_body)
 
+    # Visible emergency ground under the central playable area. It sits just
+    # below the procedural terrain (whose minimum inland height is 4.5 m), so
+    # normal chunks fully cover it. If chunk rendering fails on a mobile GPU,
+    # the camera still sees land instead of an empty blue sky.
+    var fallback_body := StaticBody3D.new()
+    fallback_body.name = "VisibleTerrainFallback"
+    fallback_body.collision_layer = 1
+    fallback_body.collision_mask = 1
+    var fallback_shape := CollisionShape3D.new()
+    var fallback_cylinder := CylinderShape3D.new()
+    fallback_cylinder.radius = 350.0
+    fallback_cylinder.height = 0.5
+    fallback_shape.shape = fallback_cylinder
+    fallback_shape.position.y = 4.10
+    fallback_body.add_child(fallback_shape)
+
+    var fallback_visual := MeshInstance3D.new()
+    fallback_visual.name = "FallbackLandVisual"
+    var fallback_mesh := CylinderMesh.new()
+    fallback_mesh.top_radius = 350.0
+    fallback_mesh.bottom_radius = 350.0
+    fallback_mesh.height = 0.5
+    fallback_mesh.radial_segments = 96
+    fallback_visual.mesh = fallback_mesh
+    fallback_visual.position.y = 4.10
+    var fallback_material := StandardMaterial3D.new()
+    fallback_material.albedo_color = Color(0.31, 0.29, 0.23, 1.0)
+    fallback_material.roughness = 1.0
+    fallback_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    fallback_visual.material_override = fallback_material
+    fallback_body.add_child(fallback_visual)
+    add_child(fallback_body)
+    print("[TerrainFallback] Visible central land platform ready; radius=350 m")
+
 func _build_terrain_material() -> void:
     var terrain_shader := load("res://shaders/terrain_biome.gdshader") as Shader
     _terrain_material = ShaderMaterial.new()

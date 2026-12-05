@@ -59,12 +59,16 @@ func _exit_vehicle() -> void:
         driver = null
         return
     var exiting_player: CharacterBody3D = driver
+    var safe_exit: Variant = _find_safe_exit_position(exiting_player)
+    if safe_exit == null:
+        if is_instance_valid(world) and is_instance_valid(world.hud):
+            world.hud.toast("Нет безопасного места для выхода")
+        return
+
     driver = null
-    var exit_position := global_position + global_transform.basis.x * 2.4
-    if is_instance_valid(world) and is_instance_valid(world.chunk_streamer):
-        exit_position.y = float(world.chunk_streamer.call("height_at", exit_position.x, exit_position.z)) + 1.15
     exiting_player.reparent(world, true)
-    exiting_player.global_position = exit_position
+    exiting_player.global_position = safe_exit
+    exiting_player.rotation.y = global_rotation.y
     exiting_player.velocity = Vector3.ZERO
     exiting_player.set("vehicle_mode", false)
     exiting_player.set("collision_layer", _driver_collision_layer)
@@ -77,6 +81,35 @@ func _exit_vehicle() -> void:
         first_person.visible = true
     if is_instance_valid(world) and is_instance_valid(world.hud):
         world.hud.toast("Вы вышли из машины")
+
+func _find_safe_exit_position(exiting_player: CharacterBody3D) -> Variant:
+    if not is_instance_valid(world) or not is_instance_valid(world.chunk_streamer):
+        return null
+    var collision_node := exiting_player.get("body_collision") as CollisionShape3D
+    if not is_instance_valid(collision_node) or collision_node.shape == null:
+        return null
+
+    var side := global_transform.basis.x.normalized()
+    var forward := -global_transform.basis.z.normalized()
+    var candidates: Array[Vector3] = [
+        global_position + side * 2.2,
+        global_position - side * 2.2,
+        global_position + forward * 2.8,
+        global_position - forward * 2.8
+    ]
+    var space := get_world_3d().direct_space_state
+    for candidate in candidates:
+        candidate.y = float(world.chunk_streamer.call("height_at", candidate.x, candidate.z)) + 0.06
+        var query := PhysicsShapeQueryParameters3D.new()
+        query.shape = collision_node.shape
+        query.transform = Transform3D(Basis.IDENTITY, candidate + collision_node.position)
+        query.collision_mask = _driver_collision_mask
+        query.collide_with_bodies = true
+        query.collide_with_areas = false
+        query.exclude = [get_rid(), exiting_player.get_rid()]
+        if space.intersect_shape(query, 8).is_empty():
+            return candidate
+    return null
 
 func _physics_process(delta: float) -> void:
     var throttle := 0.0

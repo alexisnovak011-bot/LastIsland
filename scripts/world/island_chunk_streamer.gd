@@ -3,6 +3,7 @@ class_name IslandChunkStreamer
 
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const PineTreeFactoryScript = preload("res://scripts/world/pine_tree_factory.gd")
+const DeciduousTreeFactoryScript = preload("res://scripts/world/deciduous_tree_factory.gd")
 const CHUNK_SIZE := 64.0
 const GRID_CELLS := 16
 const BIOME_TEXTURE_INDEX := {
@@ -324,6 +325,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     rng.seed = int(seed_value) ^ (key.x * 73856093) ^ (key.y * 19349663)
     var chunk_season := BiomeCatalogScript.season_at(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
     var tree_positions: Array[Vector3] = []
+    var birch_positions: Array[Vector3] = []
+    var oak_positions: Array[Vector3] = []
     for i in range(24):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
@@ -331,8 +334,16 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var wz := root.position.z + lz
         var h := height_at(wx, wz)
         var biome := BiomeCatalogScript.biome_at(wx, wz, h, Vector2(wx, wz).length())
-        var allowed := biome == "forest" or (biome == "swamp" and i < 2) or (biome == "meadow" and i < 1)
-        if allowed:
+        if biome == "forest":
+            var species_roll := rng.randf()
+            var tree_pos := Vector3(lx, h, lz)
+            if species_roll < 0.22:
+                birch_positions.append(tree_pos)
+            elif species_roll < 0.42:
+                oak_positions.append(tree_pos)
+            else:
+                tree_positions.append(tree_pos)
+        elif (biome == "swamp" and i < 2) or (biome == "meadow" and i < 1):
             tree_positions.append(Vector3(lx, h, lz))
 
     # Real Scots pine geometry is generated once per chunk and instanced through
@@ -391,6 +402,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(young_instance)
         root.add_child(tree_collision_body)
+    _add_deciduous_tree_group(root, birch_positions, "birch", int(seed_value) ^ (key.x * 31337) ^ (key.y * 7919), chunk_season)
+    _add_deciduous_tree_group(root, oak_positions, "oak", int(seed_value) ^ (key.x * 65537) ^ (key.y * 104729), chunk_season)
     var grass_color := Color(0.28, 0.40, 0.17)
     match chunk_season:
         "summer": grass_color = Color(0.34, 0.48, 0.16)
@@ -533,6 +546,41 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(grass_instance)
 
+
+# Each deciduous species uses one shared mesh and one MultiMesh per chunk.
+func _add_deciduous_tree_group(root: Node3D, positions: Array[Vector3], kind: String, mesh_seed: int, tree_season: String) -> void:
+    if positions.is_empty():
+        return
+    var tree_mesh: ArrayMesh = DeciduousTreeFactoryScript.build_mesh(mesh_seed, kind, tree_season)
+    var multimesh := MultiMesh.new()
+    multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    multimesh.mesh = tree_mesh
+    multimesh.custom_aabb = AABB(Vector3(-5.0, -2.0, -5.0), Vector3(CHUNK_SIZE + 10.0, 25.0, CHUNK_SIZE + 10.0))
+    multimesh.instance_count = positions.size()
+    var collision_body := StaticBody3D.new()
+    collision_body.name = "BirchTrunkCollisions" if kind == "birch" else "OakTrunkCollisions"
+    collision_body.collision_layer = 1
+    collision_body.collision_mask = 0
+    var rng := RandomNumberGenerator.new()
+    rng.seed = mesh_seed
+    for i in range(positions.size()):
+        var pos: Vector3 = positions[i]
+        var scale_factor := rng.randf_range(0.88, 1.12)
+        var yaw := rng.randf_range(0.0, TAU)
+        var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_factor)
+        multimesh.set_instance_transform(i, Transform3D(basis, pos))
+        var collider := CollisionShape3D.new()
+        collider.shape = DeciduousTreeFactoryScript.make_trunk_collision(kind)
+        collider.position = pos + Vector3(0.0, 1.5 * scale_factor, 0.0)
+        collider.scale = Vector3.ONE * scale_factor
+        collision_body.add_child(collider)
+    var instance := MultiMeshInstance3D.new()
+    instance.name = "BirchTrees" if kind == "birch" else "OakTrees"
+    instance.multimesh = multimesh
+    instance.visibility_range_end = 0.0
+    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(instance)
+    root.add_child(collision_body)
 
 # A shrub is a compact cluster of overlapping irregular lobes, not a single sphere.
 # The lobes share one mesh/material so the chunk still uses one foliage draw call.

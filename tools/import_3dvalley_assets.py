@@ -217,8 +217,7 @@ def main() -> int:
     skipped = 0
 
     for filename, query, animal in PLAN:
-        try:
-            candidates = search_assets(query, animal, filename)
+        candidates = search_assets(query, animal, filename)
         if not candidates:
             print(f"Нет подходящей CC0-модели нужного типа: {query}")
             skipped += 1

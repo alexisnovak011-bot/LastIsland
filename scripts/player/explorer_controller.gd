@@ -337,6 +337,62 @@ func _build_camera() -> void:
 	camera_pivot.add_child(view_camera)
 	camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
 
+func _style_hex_button(button: Button) -> void:
+	# Transparent native button styles let the custom polygon form the visible
+	# hex tile. Keeping the polygon tied to the Control size makes later HUD
+	# resize/reposition editing straightforward.
+	for state_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+		button.add_theme_stylebox_override(state_name, StyleBoxEmpty.new())
+	button.add_theme_color_override("font_color", Color(0.96, 0.98, 0.96, 1.0))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color.WHITE)
+	button.add_theme_color_override("font_disabled_color", Color(0.72, 0.75, 0.72, 0.8))
+
+	var tile := Polygon2D.new()
+	tile.name = "HexTileFill"
+	tile.color = Color(0.055, 0.085, 0.09, 0.78)
+	tile.z_index = -1
+	button.add_child(tile)
+
+	var outline := Line2D.new()
+	outline.name = "HexTileOutline"
+	outline.width = 2.5
+	outline.default_color = Color(0.78, 0.86, 0.82, 0.88)
+	outline.z_index = -1
+	outline.closed = true
+	button.add_child(outline)
+
+	_update_hex_button_shape(button, tile, outline)
+	button.resized.connect(_update_hex_button_shape.bind(button, tile, outline))
+	button.mouse_entered.connect(func() -> void:
+		tile.color = Color(0.12, 0.22, 0.21, 0.9)
+		outline.default_color = Color(0.94, 1.0, 0.96, 1.0)
+	)
+	button.mouse_exited.connect(func() -> void:
+		tile.color = Color(0.055, 0.085, 0.09, 0.78)
+		outline.default_color = Color(0.78, 0.86, 0.82, 0.88)
+	)
+	button.button_down.connect(func() -> void:
+		tile.color = Color(0.20, 0.32, 0.28, 0.96)
+	)
+	button.button_up.connect(func() -> void:
+		tile.color = Color(0.12, 0.22, 0.21, 0.9) if button.is_hovered() else Color(0.055, 0.085, 0.09, 0.78)
+	)
+
+func _update_hex_button_shape(button: Button, tile: Polygon2D, outline: Line2D) -> void:
+	var half_size := button.size * 0.5
+	var inset: float = maxf(3.0, minf(half_size.x, half_size.y) * 0.08)
+	var radius_x: float = maxf(1.0, half_size.x - inset)
+	var radius_y: float = maxf(1.0, half_size.y - inset)
+	var points := PackedVector2Array()
+	for i in range(6):
+		var angle := deg_to_rad(60.0 * float(i))
+		points.append(Vector2(cos(angle) * radius_x, sin(angle) * radius_y))
+	tile.position = half_size
+	tile.polygon = points
+	outline.position = half_size
+	outline.points = points
+
 func _make_button(parent: Control, label_text: String, size: Vector2, position: Vector2) -> Button:
 	var button := Button.new()
 	button.text = label_text
@@ -344,9 +400,8 @@ func _make_button(parent: Control, label_text: String, size: Vector2, position: 
 	button.size = size
 	button.position = position
 	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
-	button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
 	parent.add_child(button)
+	_style_hex_button(button)
 	return button
 
 func _build_mobile_hud() -> void:
@@ -374,6 +429,7 @@ func _build_mobile_hud() -> void:
 	fly_button.text = "DEV-ПОЛЁТ"
 	fly_button.custom_minimum_size = Vector2(210.0, 46.0) * ui_scale
 	fly_button.add_theme_font_size_override("font_size", int(16.0 * ui_scale))
+	_style_hex_button(fly_button)
 	fly_button.pressed.connect(_toggle_dev_flight)
 	top_col.add_child(fly_button)
 

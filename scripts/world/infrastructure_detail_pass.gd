@@ -25,6 +25,8 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 	tire_wear.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shoulders := SurfaceTool.new()
 	shoulders.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var asphalt_seams := SurfaceTool.new()
+	asphalt_seams.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var reflector_transforms: Array[Transform3D] = []
 	var valid_segments := 0
 
@@ -87,6 +89,14 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 			var c1 := start + direction * along1
 			_add_marking_strip(markings, terrain, c0, c1, side, 0.0, 0.045, Color(0.76, 0.61, 0.29, 0.82))
 
+		# Sparse transverse repair seams break up the perfectly uniform road
+		# surface. They are merged into one mesh and sit just above the asphalt.
+		var seam_spacing := 34.0
+		var seam_count := int(distance / seam_spacing)
+		for seam_index in range(1, seam_count + 1):
+			var seam_center := start + direction * (float(seam_index) * seam_spacing)
+			_add_road_seam(asphalt_seams, terrain, seam_center, direction, side, 2.22, 0.035)
+
 		# Roadside delineators stand beyond the shoulder, not on the asphalt edge.
 		var reflector_count := int(distance / REFLECTOR_SPACING)
 		for i in range(1, reflector_count + 1):
@@ -100,8 +110,23 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 	_add_merged_mesh(detail_root, shoulders, "GravelRoadShoulders", Color(0.40, 0.36, 0.29), 0.98, true)
 	_add_merged_mesh(detail_root, tire_wear, "SubtleWheelWear", Color.WHITE, 0.99, true)
 	_add_merged_mesh(detail_root, markings, "WornRoadMarkings", Color.WHITE, 0.94, true)
+	_add_merged_mesh(detail_root, asphalt_seams, "AsphaltRepairSeams", Color(0.25, 0.26, 0.25), 0.98, false)
 	_add_reflectors(detail_root, reflector_transforms)
 	print("[InfrastructureDetailPass] Enhanced road segments: ", valid_segments, "; delineators: ", reflector_transforms.size())
+
+
+static func _add_road_seam(surface: SurfaceTool, terrain: Node, center: Vector2, direction: Vector2, side: Vector2, half_width: float, half_depth: float) -> void:
+	var p0 := center - direction * half_depth - side * half_width
+	var p1 := center + direction * half_depth - side * half_width
+	var p2 := center - direction * half_depth + side * half_width
+	var p3 := center + direction * half_depth + side * half_width
+	var a := _terrain_point(terrain, p0, SURFACE_LIFT + 0.006)
+	var b := _terrain_point(terrain, p1, SURFACE_LIFT + 0.006)
+	var c := _terrain_point(terrain, p2, SURFACE_LIFT + 0.006)
+	var d := _terrain_point(terrain, p3, SURFACE_LIFT + 0.006)
+	var seam_tint := Color(0.29, 0.30, 0.29, 0.82)
+	_add_triangle(surface, a, b, c, seam_tint)
+	_add_triangle(surface, c, b, d, seam_tint)
 
 
 static func _add_surface_strip(surface: SurfaceTool, terrain: Node, center0: Vector2, center1: Vector2, side: Vector2, inner_offset: float, outer_offset: float, tint: Color, lift: float) -> void:

@@ -51,12 +51,19 @@ PLAN = [
     ("world_chest", "realistic wooden storage chest", False),
     ("world_campfire", "realistic stone campfire fire pit", False),
     # Vegetation and rocks.
-    ("tree_oak", "realistic mature oak tree", False),
-    ("tree_pine", "realistic mature pine tree", False),
-    ("grass", "realistic forest grass clump", False),
-    ("fern", "realistic forest fern plant", False),
-    ("shrub", "realistic forest shrub bush", False),
-    ("mossy_rock", "realistic moss covered boulder rock", False),
+    ("tree_oak", "oak tree", False),
+    ("tree_pine", "pine tree", False),
+    ("tree_birch", "birch tree", False),
+    ("tree_dead", "dead tree", False),
+    ("tree_stump", "tree stump", False),
+    ("grass", "forest grass clump", False),
+    ("grass_tall", "tall grass", False),
+    ("fern", "forest fern plant", False),
+    ("shrub", "forest shrub bush", False),
+    ("flower_patch", "wildflower plant cluster", False),
+    ("mossy_rock", "moss covered boulder rock", False),
+    ("rock_large", "large natural boulder rock", False),
+    ("world_log", "fallen tree log", False),
 ]
 
 
@@ -70,40 +77,65 @@ def curl(args: list[str], authenticated: bool = False) -> bytes:
     return result.stdout
 
 
-def search_assets(query: str, animal: bool) -> list[dict]:
-    params = {
-        "q": query,
-        "type": "model",
-        "style": "realistic",
-        "format": "glb",
-        "max_tris": str(MAX_TRIS),
-        "limit": "8",
-        "sort": "relevance",
-    }
+def search_assets(query: str, animal: bool, filename: str) -> list[dict]:
+    # Prefer realistic, rigged and animated assets, but do not return empty
+    # results merely because a suitable CC0 animal has no animation rig.
+    query_aliases = {
+        "wildlife_deer": ["deer", "stag", "doe"],
+        "wildlife_boar": ["wild boar", "boar"],
+        "wildlife_fox": ["red fox", "fox"],
+        "wildlife_wolf": ["grey wolf", "gray wolf", "wolf"],
+    }.get(filename, [query])
+
+    variants: list[dict] = []
     if animal:
-        params["rigged"] = "true"
-        params["animated"] = "true"
-    url = API + "?" + urllib.parse.urlencode(params)
-    payload = json.loads(curl([url], authenticated=True).decode("utf-8"))
-    results = payload.get("results", [])
+        variants.extend([
+            {"style": "realistic", "rigged": "true", "animated": "true"},
+            {"style": "realistic", "rigged": "true"},
+            {"style": "realistic"},
+            {"rigged": "true", "animated": "true"},
+            {"rigged": "true"},
+            {},
+        ])
+    else:
+        variants.extend([{"style": "realistic"}, {}])
 
-    if animal and not results:
-        params.pop("animated", None)
-        url = API + "?" + urllib.parse.urlencode(params)
-        payload = json.loads(curl([url], authenticated=True).decode("utf-8"))
-        results = payload.get("results", [])
-
-    eligible = []
-    for item in results:
-        if item.get("license") != "CC0-1.0":
-            continue
-        if item.get("type") != "model" or not item.get("download"):
-            continue
-        if item.get("match") not in ("strong", "good"):
-            continue
-        eligible.append(item)
-    eligible.sort(key=lambda item: float(item.get("similarity") or 0.0), reverse=True)
-    return eligible
+    seen_ids: set[str] = set()
+    for search_term in query_aliases:
+        for filters in variants:
+            params = {
+                "q": search_term,
+                "type": "model",
+                "format": "glb",
+                "max_tris": str(MAX_TRIS),
+                "limit": "16",
+                "sort": "relevance",
+                **filters,
+            }
+            url = API + "?" + urllib.parse.urlencode(params)
+            try:
+                payload = json.loads(curl([url], authenticated=True).decode("utf-8"))
+            except (subprocess.CalledProcessError, ValueError):
+                continue
+            eligible = []
+            for item in payload.get("results", []):
+                asset_id = str(item.get("id") or item.get("download") or "")
+                if asset_id in seen_ids:
+                    continue
+                seen_ids.add(asset_id)
+                if item.get("license") != "CC0-1.0":
+                    continue
+                if item.get("type") != "model" or not item.get("download"):
+                    continue
+                if item.get("match") not in ("strong", "good"):
+                    continue
+                if not matches_role(filename, item):
+                    continue
+                eligible.append(item)
+            if eligible:
+                eligible.sort(key=lambda item: float(item.get("similarity") or 0.0), reverse=True)
+                return eligible
+    return []
 
 
 # A broad text-search hit is not proof that a model matches its intended role.
@@ -135,6 +167,13 @@ ROLE_TERMS = {
     "fern": (("fern",),),
     "shrub": (("shrub", "bush"),),
     "mossy_rock": (("rock", "boulder"),),
+    "tree_birch": (("birch",),),
+    "tree_dead": (("dead tree", "deadwood"),),
+    "tree_stump": (("stump",),),
+    "grass_tall": (("grass",),),
+    "flower_patch": (("flower", "wildflower"),),
+    "rock_large": (("rock", "boulder"),),
+    "world_log": (("log", "fallen tree"),),
 }
 
 
@@ -179,13 +218,7 @@ def main() -> int:
 
     for filename, query, animal in PLAN:
         try:
-            candidates = search_assets(query, animal)
-        except (subprocess.CalledProcessError, ValueError) as error:
-            print(f"Поиск «{query}» не выполнен: {error}")
-            skipped += 1
-            continue
-
-        candidates = [item for item in candidates if matches_role(filename, item)]
+            candidates = search_assets(query, animal, filename)
         if not candidates:
             print(f"Нет подходящей CC0-модели нужного типа: {query}")
             skipped += 1
@@ -239,8 +272,8 @@ def main() -> int:
     print(f"\nНовых файлов: {downloaded}; пропущено поисков/загрузок: {skipped}.")
     print(f"Папка: {DEST}")
     print(f"Манифест: {manifest_path}")
-    print("После визуальной проверки добавь модели в Git:")
-    print("git add assets/models/3dvalley && git commit -m 'Add selected CC0 3D Valley assets'")
+    print("Для публикации только моделей из манифеста запусти:")
+    print("bash tools/import_and_publish_3dvalley.sh")
     return 0
 
 

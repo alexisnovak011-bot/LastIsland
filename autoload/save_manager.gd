@@ -81,11 +81,12 @@ func save_slot(slot_id: String, payload: Dictionary) -> Error:
 
 func load_slot(slot_id: String) -> Dictionary:
     var path: String = _slot_path(slot_id)
-    if path.is_empty() or not FileAccess.file_exists(path):
+    if path.is_empty():
         EventBus.load_completed.emit(slot_id, false)
         return {}
 
-    var candidate_paths: Array[String] = [path, path + ".bak"]
+    # A backup remains recoverable even when the primary slot is missing.
+    var candidate_paths: Array[String] = [path, path + ".bak", path + ".bak.new"]
     for candidate_path in candidate_paths:
         if not FileAccess.file_exists(candidate_path):
             continue
@@ -117,8 +118,10 @@ func list_slots() -> PackedStringArray:
     directory.list_dir_begin()
     var file_name: String = directory.get_next()
     while not file_name.is_empty():
-        if not directory.current_is_dir() and file_name.ends_with(".json"):
-            slots.append(file_name.trim_suffix(".json"))
+        if not directory.current_is_dir() and (file_name.ends_with(".json") or file_name.ends_with(".json.bak") or file_name.ends_with(".json.bak.new")):
+            var slot_name := file_name.trim_suffix(".json").trim_suffix(".bak").trim_suffix(".new")
+            if not slots.has(slot_name):
+                slots.append(slot_name)
         file_name = directory.get_next()
     directory.list_dir_end()
     slots.sort()
@@ -128,6 +131,11 @@ func delete_slot(slot_id: String) -> Error:
     var path: String = _slot_path(slot_id)
     if path.is_empty():
         return ERR_INVALID_PARAMETER
-    if not FileAccess.file_exists(path):
-        return ERR_FILE_NOT_FOUND
-    return DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+    var removed_any := false
+    for candidate in [path, path + ".bak", path + ".bak.new"]:
+        if FileAccess.file_exists(candidate):
+            var result := DirAccess.remove_absolute(ProjectSettings.globalize_path(candidate))
+            if result != OK:
+                return result
+            removed_any = true
+    return OK if removed_any else ERR_FILE_NOT_FOUND

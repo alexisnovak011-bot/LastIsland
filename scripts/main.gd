@@ -17,6 +17,7 @@ const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
 const PineTreeFactoryScript = preload("res://scripts/world/pine_tree_factory.gd")
 const WorldMapScript = preload("res://scripts/world/world_map_overlay.gd")
+const LifeDirectorScript = preload("res://scripts/world/life_director.gd")
 
 var player: Variant
 var hud: Variant
@@ -67,6 +68,7 @@ var inventory_system: Node
 var crafting_system: Node
 var progression_system: Node
 var performance_manager: Node
+var life_director: Node
 var campfires: Array[Node3D] = []
 var current_biome_id: String = "meadow"
 var weather_is_raining: bool = false
@@ -86,6 +88,7 @@ func _ready() -> void:
 	add_child(network_session)
 	network_session.call("setup", self, player)
 	_spawn_resources()
+	_make_life_director()
 	_update_hud()
 
 func _process(delta: float) -> void:
@@ -256,6 +259,13 @@ func _make_terrain_surface() -> void:
 	chunk_streamer.name = "IslandChunkStreamer"
 	chunk_streamer.set_script(ChunkStreamerScript)
 	add_child(chunk_streamer)
+
+func _make_life_director() -> void:
+    life_director = Node.new()
+    life_director.name = "WorldLifeDirector"
+    life_director.set_script(LifeDirectorScript)
+    add_child(life_director)
+    life_director.call("setup", self, player, chunk_streamer)
 
 func _create_gameplay_systems() -> void:
 	season_manager = SeasonManagerScript.new()

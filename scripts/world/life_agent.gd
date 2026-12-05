@@ -143,6 +143,16 @@ func _physics_process(delta: float) -> void:
         elif agent_kind == "animal" and distance_to_player <= 13.0:
             move_direction = -to_player.normalized()
 
+    # Sound investigation is independent of visual chase range. A gunshot can
+    # attract an infected agent from farther away than its direct sight radius.
+    if agent_kind == "zombie" and move_direction.length_squared() < 0.001 and investigation_timer > 0.0:
+        var to_noise := investigation_position - global_position
+        to_noise.y = 0.0
+        if to_noise.length() > 1.8:
+            move_direction = to_noise.normalized()
+        else:
+            investigation_timer = 0.0
+
     # Short forward probe prevents agents from endlessly pushing into walls,
     # trees and building corners. Side probes choose the clearer escape direction.
     if move_direction.length_squared() > 0.001:

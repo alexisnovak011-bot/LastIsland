@@ -30,8 +30,8 @@ var joystick_origin: Vector2 = Vector2.ZERO
 var dev_vertical: float = 0.0
 var current_stance: int = STANCE_STAND
 var player_collision: CollisionShape3D
-var joystick_base: ColorRect
-var joystick_knob: ColorRect
+var joystick_base: Panel
+var joystick_knob: Panel
 var joystick_center: Vector2 = Vector2.ZERO
 var touch_root: Control
 var figure: Node3D
@@ -564,8 +564,8 @@ func _apply_stance() -> void:
 		figure.position.y = -0.35
 		figure.rotation.z = 0.0
 	else:
-		capsule.height = 0.65
-		player_collision.position.y = 0.325
+		capsule.height = 0.72
+		player_collision.position.y = 0.36
 		figure.position.y = -0.85
 		figure.rotation.z = deg_to_rad(82.0)
 

@@ -184,8 +184,11 @@ static func _add_reflectors(parent: Node3D, transforms: Array[Transform3D]) -> v
 	instance.multimesh = multimesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.72, 0.69, 0.59)
-	material.roughness = 0.72
+	material.roughness = 0.38
 	material.metallic = 0.04
+	material.emission_enabled = true
+	material.emission = Color(0.32, 0.29, 0.20)
+	material.emission_energy_multiplier = 0.18
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)

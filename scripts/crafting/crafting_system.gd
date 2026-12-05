@@ -13,9 +13,12 @@ const RECIPES := {
 }
 var queue: Array[Dictionary] = []
 var active_time := 0.0
+var max_queue_size := 8
 
 func enqueue(recipe_id: String, inventory: Node, workbench_tier: int = 0) -> bool:
-    if not RECIPES.has(recipe_id):
+    if not RECIPES.has(recipe_id) or queue.size() >= max_queue_size:
+        return false
+    if not is_instance_valid(inventory) or not inventory.has_method("has_items") or not inventory.has_method("consume_cost"):
         return false
     var recipe: Dictionary = RECIPES[recipe_id]
     if int(recipe["tier"]) > workbench_tier or not bool(inventory.call("consume_cost", recipe["cost"])):
@@ -24,20 +27,34 @@ func enqueue(recipe_id: String, inventory: Node, workbench_tier: int = 0) -> boo
     return true
 
 func tick(delta: float, inventory: Node) -> void:
-    if queue.is_empty():
+    if queue.is_empty() or not is_instance_valid(inventory) or not inventory.has_method("add_item"):
         return
-    queue[0]["remaining"] = float(queue[0]["remaining"]) - delta
-    if float(queue[0]["remaining"]) <= 0.0:
-        var recipe: Dictionary = RECIPES[str(queue[0]["recipe"])]
-        var output_remaining := int(queue[0].get("output_remaining", recipe["amount"]))
-        var accepted := int(inventory.call("add_item", str(recipe["output"]), output_remaining))
-        output_remaining -= accepted
-        queue[0]["output_remaining"] = output_remaining
+    var remaining_delta := clampf(delta, 0.0, 2.0)
+    var safety_steps := 0
+    while not queue.is_empty() and safety_steps < 4:
+        safety_steps += 1
+        var required_time := maxf(0.0, float(queue[0].get("remaining", 0.0)))
+        if required_time > remaining_delta:
+            queue[0]["remaining"] = required_time - remaining_delta
+            return
+        remaining_delta -= required_time
+        var recipe_id := str(queue[0].get("recipe", ""))
+        if not RECIPES.has(recipe_id):
+            queue.pop_front()
+            continue
+        var recipe: Dictionary = RECIPES[recipe_id]
+        var output_remaining := clampi(int(queue[0].get("output_remaining", recipe["amount"])), 0, int(recipe["amount"]))
+        if output_remaining > 0:
+            var accepted := int(inventory.call("add_item", str(recipe["output"]), output_remaining))
+            output_remaining -= accepted
+            queue[0]["output_remaining"] = output_remaining
         if output_remaining > 0:
             queue[0]["remaining"] = 0.5
             return
-        recipe_completed.emit(str(queue[0]["recipe"]), str(recipe["output"]), int(recipe["amount"]))
+        recipe_completed.emit(recipe_id, str(recipe["output"]), int(recipe["amount"]))
         queue.pop_front()
+        if remaining_delta <= 0.0:
+            return
 
 func serialize() -> Dictionary:
     return {"queue":queue.duplicate(true)}
@@ -45,9 +62,19 @@ func serialize() -> Dictionary:
 func restore(data: Dictionary) -> void:
     queue.clear()
     var saved_queue: Variant = data.get("queue", [])
-    if saved_queue is Array:
-        for entry in saved_queue:
-            if entry is Dictionary and RECIPES.has(str(entry.get("recipe", ""))):
-                var recipe_id := str(entry["recipe"])
-                var recipe: Dictionary = RECIPES[recipe_id]
-                queue.append({"recipe":recipe_id, "remaining":maxf(0.0, float(entry.get("remaining", 0.0))), "output_remaining":maxi(0, int(entry.get("output_remaining", recipe["amount"])))})
+    if not (saved_queue is Array):
+        return
+    for entry in saved_queue:
+        if queue.size() >= max_queue_size:
+            break
+        if not (entry is Dictionary):
+            continue
+        var recipe_id := str(entry.get("recipe", ""))
+        if not RECIPES.has(recipe_id):
+            continue
+        var recipe: Dictionary = RECIPES[recipe_id]
+        var saved_remaining := float(entry.get("remaining", 0.0))
+        if not is_finite(saved_remaining):
+            saved_remaining = float(recipe["time"])
+        var output_remaining := clampi(int(entry.get("output_remaining", recipe["amount"])), 0, int(recipe["amount"]))
+        queue.append({"recipe":recipe_id, "remaining":clampf(saved_remaining, 0.0, 3600.0), "output_remaining":output_remaining})

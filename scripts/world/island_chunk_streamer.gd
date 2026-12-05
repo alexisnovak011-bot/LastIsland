@@ -410,7 +410,34 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var gh := height_at(wx, wz)
         var gbiome := BiomeCatalogScript.biome_at(wx, wz, gh, Vector2(wx, wz).length())
         if gbiome == "forest" or gbiome == "meadow" or gbiome == "swamp" or gbiome == "highlands":
-            var grass_scale := Vector3(rng.randf_range(0.72, 1.28), rng.randf_range(0.62, 1.42), rng.randf_range(0.72, 1.28))
+            # Different ground cover silhouettes by biome: short forest floor,
+            # taller meadow blades, reed-like swamp tufts and compact highland grass.
+            var height_min := 0.62
+            var height_max := 1.42
+            var width_min := 0.72
+            var width_max := 1.28
+            match gbiome:
+                "forest":
+                    height_min = 0.52
+                    height_max = 1.12
+                    width_min = 0.78
+                    width_max = 1.34
+                "meadow":
+                    height_min = 0.92
+                    height_max = 1.72
+                    width_min = 0.68
+                    width_max = 1.18
+                "swamp":
+                    height_min = 1.12
+                    height_max = 1.85
+                    width_min = 0.52
+                    width_max = 0.92
+                "highlands":
+                    height_min = 0.42
+                    height_max = 0.92
+                    width_min = 0.76
+                    width_max = 1.30
+            var grass_scale := Vector3(rng.randf_range(width_min, width_max), rng.randf_range(height_min, height_max), rng.randf_range(width_min, width_max))
             var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(grass_scale)
             grass_transforms.append(Transform3D(grass_basis, Vector3(gx, gh, gz)))
     grass.instance_count = grass_transforms.size()

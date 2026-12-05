@@ -613,6 +613,10 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     rocks.transform_format = MultiMesh.TRANSFORM_3D
     rocks.mesh = rock_mesh
     var rock_transforms: Array[Transform3D] = []
+    var rock_collision_body := StaticBody3D.new()
+    rock_collision_body.name = "RockCollisions"
+    rock_collision_body.collision_layer = 1
+    rock_collision_body.collision_mask = 0
     for i in range(rng.randi_range(2, 4)):
         var rx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var rz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
@@ -622,13 +626,23 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var rbiome := BiomeCatalogScript.biome_at(rwx, rwz, rh, Vector2(rwx, rwz).length())
         if rbiome == "highlands" or rbiome == "coast" or rbiome == "industrial" or (rbiome == "meadow" and i == 0):
             var rock_scale := Vector3(rng.randf_range(0.65, 1.35), rng.randf_range(0.45, 0.9), rng.randf_range(0.65, 1.3))
-            var rock_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(rock_scale)
-            rock_transforms.append(Transform3D(rock_basis, Vector3(rx, rh + 0.38 * rock_scale.y, rz)))
+            var rock_yaw := rng.randf_range(0.0, TAU)
+            var rock_basis := Basis(Vector3.UP, rock_yaw).scaled(rock_scale)
+            var rock_position := Vector3(rx, rh + 0.38 * rock_scale.y, rz)
+            rock_transforms.append(Transform3D(rock_basis, rock_position))
+            var rock_shape := CollisionShape3D.new()
+            var rock_box := BoxShape3D.new()
+            rock_box.size = Vector3(1.65 * rock_scale.x, 0.92 * rock_scale.y, 1.65 * rock_scale.z)
+            rock_shape.shape = rock_box
+            rock_shape.position = rock_position + Vector3(0.0, 0.34 * rock_scale.y, 0.0)
+            rock_shape.rotation.y = rock_yaw
+            rock_collision_body.add_child(rock_shape)
     rocks.instance_count = rock_transforms.size()
     for i in range(rock_transforms.size()):
         rocks.set_instance_transform(i, rock_transforms[i])
     if rocks.instance_count > 0:
-        var rock_instance := MultiMeshInstance3D.new()
+        root.add_child(rock_collision_body)
+        var rock_instance := MultiMeshInstance3D.new();
         rock_instance.name = "Rocks"
         rock_instance.multimesh = rocks
         rock_instance.visibility_range_end = 125.0

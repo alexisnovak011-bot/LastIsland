@@ -10,6 +10,8 @@ var send_clock: float = 0.0
 var send_interval: float = 0.08
 var max_clients: int = 8
 var listen_port: int = 2456
+var _last_remote_positions: Dictionary = {}
+var _last_remote_state_ms: Dictionary = {}
 
 func setup(world_node: Node3D, player_node: CharacterBody3D) -> void:
     world = world_node
@@ -49,6 +51,8 @@ func leave_game() -> void:
     multiplayer.multiplayer_peer = null
     for peer_id in remote_players.keys():
         _remove_remote_player(int(peer_id))
+    _last_remote_positions.clear()
+    _last_remote_state_ms.clear()
     _set_status("Одиночная игра")
 
 func _process(delta: float) -> void:
@@ -77,6 +81,8 @@ func _on_peer_connected(peer_id: int) -> void:
 
 func _on_peer_disconnected(peer_id: int) -> void:
     _remove_remote_player(peer_id)
+    _last_remote_positions.erase(peer_id)
+    _last_remote_state_ms.erase(peer_id)
     if multiplayer.is_server():
         rpc("remove_remote_player", peer_id)
 
@@ -129,12 +135,36 @@ func submit_player_state(pos: Vector3, yaw: float) -> void:
     if not multiplayer.is_server():
         return
     var sender: int = multiplayer.get_remote_sender_id()
+    if sender <= 0 or not _validate_remote_state(sender, pos, yaw):
+        return
     if not remote_players.has(sender):
         _spawn_remote_player(sender)
     var remote: Node3D = remote_players[sender]
+    var safe_yaw: float = wrapf(yaw, -PI, PI)
     if is_instance_valid(remote):
-        remote.call("apply_state", pos, yaw)
-    rpc("receive_player_state", sender, pos, yaw)
+        remote.call("apply_state", pos, safe_yaw)
+    rpc("receive_player_state", sender, pos, safe_yaw)
+
+func _validate_remote_state(peer_id: int, pos: Vector3, yaw: float) -> bool:
+    # Reject NaN/Inf and positions outside the playable island envelope.
+    if not is_finite(pos.x) or not is_finite(pos.y) or not is_finite(pos.z) or not is_finite(yaw):
+        return false
+    if absf(pos.x) > 600.0 or absf(pos.z) > 600.0 or pos.y < -30.0 or pos.y > 180.0:
+        return false
+
+    var now_ms: int = Time.get_ticks_msec()
+    if _last_remote_positions.has(peer_id):
+        var previous_position: Vector3 = _last_remote_positions[peer_id]
+        var previous_ms: int = int(_last_remote_state_ms.get(peer_id, now_ms))
+        var elapsed: float = clampf(float(now_ms - previous_ms) / 1000.0, 0.08, 0.75)
+        # 8 m/s sprint allowance plus latency/dropout tolerance.
+        var maximum_distance: float = 1.25 + 8.0 * elapsed
+        if previous_position.distance_to(pos) > maximum_distance:
+            return false
+
+    _last_remote_positions[peer_id] = pos
+    _last_remote_state_ms[peer_id] = now_ms
+    return true
 
 @rpc("authority", "call_remote", "unreliable")
 func receive_player_state(peer_id: int, pos: Vector3, yaw: float) -> void:

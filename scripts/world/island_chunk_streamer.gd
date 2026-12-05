@@ -553,6 +553,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var rock_mesh := _build_rock_mesh(rng.randi())
     var rock_material := StandardMaterial3D.new()
     rock_material.roughness = 0.96
+    rock_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     rock_material.albedo_texture = load("res://assets/textures/pbr/concrete_albedo.png") as Texture2D
     rock_material.normal_enabled = true
     rock_material.normal_texture = load("res://assets/textures/pbr/concrete_normal.png") as Texture2D
@@ -759,6 +760,7 @@ func _build_rock_mesh(mesh_seed: int) -> ArrayMesh:
         _add_rock_triangle(surface, upper[next], lower[i], lower[next])
         _add_rock_triangle(surface, lower[i], bottom, lower[next])
     surface.generate_normals()
+    surface.generate_tangents()
     return surface.commit()
 
 func _add_rock_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:

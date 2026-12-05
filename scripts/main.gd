@@ -2485,6 +2485,7 @@ func load_game() -> void:
 				inventory_system.set("items", {})
 				for legacy_item in resources.keys():
 					inventory_system.call("add_item", str(legacy_item), int(resources[legacy_item]))
+			_sync_legacy_resources_from_inventory()
 		if is_instance_valid(survival_system):
 			survival_system.call("restore", data.get("survival", {}))
 		if is_instance_valid(progression_system):

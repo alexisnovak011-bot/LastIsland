@@ -10,9 +10,12 @@ const TREE_HEIGHT := 16.0
 const TRUNK_COLLISION_RADIUS := 0.38
 const TRUNK_COLLISION_HEIGHT := 3.2
 
-static func build_mesh(seed_value: int = 1) -> ArrayMesh:
+static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
+	var height_factor := 0.48 if variant == "young" else 1.0
+	var width_factor := 0.62 if variant == "young" else 1.0
+	var tree_height := TREE_HEIGHT * height_factor
 	var result := ArrayMesh.new()
 
 	var bark := SurfaceTool.new()
@@ -23,10 +26,10 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 	for i in range(trunk_levels):
 		var t0 := float(i) / float(trunk_levels)
 		var t1 := float(i + 1) / float(trunk_levels)
-		var y0 := t0 * TREE_HEIGHT
-		var y1 := t1 * TREE_HEIGHT
-		var r0 := lerpf(0.31, 0.055, t0)
-		var r1 := lerpf(0.31, 0.055, t1)
+		var y0 := t0 * tree_height
+		var y1 := t1 * tree_height
+		var r0 := lerpf(0.31, 0.055, t0) * width_factor
+		var r1 := lerpf(0.31, 0.055, t1) * width_factor
 		var c0 := dark_bark.lerp(orange_bark, clampf((t0 - 0.42) * 2.2, 0.0, 1.0))
 		var c1 := dark_bark.lerp(orange_bark, clampf((t1 - 0.42) * 2.2, 0.0, 1.0))
 		_add_tapered_segment(bark, Vector3(0.0, y0, 0.0), Vector3(0.0, y1, 0.0), r0, r1, 9, c0, c1)
@@ -36,7 +39,7 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 	for root_index in range(6):
 		var angle := TAU * float(root_index) / 6.0 + rng.randf_range(-0.12, 0.12)
 		var direction := Vector3(cos(angle), 0.0, sin(angle))
-		var root_end := direction * rng.randf_range(0.72, 1.02) + Vector3(0.0, -0.06, 0.0)
+		var root_end := direction * rng.randf_range(0.72, 1.02) * width_factor + Vector3(0.0, -0.06, 0.0)
 		_add_tapered_segment(bark, Vector3(0.0, 0.22, 0.0), root_end, 0.19, 0.035, 5, dark_bark, dark_bark.darkened(0.12))
 
 	# Dense, irregular branch whorls create a real crown silhouette.
@@ -55,16 +58,17 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 		Color(0.16, 0.31, 0.16)
 	]
 	for level in range(whorl_heights.size()):
+		var whorl_y := whorl_heights[level] * height_factor
 		var branch_count := 7 if level < 7 else 5
 		for branch_index in range(branch_count):
 			var angle := TAU * float(branch_index) / float(branch_count)
 			angle += float(level) * 0.57 + rng.randf_range(-0.25, 0.25)
 			var radial := Vector3(cos(angle), 0.0, sin(angle))
-			var start := Vector3(0.0, whorl_heights[level], 0.0)
-			var length: float = whorl_lengths[level] * rng.randf_range(0.86, 1.10)
-			var rise := 0.42 if level < 2 else 0.18
-			var finish: Vector3 = radial * length + Vector3(0.0, whorl_heights[level] + rise, 0.0)
-			var branch_radius := lerpf(0.11, 0.035, float(level) / 7.0)
+			var start := Vector3(0.0, whorl_y, 0.0)
+			var length: float = whorl_lengths[level] * width_factor * rng.randf_range(0.86, 1.10)
+			var rise := (0.42 if level < 2 else 0.18) * height_factor
+			var finish: Vector3 = radial * length + Vector3(0.0, whorl_y + rise, 0.0)
+			var branch_radius := lerpf(0.11, 0.035, float(level) / 7.0) * width_factor
 			_add_tapered_segment(bark, start, finish, branch_radius, 0.018, 6, orange_bark, dark_bark.lerp(orange_bark, 0.55))
 
 			var branch_axis: Vector3 = (finish - start).normalized()
@@ -78,7 +82,7 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 			for cluster in range(5):
 				var along := 0.24 + float(cluster) * 0.17
 				var center := start.lerp(finish, along)
-				var pad_scale := 1.0 - float(level) * 0.045
+				var pad_scale := (1.0 - float(level) * 0.045) * width_factor
 				for spray in range(5):
 					var fan_angle := TAU * float(spray) / 5.0 + rng.randf_range(-0.22, 0.22)
 					var fan_dir := (radial * 0.55 + side * cos(fan_angle) * 0.72 + up_axis * (0.25 + sin(fan_angle) * 0.62)).normalized()
@@ -112,7 +116,7 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 				_add_tapered_segment(foliage, tip_center, tip_center + tip_dir * rng.randf_range(0.28, 0.46), 0.055, 0.003, 4, tip_color.darkened(0.08), tip_color)
 
 	# A narrow central leader keeps the characteristic pointed young-to-middle-aged top.
-	_add_tapered_segment(bark, Vector3(0.0, 13.0, 0.0), Vector3(0.0, TREE_HEIGHT, 0.0), 0.075, 0.012, 6, orange_bark, orange_bark)
+	_add_tapered_segment(bark, Vector3(0.0, 13.0 * height_factor, 0.0), Vector3(0.0, tree_height, 0.0), 0.075 * width_factor, 0.012 * width_factor, 6, orange_bark, orange_bark)
 
 	var bark_material := ShaderMaterial.new()
 	bark_material.shader = BARK_SHADER
@@ -142,10 +146,11 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 	return result
 
 
-static func make_trunk_collision() -> Shape3D:
+static func make_trunk_collision(variant: String = "adult") -> Shape3D:
+	var factor := 0.48 if variant == "young" else 1.0
 	var shape := CylinderShape3D.new()
-	shape.radius = TRUNK_COLLISION_RADIUS
-	shape.height = TRUNK_COLLISION_HEIGHT
+	shape.radius = TRUNK_COLLISION_RADIUS * factor
+	shape.height = TRUNK_COLLISION_HEIGHT * factor
 	return shape
 
 

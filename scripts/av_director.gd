@@ -7,7 +7,7 @@ const THUNDER: AudioStream = preload("res://assets/audio/thunder.wav")
 
 var world: Node3D
 var weather_clock: float = 0.0
-var weather_duration: float = 105.0
+var weather_duration: float = 240.0
 var weather_index: int = 0
 var weather_names: Array[String] = ["Ясно", "Дождь", "Песчаная мгла", "Густой туман", "Гроза"]
 var ambience: AudioStreamPlayer
@@ -21,8 +21,8 @@ var weather_label: Label
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var lightning_clock: float = 0.0
 var lightning_flash: float = 0.0
-var lightning_phase: int = 0
 var weather_cloudiness: float = 0.0
+var weather_cloudiness_target: float = 0.0
 var target_fog_density: float = 0.0019
 var target_fog_color: Color = Color(0.43, 0.48, 0.49)
 var target_contrast: float = 1.08
@@ -51,6 +51,7 @@ func _process(delta: float) -> void:
         _apply_weather(next_weather)
         weather_duration = rng.randf_range(210.0, 390.0)
     var blend: float = 1.0 - exp(-delta * 0.24)
+    weather_cloudiness = lerpf(weather_cloudiness, weather_cloudiness_target, blend)
     if is_instance_valid(world):
         var env_node: WorldEnvironment = world.get_node_or_null("WorldEnvironment") as WorldEnvironment
         if env_node != null and env_node.environment != null:
@@ -289,7 +290,6 @@ func _apply_weather(index: int) -> void:
 
 func _flash_lightning() -> void:
     lightning_flash = 0.34
-    lightning_phase += 1
     lightning.light_energy = 6.5
     thunder_player.stop()
     thunder_player.play()

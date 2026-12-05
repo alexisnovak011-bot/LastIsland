@@ -1017,7 +1017,7 @@ func _add_rock_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3
     surface.set_color(face_color.darkened(0.025))
     surface.add_vertex(c)
 
-# A single low-poly tuft contains three crossed, tapered blades. Each tuft is
+# A single low-poly tuft contains five crossed, tapered blades. Each tuft is
 # one mesh and the whole field remains one MultiMesh draw call per chunk.
 func _build_grass_tuft_mesh(base_color: Color) -> ArrayMesh:
     var grass_shader := Shader.new()

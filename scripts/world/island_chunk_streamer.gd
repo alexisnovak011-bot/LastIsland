@@ -252,11 +252,11 @@ func _apply_quality_to_chunk(chunk: Node3D) -> void:
                 geometry.visibility_range_end = 42.0 if quality_tier == 0 else (78.0 if quality_tier == 2 else 62.0)
             "Rocks":
                 geometry.visibility_range_end = rock_distance
-            "TreeTrunks", "ScotsPinesAdult", "ScotsPinesYoung", "BirchTrees", "OakTrees":
+            "TreeTrunks", "ScotsPinesAdult", "ScotsPinesYoung", "BirchTrees", "OakTrees", "SpruceTrees":
                 # Tree MultiMeshes cover whole chunks; distance culling based on the
                 # chunk origin can hide nearby instances at chunk boundaries.
                 geometry.visibility_range_end = 0.0
-                if geometry.name == "BirchTrees" or geometry.name == "OakTrees" or geometry.name == "ScotsPinesAdult" or geometry.name == "ScotsPinesYoung":
+                if geometry.name == "BirchTrees" or geometry.name == "OakTrees" or geometry.name == "ScotsPinesAdult" or geometry.name == "ScotsPinesYoung" or geometry.name == "SpruceTrees":
                     geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             _:
                 if String(geometry.name).begins_with("TreeCanopy"):

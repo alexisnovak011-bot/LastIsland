@@ -617,10 +617,10 @@ func _add_fallen_logs(root: Node3D, rng: RandomNumberGenerator) -> void:
         var log_instance := FallenLogScene.instantiate() as Node3D
         if log_instance == null:
             continue
-        ModelScaleStandardsScript.fit_longest_dimension(log_instance, rng.randf_range(3.8, 5.4))
         log_instance.name = "FallenLog"
         log_instance.rotation = Vector3(rng.randf_range(-0.035, 0.035), rng.randf_range(0.0, TAU), rng.randf_range(-0.035, 0.035))
         log_instance.position = Vector3(lx, ground_y + 0.08, lz)
+        ModelScaleStandardsScript.fit_longest_dimension(log_instance, rng.randf_range(3.8, 5.4))
         root.add_child(log_instance)
 
 # Each deciduous species uses one shared mesh and one MultiMesh per chunk.

@@ -28,6 +28,8 @@ func _build_model() -> void:
     root_visual = Node3D.new()
     root_visual.name = "CustomSurvivor"
     add_child(root_visual)
+    # Match the 1.80 m CharacterBody capsule while keeping natural adult proportions.
+    root_visual.scale = Vector3(1.0, 0.90, 1.0)
 
     var skin := _material(Color(0.49, 0.34, 0.25), 0.94)
     cloth_material = _material(Color(0.19, 0.24, 0.20), 0.98)

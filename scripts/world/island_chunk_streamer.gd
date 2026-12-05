@@ -403,11 +403,22 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var wz := root.position.z + lz
         var h := height_at(wx, wz)
         var biome := BiomeCatalogScript.biome_at(wx, wz, h, Vector2(wx, wz).length())
+        # Avoid placing trunks on very steep ground where the tree can visibly float or bury its roots.
+        var slope_x := absf(height_at(wx + 1.5, wz) - height_at(wx - 1.5, wz)) / 3.0
+        var slope_z := absf(height_at(wx, wz + 1.5) - height_at(wx, wz - 1.5)) / 3.0
+        var slope_strength := Vector2(slope_x, slope_z).length()
+        if slope_strength > 0.78:
+            continue
+        # A low-frequency patch field creates clearings and denser forest pockets instead of an even grid.
+        var forest_patch := 0.5 + 0.25 * sin(wx * 0.045 + wz * 0.018) + 0.25 * cos(wz * 0.037 - wx * 0.021)
+        if biome == "forest" and forest_patch < 0.18:
+            continue
         if biome == "forest" or (biome == "swamp" and rng.randf() < 0.18) or (biome == "meadow" and rng.randf() < 0.045):
             var candidate_position := Vector2(lx, lz)
             var spacing_ok := true
+            var minimum_tree_spacing := lerpf(5.4, 2.9, clampf(forest_patch, 0.0, 1.0)) if biome == "forest" else 4.2
             for accepted_position in accepted_tree_positions:
-                if candidate_position.distance_to(accepted_position) < 3.8:
+                if candidate_position.distance_to(accepted_position) < minimum_tree_spacing:
                     spacing_ok = false
                     break
             if not spacing_ok:

@@ -315,6 +315,7 @@ func _make_button(parent: Control, label_text: String, size: Vector2, position: 
 	var button := Button.new()
 	button.text = label_text
 	button.custom_minimum_size = size
+	button.size = size
 	button.position = position
 	button.add_theme_font_size_override("font_size", 17)
 	button.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
@@ -446,10 +447,10 @@ func _input(event: InputEvent) -> void:
 			# is reserved for camera look. Action buttons occupy the bottom-right.
 			if touch.position.x < screen.x * 0.40 and touch.position.y > screen.y * 0.52 and joystick_finger == -1:
 				joystick_finger = touch.index
-				joystick_origin = joystick_center
+				joystick_origin = touch.position
 				joystick_vector = Vector2.ZERO
 				_update_joystick_visual()
-			elif touch.position.x > screen.x * 0.40 and touch.position.y < screen.y * 0.66 and camera_finger == -1:
+			elif touch.position.x > screen.x * 0.40 and touch.position.y < screen.y * 0.78 and not (touch.position.x > screen.x * 0.70 and touch.position.y > screen.y * 0.70) and camera_finger == -1:
 				camera_finger = touch.index
 				camera_last_position = touch.position
 		else:

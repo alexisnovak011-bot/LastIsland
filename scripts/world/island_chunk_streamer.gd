@@ -391,6 +391,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var tree_positions: Array[Vector3] = []
     var birch_positions: Array[Vector3] = []
     var oak_positions: Array[Vector3] = []
+    var accepted_tree_positions: Array[Vector2] = []
     # Forest density scales with the selected Android quality tier.
     # MultiMesh keeps foliage draw calls batched while trunk colliders remain per tree.
     var tree_sample_count := 28 if quality_tier == 0 else (40 if quality_tier == 1 else 48)
@@ -401,17 +402,27 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var wz := root.position.z + lz
         var h := height_at(wx, wz)
         var biome := BiomeCatalogScript.biome_at(wx, wz, h, Vector2(wx, wz).length())
-        if biome == "forest":
-            var species_roll := rng.randf()
+        if biome == "forest" or (biome == "swamp" and i < 2) or (biome == "meadow" and i < 1):
+            var candidate_position := Vector2(lx, lz)
+            var spacing_ok := true
+            for accepted_position in accepted_tree_positions:
+                if candidate_position.distance_to(accepted_position) < 2.8:
+                    spacing_ok = false
+                    break
+            if not spacing_ok:
+                continue
+            accepted_tree_positions.append(candidate_position)
             var tree_pos := Vector3(lx, h, lz)
-            if species_roll < 0.22:
-                birch_positions.append(tree_pos)
-            elif species_roll < 0.42:
-                oak_positions.append(tree_pos)
+            if biome == "forest":
+                var species_roll := rng.randf()
+                if species_roll < 0.22:
+                    birch_positions.append(tree_pos)
+                elif species_roll < 0.42:
+                    oak_positions.append(tree_pos)
+                else:
+                    tree_positions.append(tree_pos)
             else:
                 tree_positions.append(tree_pos)
-        elif (biome == "swamp" and i < 2) or (biome == "meadow" and i < 1):
-            tree_positions.append(Vector3(lx, h, lz))
 
     # Real Scots pine geometry is generated once per chunk and instanced through
     # one MultiMesh. This replaces the old trunk + three sphere-canopy impostor.

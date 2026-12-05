@@ -26,6 +26,9 @@ var hunger_bar: ProgressBar
 var thirst_bar: ProgressBar
 var stamina_bar: ProgressBar
 var stats_label: Label
+var fps_label: Label
+var _fps_sample_time: float = 0.0
+var _fps_sample_frames: int = 0
 var ammo_label: Label
 var toast_label: Label
 var utility_panel: PanelContainer
@@ -66,6 +69,10 @@ var _pending_effects: float = 0.9
 var _pending_ambience: float = 0.65
 var _pending_gyro: bool = false
 var _pending_gyro_sensitivity: float = 1.0
+var _minimap_refresh_clock: float = 0.0
+var flight_up_pressed: bool = false
+var flight_down_pressed: bool = false
+var developer_flight_active: bool = false
 
 func setup(world_node: Node, player_node: CharacterBody3D) -> void:
     world = world_node
@@ -100,6 +107,14 @@ func _build_ui() -> void:
     stats_label.add_theme_constant_override("shadow_offset_x", 1)
     stats_label.add_theme_constant_override("shadow_offset_y", 1)
     top.add_child(stats_label)
+    fps_label = Label.new()
+    fps_label.add_theme_font_size_override("font_size", 14)
+    fps_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.62))
+    fps_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+    fps_label.add_theme_constant_override("shadow_offset_x", 1)
+    fps_label.add_theme_constant_override("shadow_offset_y", 1)
+    fps_label.text = "FPS: --.-  |  --.- ms"
+    top.add_child(fps_label)
 
     ammo_label = Label.new()
     ammo_label.name = "Ammo"
@@ -139,6 +154,12 @@ func _build_ui() -> void:
     _button("НАСТРОЙКИ", Vector2(1, 0), Vector2(-276, 62), Vector2(92, 42), "settings", 11)
     _button("ОНЛАЙН", Vector2(1, 0), Vector2(-365, 62), Vector2(82, 42), "network", 11)
     _button("РЮКЗАК", Vector2(0, 0), Vector2(18, 116), Vector2(92, 40), "inventory", 11)
+    _button("КАРТА", Vector2(0, 0), Vector2(18, 162), Vector2(92, 40), "map", 11)
+    _button("ПОЛЁТ DEV", Vector2(0, 0), Vector2(18, 208), Vector2(112, 40), "dev_flight", 11, Color(0.12, 0.22, 0.30, 0.92))
+    _button("ВВЕРХ", Vector2(0, 0), Vector2(18, 254), Vector2(76, 40), "flight_up", 11)
+    _button("ВНИЗ", Vector2(0, 0), Vector2(100, 254), Vector2(76, 40), "flight_down", 11)
+    _buttons["flight_up"].hide()
+    _buttons["flight_down"].hide()
     _button("ГОТОВО", Vector2(0.5, 0), Vector2(-54, 18), Vector2(108, 44), "hud_done", 13)
     edit_done_button = _buttons.get("hud_done")
     edit_done_button.hide()
@@ -188,7 +209,7 @@ func _build_ui() -> void:
     _panel_button(craft_box, "Костёр — 8 дерева + 4 камня", func(): world.craft("campfire"))
     _panel_button(craft_box, "Патроны — 2 металлолома", func(): world.craft("ammo_bundle"))
     _panel_button(craft_box, "Укреплённая стена — уровень 2", func(): world.craft("reinforced_wall"))
-    _panel_button(craft_box, "Тёплая куртка — 3 шкуры + 5 ткани", func(): world.craft("warm_jacket"))
+    _panel_button(craft_box, "Тёплая куртка — 3 металла + 5 ткани", func(): world.craft("warm_jacket"))
     _panel_button(craft_box, "Починить ближайшую стену", world.repair_nearest)
     _panel_button(craft_box, "Назад", func(): craft_panel.hide(); utility_panel.show())
     craft_panel.visible = false
@@ -229,8 +250,8 @@ func _build_inventory_panel() -> void:
     grid.add_theme_constant_override("h_separation", 8)
     grid.add_theme_constant_override("v_separation", 8)
     box.add_child(grid)
-    var item_names: Array[String] = ["wood", "stone", "berries", "water", "medkit", "scrap", "rifle_ammo", "pistol_ammo", "shells", "meat", "hide", "cloth", "herbs", "bandage", "stone_axe", "campfire", "reinforced_wall", "warm_jacket"]
-    var labels: Dictionary = {"wood": "Дерево", "stone": "Камень", "berries": "Ягоды", "water": "Вода", "medkit": "Аптечки", "scrap": "Металл", "rifle_ammo": "Патроны винт.", "pistol_ammo": "Патроны пист.", "shells": "Дробь", "meat": "Мясо", "hide": "Шкура", "cloth": "Ткань", "herbs": "Травы", "bandage": "Бинт", "stone_axe": "Топор", "campfire": "Костёр", "reinforced_wall": "Стена+", "warm_jacket": "Куртка"}
+    var item_names: Array[String] = ["wood", "stone", "berries", "water", "medkit", "scrap", "rifle_ammo", "pistol_ammo", "shells", "cloth", "herbs", "bandage", "stone_axe", "campfire", "reinforced_wall", "warm_jacket"]
+    var labels: Dictionary = {"wood": "Дерево", "stone": "Камень", "berries": "Ягоды", "water": "Вода", "medkit": "Аптечки", "scrap": "Металл", "rifle_ammo": "Патроны винт.", "pistol_ammo": "Патроны пист.", "shells": "Дробь", "cloth": "Ткань", "herbs": "Травы", "bandage": "Бинт", "stone_axe": "Топор", "campfire": "Костёр", "reinforced_wall": "Стена+", "warm_jacket": "Куртка"}
     for item in item_names:
         var cell := Button.new()
         cell.custom_minimum_size = Vector2(102, 54)
@@ -242,8 +263,6 @@ func _build_inventory_panel() -> void:
             cell.pressed.connect(world.use_medkit)
         elif item == "berries":
             cell.pressed.connect(world.consume_berries)
-        elif item == "meat":
-            cell.pressed.connect(world.consume_meat)
         elif item == "bandage":
             cell.pressed.connect(world.use_bandage)
         elif item == "stone_axe":
@@ -260,6 +279,15 @@ func _build_inventory_panel() -> void:
     _panel_button(box, "Закрыть", func(): inventory_panel.hide())
     inventory_panel.hide()
     add_child(inventory_panel)
+
+func close_world_panels() -> void:
+    utility_panel.hide()
+    settings_panel.hide()
+    craft_panel.hide()
+    game_over_panel.hide()
+    network_panel.hide()
+    inventory_panel.hide()
+    utility_open = false
 
 func _layout_ui() -> void:
     if is_instance_valid(toast_label):
@@ -354,6 +382,14 @@ func _button(caption: String, anchor: Vector2, offset: Vector2, button_size: Vec
         "switch_weapon": b.pressed.connect(func(): switch_weapon_just_pressed = true)
         "network": b.pressed.connect(func(): network_panel.visible = not network_panel.visible; inventory_panel.hide(); utility_panel.hide(); craft_panel.hide(); settings_panel.hide())
         "inventory": b.pressed.connect(func(): inventory_panel.visible = not inventory_panel.visible; network_panel.hide(); utility_panel.hide(); craft_panel.hide(); settings_panel.hide())
+        "map": b.pressed.connect(world.toggle_world_map)
+        "dev_flight": b.pressed.connect(world.toggle_developer_flight)
+        "flight_up":
+            b.button_down.connect(func(): flight_up_pressed = true)
+            b.button_up.connect(func(): flight_up_pressed = false)
+        "flight_down":
+            b.button_down.connect(func(): flight_down_pressed = true)
+            b.button_up.connect(func(): flight_down_pressed = false)
         "settings": b.pressed.connect(_toggle_settings)
         "hud_done": b.pressed.connect(_finish_hud_edit)
         "aim": b.pressed.connect(_toggle_aim)
@@ -714,8 +750,28 @@ func set_camera_mode(first_person: bool) -> void:
     if is_instance_valid(camera_button):
         camera_button.text = "1-Е ЛИЦО" if first_person else "3-Е ЛИЦО"
 
+func set_developer_flight(enabled: bool) -> void:
+    developer_flight_active = enabled
+    var toggle_button: Button = _buttons.get("dev_flight")
+    var up_button: Button = _buttons.get("flight_up")
+    var down_button: Button = _buttons.get("flight_down")
+    if is_instance_valid(toggle_button):
+        toggle_button.text = "ВЫХОД DEV" if enabled else "ПОЛЁТ DEV"
+    if is_instance_valid(up_button):
+        up_button.visible = enabled
+    if is_instance_valid(down_button):
+        down_button.visible = enabled
+    flight_up_pressed = false
+    flight_down_pressed = false
+    if is_instance_valid(toast_label):
+        toast_label.text = "РЕЖИМ РАЗРАБОТЧИКА: СВОБОДНЫЙ ПОЛЁТ" if enabled else "ОБЫЧНЫЙ РЕЖИМ"
+
 func _is_action_zone(point: Vector2) -> bool:
     # Do not let the global touch recognizer steal touches intended for HUD buttons or menus.
+    for action in ["dev_flight", "flight_up", "flight_down"]:
+        var control: Button = _buttons.get(action)
+        if is_instance_valid(control) and control.visible and control.get_global_rect().has_point(point):
+            return true
     if (is_instance_valid(settings_panel) and settings_panel.visible and settings_panel.get_global_rect().has_point(point)) or (is_instance_valid(utility_panel) and utility_panel.visible and utility_panel.get_global_rect().has_point(point)) or (is_instance_valid(craft_panel) and craft_panel.visible and craft_panel.get_global_rect().has_point(point)) or (is_instance_valid(network_panel) and network_panel.visible and network_panel.get_global_rect().has_point(point)) or (is_instance_valid(inventory_panel) and inventory_panel.visible and inventory_panel.get_global_rect().has_point(point)):
         return true
     var right_cluster := point.x > size.x - 520.0 and point.y > size.y - 330.0
@@ -723,7 +779,63 @@ func _is_action_zone(point: Vector2) -> bool:
     var sprint_control := point.x > 174.0 and point.x < 286.0 and point.y > size.y - 112.0
     return right_cluster or top_controls or sprint_control
 
+func _process(delta: float) -> void:
+    # Measure real frame pacing; the 30/45/60/90/120 setting is only a cap.
+    _fps_sample_time += delta
+    _fps_sample_frames += 1
+    if _fps_sample_time >= 0.4:
+        var measured_fps := float(_fps_sample_frames) / maxf(_fps_sample_time, 0.001)
+        var frame_ms := _fps_sample_time * 1000.0 / float(maxi(_fps_sample_frames, 1))
+        if is_instance_valid(fps_label):
+            fps_label.text = "FPS: %.1f  |  %.1f ms" % [measured_fps, frame_ms]
+            var fps_color := Color(0.45, 0.95, 0.58) if measured_fps >= 50.0 else (Color(1.0, 0.78, 0.28) if measured_fps >= 30.0 else Color(1.0, 0.32, 0.28))
+            fps_label.add_theme_color_override("font_color", fps_color)
+        _fps_sample_time = 0.0
+        _fps_sample_frames = 0
+    _minimap_refresh_clock += delta
+    if _minimap_refresh_clock >= 0.12:
+        _minimap_refresh_clock = 0.0
+        queue_redraw()
+
+func _draw_minimap() -> void:
+    if not is_instance_valid(world) or not is_instance_valid(player):
+        return
+    var radius := 64.0
+    var center := Vector2(size.x - radius - 18.0, 205.0)
+    var world_radius := 250.0
+    var map_scale := radius / world_radius
+    draw_circle(center + Vector2(0, 3), radius + 3.0, Color(0.0, 0.0, 0.0, 0.48))
+    draw_circle(center, radius, Color(0.10, 0.17, 0.13, 0.94))
+    draw_arc(center, radius, 0.0, TAU, 64, Color(0.78, 0.84, 0.70, 0.92), 2.0)
+    for ring in range(1, 4):
+        draw_arc(center, radius * float(ring) / 4.0, 0.0, TAU, 48, Color(0.72, 0.80, 0.68, 0.20), 1.0)
+    draw_line(center + Vector2(-radius, 0), center + Vector2(radius, 0), Color(0.72, 0.80, 0.68, 0.16), 1.0)
+    draw_line(center + Vector2(0, -radius), center + Vector2(0, radius), Color(0.72, 0.80, 0.68, 0.16), 1.0)
+
+    var player_position := Vector2(player.global_position.x, player.global_position.z)
+    # The eight fixed landmarks use the same deterministic coordinates as the island generator.
+    for i in range(8):
+        var angle := TAU * float(i) / 8.0 + 0.22
+        var landmark_radius := 135.0 + float((i * 73) % 195)
+        var px := 260.0 if i == 7 else cos(angle) * landmark_radius
+        var pz := 130.0 if i == 7 else sin(angle) * landmark_radius
+        var relative := Vector2(px, pz) - player_position
+        var map_offset := Vector2(relative.x, -relative.y) * map_scale
+        if map_offset.length() <= radius - 7.0:
+            draw_circle(center + map_offset, 3.5, Color(0.96, 0.70, 0.30, 0.96))
+
+    # Player remains centered; the arrow shows facing direction while the map stays north-up.
+    var heading := Vector2(sin(player.rotation.y), -cos(player.rotation.y))
+    var tip := center + heading * 13.0
+    var left := center + heading.rotated(2.45) * 9.0
+    var right := center + heading.rotated(-2.45) * 9.0
+    draw_colored_polygon(PackedVector2Array([tip, left, right]), Color(0.34, 1.0, 0.72))
+    draw_circle(center, 4.0, Color(0.95, 1.0, 0.90))
+    draw_string(ThemeDB.fallback_font, center + Vector2(-4, -radius + 14), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.96, 0.84))
+    draw_string(ThemeDB.fallback_font, center + Vector2(-23, radius + 15), "МИНИ-КАРТА", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.96, 0.84))
+
 func _draw() -> void:
+    _draw_minimap()
     var base_center := Vector2(112.0, size.y - 126.0)
     draw_circle(base_center, 65.0, Color(0.015, 0.025, 0.03, 0.28))
     draw_arc(base_center, 65.0, 0.0, TAU, 48, Color(0.78, 0.84, 0.78, 0.48), 2.0)

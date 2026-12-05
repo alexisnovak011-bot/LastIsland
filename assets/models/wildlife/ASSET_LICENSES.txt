@@ -1,9 +1,0 @@
-Wildlife models bundled in this folder:
-- corgi.glb — Gobkit "Corgi"
-- duck.glb — Gobkit "Duck"
-- bat.glb — Gobkit "Bat"
-
-Source: https://github.com/Ariescar/gobkit-free-assets
-License: CC0 1.0 Universal (public domain dedication).
-The source repository's README and LICENSE state that these standalone GLB models may be used in personal and commercial projects without attribution.
-Original model metadata is retained inside each GLB.

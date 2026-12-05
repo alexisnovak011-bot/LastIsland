@@ -43,6 +43,19 @@ static func fit_dimensions(root: Node3D, target_size: Vector3) -> Vector3:
     root.position -= Vector3(bounds.position.x * factor.x, bounds.position.y * factor.y, bounds.position.z * factor.z)
     return factor
 
+# Fits an asset inside a maximum bounding box without stretching its proportions.
+# Returns the final measured dimensions after applying one uniform scale factor.
+static func fit_within_dimensions(root: Node3D, target_size: Vector3) -> Vector3:
+    var bounds := measure_bounds(root)
+    if bounds.size.x <= 0.001 or bounds.size.y <= 0.001 or bounds.size.z <= 0.001:
+        return Vector3.ZERO
+    if target_size.x <= 0.0 or target_size.y <= 0.0 or target_size.z <= 0.0:
+        return bounds.size
+    var factor := minf(target_size.x / bounds.size.x, minf(target_size.y / bounds.size.y, target_size.z / bounds.size.z))
+    root.scale *= Vector3.ONE * factor
+    root.position -= bounds.position * factor
+    return bounds.size * factor
+
 static func fit_longest_dimension(root: Node3D, target_length: float) -> float:
     var bounds := measure_bounds(root)
     var longest := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))

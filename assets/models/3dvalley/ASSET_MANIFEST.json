@@ -1,0 +1,366 @@
+{
+  "provider": "3D Valley",
+  "license_policy": "CC0-1.0 only",
+  "assets": [
+    {
+      "file": "player_survivor.glb",
+      "id": "qt:toonshootergamekit.Character_Soldier",
+      "name": "Character Soldier",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.561,
+        2.197,
+        2.334
+      ],
+      "tris": 20725,
+      "match": "strong",
+      "similarity": 0.74,
+      "source": "quaternius"
+    },
+    {
+      "file": "weapon_rifle.glb",
+      "id": "ph:bolt_action_rifle_7_62",
+      "name": "Bolt Action Rifle 7.62",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.231,
+        0.205,
+        0.067
+      ],
+      "tris": 19985,
+      "match": "good",
+      "similarity": 0.73,
+      "source": "polyhaven"
+    },
+    {
+      "file": "weapon_pistol.glb",
+      "id": "ph:service_pistol",
+      "name": "Service Pistol",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.302,
+        0.281,
+        0.032
+      ],
+      "tris": 27548,
+      "match": "good",
+      "similarity": 0.69,
+      "source": "polyhaven"
+    },
+    {
+      "file": "weapon_shotgun.glb",
+      "id": "qt:survival.Shotgun_2",
+      "name": "Shotgun 2",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.936,
+        0.152,
+        0.04
+      ],
+      "tris": 978,
+      "match": "good",
+      "similarity": 0.74,
+      "source": "quaternius"
+    },
+    {
+      "file": "world_house.glb",
+      "id": "qt:medievalvillage.House_4",
+      "name": "House 4",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.937,
+        1.073,
+        2.124
+      ],
+      "tris": 3024,
+      "match": "good",
+      "similarity": 0.71,
+      "source": "quaternius"
+    },
+    {
+      "file": "world_suv.glb",
+      "id": "kn:toy-car-kit.vehicle-suv",
+      "name": "Vehicle Suv",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.525,
+        0.505,
+        0.875
+      ],
+      "tris": 1110,
+      "match": "good",
+      "similarity": 0.73,
+      "source": "kenney"
+    },
+    {
+      "file": "world_ambulance.glb",
+      "id": "kn:car-kit.ambulance",
+      "name": "Ambulance",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.5,
+        1.8,
+        3.25
+      ],
+      "tris": 2804,
+      "match": "strong",
+      "similarity": 0.75,
+      "source": "kenney"
+    },
+    {
+      "file": "world_barrel.glb",
+      "id": "ph:barrel_stove",
+      "name": "Barrel Stove",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.593,
+        0.856,
+        0.593
+      ],
+      "tris": 9216,
+      "match": "strong",
+      "similarity": 0.8,
+      "source": "polyhaven"
+    },
+    {
+      "file": "world_crate.glb",
+      "id": "ph:wooden_military_crate",
+      "name": "Wooden Military Crate",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.242,
+        0.465,
+        0.52
+      ],
+      "tris": 22986,
+      "match": "strong",
+      "similarity": 0.8,
+      "source": "polyhaven"
+    },
+    {
+      "file": "world_chest.glb",
+      "id": "ph:metal_tool_chest",
+      "name": "Metal Tool Chest",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.685,
+        0.652,
+        0.407
+      ],
+      "tris": 13360,
+      "match": "strong",
+      "similarity": 0.77,
+      "source": "polyhaven"
+    },
+    {
+      "file": "world_campfire.glb",
+      "id": "ph:stone_fire_pit",
+      "name": "Stone Fire Pit",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.448,
+        0.388,
+        1.433
+      ],
+      "tris": 3887,
+      "match": "strong",
+      "similarity": 0.83,
+      "source": "polyhaven"
+    },
+    {
+      "file": "tree_oak.glb",
+      "id": "kn:nature-kit.tree_oak_fall",
+      "name": "Tree Oak Fall",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.641,
+        1.226,
+        0.74
+      ],
+      "tris": 196,
+      "match": "strong",
+      "similarity": 0.77,
+      "source": "kenney"
+    },
+    {
+      "file": "tree_pine.glb",
+      "id": "qt:ultimatenature.PineTree_Autumn_2",
+      "name": "Pine Tree Autumn 2",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.797,
+        3.565,
+        1.958
+      ],
+      "tris": 1684,
+      "match": "strong",
+      "similarity": 0.79,
+      "source": "quaternius"
+    },
+    {
+      "file": "tree_birch.glb",
+      "id": "qt:ultimatenature.BirchTree_Autumn_2",
+      "name": "Birch Tree Autumn 2",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.469,
+        4.031,
+        1.693
+      ],
+      "tris": 1566,
+      "match": "strong",
+      "similarity": 0.79,
+      "source": "quaternius"
+    },
+    {
+      "file": "tree_dead.glb",
+      "id": "qt:stylizednaturemegakit.DeadTree_2",
+      "name": "Dead Tree 2",
+      "license": "CC0-1.0",
+      "size_m": [
+        6.73,
+        11.488,
+        6.379
+      ],
+      "tris": 6557,
+      "match": "strong",
+      "similarity": 0.81,
+      "source": "quaternius"
+    },
+    {
+      "file": "tree_stump.glb",
+      "id": "ph:tree_stump_01",
+      "name": "Tree Stump 01",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.426,
+        0.573,
+        1.59
+      ],
+      "tris": 41046,
+      "match": "strong",
+      "similarity": 0.78,
+      "source": "polyhaven"
+    },
+    {
+      "file": "grass.glb",
+      "id": "ph:grass_bermuda_01",
+      "name": "Grass Bermuda 01",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.686,
+        0.158,
+        0.142
+      ],
+      "tris": 941,
+      "match": "strong",
+      "similarity": 0.75,
+      "source": "polyhaven"
+    },
+    {
+      "file": "grass_tall.glb",
+      "id": "kn:platformer-kit.block-grass-large-tall",
+      "name": "Block Grass Large Tall",
+      "license": "CC0-1.0",
+      "size_m": [
+        2.082,
+        2,
+        2.082
+      ],
+      "tris": 92,
+      "match": "strong",
+      "similarity": 0.78,
+      "source": "kenney"
+    },
+    {
+      "file": "fern.glb",
+      "id": "ph:fern_02",
+      "name": "Fern 02",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.973,
+        0.428,
+        1.724
+      ],
+      "tris": 6232,
+      "match": "good",
+      "similarity": 0.72,
+      "source": "polyhaven"
+    },
+    {
+      "file": "shrub.glb",
+      "id": "ph:shrub_02",
+      "name": "Shrub 02",
+      "license": "CC0-1.0",
+      "size_m": [
+        6.054,
+        1.703,
+        2.285
+      ],
+      "tris": 27254,
+      "match": "strong",
+      "similarity": 0.75,
+      "source": "polyhaven"
+    },
+    {
+      "file": "flower_patch.glb",
+      "id": "ph:flower_empodium",
+      "name": "Flower Empodium",
+      "license": "CC0-1.0",
+      "size_m": [
+        1.323,
+        0.268,
+        0.284
+      ],
+      "tris": 3053,
+      "match": "strong",
+      "similarity": 0.75,
+      "source": "polyhaven"
+    },
+    {
+      "file": "mossy_rock.glb",
+      "id": "ph:rock_face_02",
+      "name": "Rock Face 02",
+      "license": "CC0-1.0",
+      "size_m": [
+        2.711,
+        2.472,
+        2.127
+      ],
+      "tris": 29566,
+      "match": "strong",
+      "similarity": 0.74,
+      "source": "polyhaven"
+    },
+    {
+      "file": "rock_large.glb",
+      "id": "ph:moon_rock_02",
+      "name": "Moon Rock 02",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.246,
+        0.202,
+        0.251
+      ],
+      "tris": 3304,
+      "match": "strong",
+      "similarity": 0.77,
+      "source": "polyhaven"
+    },
+    {
+      "file": "world_log.glb",
+      "id": "kn:survival-kit.tree-log",
+      "name": "Tree Log",
+      "license": "CC0-1.0",
+      "size_m": [
+        0.249,
+        0.277,
+        1
+      ],
+      "tris": 88,
+      "match": "strong",
+      "similarity": 0.79,
+      "source": "kenney"
+    }
+  ]
+}

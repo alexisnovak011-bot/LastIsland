@@ -29,6 +29,7 @@ var footstep_interval: float = 0.42
 var character_visual: Node3D
 var first_person_rig: Node3D
 var first_person_weapon: Node3D
+var first_person_weapon_mount: Node3D
 var body_collision: CollisionShape3D
 var body_capsule: CapsuleShape3D
 var player_animation_player: AnimationPlayer
@@ -42,14 +43,24 @@ var camera_bob_time: float = 0.0
 var gyro_enabled: bool = false
 var gyro_sensitivity: float = 1.0
 var _ground_debug_clock: float = 0.0
+var developer_flight: bool = false
+var _saved_collision_layer: int = 1
+var _saved_collision_mask: int = 1
 
 func setup(world_node: Node) -> void:
     world = world_node
+    _saved_collision_layer = collision_layer
+    _saved_collision_mask = collision_mask
     # Keep the CharacterBody grounded reliably on generated trimesh terrain.
     up_direction = Vector3.UP
-    floor_snap_length = 0.45
-    floor_max_angle = deg_to_rad(50.0)
-    safe_margin = 0.04
+    floor_snap_length = 0.55
+    floor_max_angle = deg_to_rad(55.0)
+    # A large separation margin can snag a capsule on adjacent concave terrain
+    # triangles and chunk seams. Keep it close to Godot's stable small-margin range.
+    safe_margin = 0.01
+    # Let the survivor slide along wall-like terrain facets instead of freezing
+    # horizontal movement whenever a floor contact and wall contact coincide.
+    floor_block_on_wall = false
     body_collision = CollisionShape3D.new()
     body_capsule = CapsuleShape3D.new()
     body_capsule.radius = 0.34
@@ -233,8 +244,91 @@ func _update_player_animation(horizontal_speed: float, moving_fast: bool, crouch
         return
     _play_player_clip("Idle", true, 0.20)
 
+# Find a clear capsule position before restoring physics after noclip.
+# The clearance capsule is slightly smaller than the real player collider so
+# touching the ground does not count as being trapped inside it.
+func _find_safe_position_after_flight() -> Variant:
+    var world_3d := get_world_3d()
+    if world_3d == null:
+        return null
+    var space_state := world_3d.direct_space_state
+    var clearance_capsule := CapsuleShape3D.new()
+    clearance_capsule.radius = 0.29
+    clearance_capsule.height = 1.72
+
+    var offsets: Array[Vector3] = [Vector3.ZERO]
+    # First try lifting the survivor out of terrain or an overlapping prop.
+    for step in range(1, 21):
+        offsets.append(Vector3.UP * (0.25 * float(step)))
+    # If the player is embedded in a wall/building, also search nearby ground
+    # positions in expanding rings, with a small upward clearance.
+    for ring_distance in [0.65, 1.15, 1.75, 2.4]:
+        for direction_index in range(8):
+            var angle := TAU * float(direction_index) / 8.0
+            var horizontal_offset := Vector3(cos(angle), 0.0, sin(angle)) * ring_distance
+            offsets.append(horizontal_offset + Vector3.UP * 0.35)
+            offsets.append(horizontal_offset + Vector3.UP * 0.85)
+            offsets.append(horizontal_offset + Vector3.UP * 1.4)
+
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = clearance_capsule
+    query.collision_mask = _saved_collision_mask
+    query.collide_with_bodies = true
+    query.collide_with_areas = false
+    query.exclude = [get_rid()]
+    query.margin = 0.015
+
+    for offset in offsets:
+        var candidate := global_position + offset
+        query.transform = Transform3D(global_basis, candidate + Vector3.UP * 0.9)
+        if space_state.intersect_shape(query, 1).is_empty():
+            return candidate
+    return null
+
+func set_developer_flight(enabled: bool) -> void:
+    if developer_flight == enabled:
+        return
+    if not enabled:
+        var safe_position: Variant = _find_safe_position_after_flight()
+        if safe_position == null:
+            print("[DEV_FLIGHT] Cannot exit: no clear player position found. Move into open space and toggle again.")
+            return
+        global_position = safe_position
+    developer_flight = enabled
+    velocity = Vector3.ZERO
+    if is_instance_valid(body_collision):
+        body_collision.disabled = enabled
+    collision_layer = 0 if enabled else _saved_collision_layer
+    collision_mask = 0 if enabled else _saved_collision_mask
+    if not enabled:
+        # Let gravity settle the survivor onto the terrain on the next physics tick.
+        velocity.y = -0.5
+        floor_snap_length = 0.45
+    print("[DEV_FLIGHT] ", "enabled" if enabled else "disabled", " position=", global_position)
+
 func _physics_process(delta: float) -> void:
     if world.game_over or death_animation_started:
+        return
+    if developer_flight:
+        var flight_input := Vector2.ZERO
+        flight_input.x = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+        flight_input.y = Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+        if world.hud:
+            flight_input += world.hud.joystick_vector
+        flight_input = flight_input.limit_length()
+        rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 15.0))
+        camera_pivot.rotation.x = lerp_angle(camera_pivot.rotation.x, pitch, minf(1.0, delta * 13.0))
+        var flight_basis := Basis(Vector3.UP, yaw)
+        var horizontal := (flight_basis * Vector3(flight_input.x, 0.0, flight_input.y)).normalized()
+        var vertical := 0.0
+        if Input.is_key_pressed(KEY_E) or (world.hud and world.hud.flight_up_pressed):
+            vertical += 1.0
+        if Input.is_key_pressed(KEY_Q) or (world.hud and world.hud.flight_down_pressed):
+            vertical -= 1.0
+        var flight_speed := 22.0 if Input.is_key_pressed(KEY_SHIFT) else 12.0
+        var flight_direction := (horizontal + Vector3.UP * vertical).normalized()
+        global_position += flight_direction * flight_speed * delta
+        velocity = flight_direction * flight_speed
         return
 
     var input_dir: Vector2 = Vector2.ZERO
@@ -302,6 +396,10 @@ func _physics_process(delta: float) -> void:
             " vy=", snappedf(velocity.y, 0.01),
             " collider=", ground_collider)
     var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
+    camera_bob_time += delta * (9.0 if moving_fast else 5.4)
+    var bob_strength := 0.012 if is_on_floor() and horizontal_speed > 0.45 else 0.003
+    if is_instance_valid(first_person_rig):
+        first_person_rig.position = Vector3(sin(camera_bob_time * 0.5) * bob_strength, absf(sin(camera_bob_time)) * bob_strength * 0.7, 0.0)
 
     if player_model_loaded:
         if last_on_floor and not is_on_floor():
@@ -457,52 +555,101 @@ func heal(amount: float) -> void:
     health = minf(100.0, health + amount)
 
 func _build_first_person_arms() -> void:
-    var sleeve_material: StandardMaterial3D = StandardMaterial3D.new()
-    sleeve_material.albedo_color = Color(0.18, 0.22, 0.20)
-    sleeve_material.roughness = 0.95
-    var skin_material: StandardMaterial3D = StandardMaterial3D.new()
-    skin_material.albedo_color = Color(0.43, 0.32, 0.24)
-    skin_material.roughness = 0.92
-    for side: float in [-1.0, 1.0]:
-        var arm: MeshInstance3D = MeshInstance3D.new()
-        var arm_mesh: CapsuleMesh = CapsuleMesh.new()
-        arm_mesh.radius = 0.095
-        arm_mesh.height = 0.48
-        arm.mesh = arm_mesh
-        arm.position = Vector3(side * 0.28, -0.34, -0.42)
-        arm.rotation.z = side * -0.52
-        arm.material_override = sleeve_material
-        first_person_rig.add_child(arm)
-        var hand: MeshInstance3D = MeshInstance3D.new()
-        var hand_mesh: SphereMesh = SphereMesh.new()
-        hand_mesh.radius = 0.09
-        hand_mesh.height = 0.16
-        hand.mesh = hand_mesh
-        hand.position = Vector3(side * 0.39, -0.19, -0.64)
-        hand.material_override = skin_material
-        first_person_rig.add_child(hand)
+    # First-person arms are built as two articulated-looking segments per side.
+    # The weapon is mounted at the dominant hand instead of floating independently.
+    var sleeve_material := StandardMaterial3D.new()
+    sleeve_material.albedo_color = Color(0.16, 0.20, 0.18)
+    sleeve_material.roughness = 0.96
+    var cuff_material := StandardMaterial3D.new()
+    cuff_material.albedo_color = Color(0.075, 0.09, 0.08)
+    cuff_material.roughness = 1.0
+    var glove_material := StandardMaterial3D.new()
+    glove_material.albedo_color = Color(0.12, 0.105, 0.085)
+    glove_material.roughness = 0.94
 
+    for side: float in [-1.0, 1.0]:
+        var hand_x := 0.245 if side > 0.0 else -0.02
+        var forearm_x := 0.27 if side > 0.0 else 0.08
+        var arm_root := Node3D.new()
+        arm_root.name = "LeftArm" if side < 0.0 else "RightArm"
+        first_person_rig.add_child(arm_root)
+
+        var upper := MeshInstance3D.new()
+        var upper_mesh := CapsuleMesh.new()
+        upper_mesh.radius = 0.105
+        upper_mesh.height = 0.42
+        upper.mesh = upper_mesh
+        upper.material_override = sleeve_material
+        upper.position = Vector3(side * 0.37, -0.255, -0.31)
+        upper.rotation.z = side * -0.52
+        arm_root.add_child(upper)
+
+        var forearm := MeshInstance3D.new()
+        var forearm_mesh := CapsuleMesh.new()
+        forearm_mesh.radius = 0.082
+        forearm_mesh.height = 0.38
+        forearm.mesh = forearm_mesh
+        forearm.material_override = sleeve_material
+        forearm.position = Vector3(forearm_x, -0.31, -0.53)
+        forearm.rotation.z = side * 0.36
+        arm_root.add_child(forearm)
+
+        var cuff := MeshInstance3D.new()
+        var cuff_mesh := CylinderMesh.new()
+        cuff_mesh.top_radius = 0.086
+        cuff_mesh.bottom_radius = 0.086
+        cuff_mesh.height = 0.075
+        cuff.mesh = cuff_mesh
+        cuff.material_override = cuff_material
+        cuff.position = Vector3(hand_x, -0.30, -0.665)
+        cuff.rotation.x = PI * 0.5
+        arm_root.add_child(cuff)
+
+        var palm := MeshInstance3D.new()
+        var palm_mesh := BoxMesh.new()
+        palm_mesh.size = Vector3(0.14, 0.085, 0.18)
+        palm.mesh = palm_mesh
+        palm.material_override = glove_material
+        palm.position = Vector3(hand_x, -0.285, -0.705)
+        arm_root.add_child(palm)
+
+        for finger_index in range(4):
+            var finger := MeshInstance3D.new()
+            var finger_mesh := CapsuleMesh.new()
+            finger_mesh.radius = 0.018
+            finger_mesh.height = 0.095
+            finger.mesh = finger_mesh
+            finger.material_override = glove_material
+            finger.rotation.x = PI * 0.5
+            finger.position = Vector3(hand_x + (float(finger_index) - 1.5) * 0.032, -0.325, -0.79)
+            arm_root.add_child(finger)
+
+    first_person_weapon_mount = Node3D.new()
+    first_person_weapon_mount.name = "RightHandWeaponGrip"
+    first_person_weapon_mount.position = Vector3(0.245, -0.29, -0.66)
+    first_person_rig.add_child(first_person_weapon_mount)
     set_weapon_model("rifle")
 
 func set_weapon_model(weapon_name: String) -> void:
     if is_instance_valid(first_person_weapon):
         first_person_weapon.queue_free()
         first_person_weapon = null
-    var model_path: String = "res://assets/models/weapons/assault_rifle.glb"
-    if weapon_name == "pistol":
-        model_path = "res://assets/models/weapons/pistol.glb"
+    if not is_instance_valid(first_person_weapon_mount):
+        return
+
     if weapon_name == "shotgun":
-        # The supplied project has no shotgun model; create an original low-poly silhouette.
         var shotgun_root := Node3D.new()
         shotgun_root.name = "ProceduralShotgun"
+        var metal := StandardMaterial3D.new()
+        metal.albedo_color = Color(0.12, 0.14, 0.14)
+        metal.metallic = 0.52
+        metal.roughness = 0.62
         var stock := MeshInstance3D.new()
         var stock_mesh := BoxMesh.new()
         stock_mesh.size = Vector3(0.13, 0.13, 0.68)
         stock.mesh = stock_mesh
-        var metal := StandardMaterial3D.new()
-        metal.albedo_color = Color(0.12, 0.14, 0.14)
         stock.material_override = metal
-        stock.position = Vector3(0.0, 0.0, -0.15)
+        stock.position = Vector3(-0.08, 0.015, 0.12)
         shotgun_root.add_child(stock)
         var barrel := MeshInstance3D.new()
         var barrel_mesh := CylinderMesh.new()
@@ -511,23 +658,33 @@ func set_weapon_model(weapon_name: String) -> void:
         barrel_mesh.height = 0.78
         barrel.mesh = barrel_mesh
         barrel.rotation.x = PI * 0.5
-        barrel.position = Vector3(0.0, 0.06, -0.55)
+        barrel.position = Vector3(-0.08, 0.075, -0.30)
         barrel.material_override = metal
         shotgun_root.add_child(barrel)
-        shotgun_root.scale = Vector3.ONE
-        shotgun_root.position = Vector3(0.18, -0.29, -0.62)
-        first_person_rig.add_child(shotgun_root)
+        var foregrip := MeshInstance3D.new()
+        var foregrip_mesh := BoxMesh.new()
+        foregrip_mesh.size = Vector3(0.10, 0.12, 0.22)
+        foregrip.mesh = foregrip_mesh
+        foregrip.position = Vector3(-0.08, -0.015, -0.16)
+        foregrip.material_override = metal
+        shotgun_root.add_child(foregrip)
+        first_person_weapon_mount.add_child(shotgun_root)
         first_person_weapon = shotgun_root
         return
-    var packed_weapon: PackedScene = load(model_path) as PackedScene
+
+    var model_path := "res://assets/models/weapons/assault_rifle.glb"
+    if weapon_name == "pistol":
+        model_path = "res://assets/models/weapons/pistol.glb"
+    var packed_weapon := load(model_path) as PackedScene
     if packed_weapon == null:
+        push_warning("First-person weapon model missing: " + model_path)
         return
-    var instance: Node3D = packed_weapon.instantiate() as Node3D
+    var instance := packed_weapon.instantiate() as Node3D
     if instance == null:
         return
     instance.name = "FirstPersonWeapon"
     instance.rotation.y = PI * 0.5
-    instance.position = Vector3(0.18, -0.29, -0.62)
-    first_person_rig.add_child(instance)
+    instance.position = Vector3(-0.08, 0.015, 0.08)
+    first_person_weapon_mount.add_child(instance)
     ScaleStandards.fit_longest_dimension(instance, 0.90 if weapon_name == "rifle" else 0.24)
     first_person_weapon = instance

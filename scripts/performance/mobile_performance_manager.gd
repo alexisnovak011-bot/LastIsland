@@ -4,7 +4,6 @@ class_name MobilePerformanceManager
 signal quality_changed(tier: int)
 
 var target_fps := 45
-var frame_sample := 0.0
 var sample_time := 0.0
 var frame_count := 0
 var low_fps_samples := 0
@@ -15,11 +14,10 @@ func _ready() -> void:
     Engine.max_fps = target_fps
 
 func _process(delta: float) -> void:
-    frame_sample += 1.0 / maxf(delta, 0.0001)
     frame_count += 1
     sample_time += delta
     if sample_time >= 4.0:
-        var fps := frame_sample / float(maxi(1, frame_count))
+        var fps := float(frame_count) / maxf(sample_time, 0.001)
         # Conservative tier telemetry only; renderer settings are not changed mid-frame.
         if fps < 27.0:
             low_fps_samples += 1
@@ -42,7 +40,6 @@ func _process(delta: float) -> void:
             _apply_fps_cap()
             quality_changed.emit(quality_tier)
             print("[MobilePerformance] Performance headroom; quality tier: ", quality_tier)
-        frame_sample = 0.0
         frame_count = 0
         sample_time = 0.0
 

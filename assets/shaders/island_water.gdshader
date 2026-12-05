@@ -26,9 +26,15 @@ void fragment() {
     float ripple_a = 0.5 + 0.5 * sin(UV.x * 95.0 + UV.y * 57.0 + TIME * 0.6);
     float ripple_b = 0.5 + 0.5 * sin(UV.x * 41.0 - UV.y * 73.0 - TIME * 0.38);
     float ripple = ripple_a * 0.65 + ripple_b * 0.35;
+    float long_wave = 0.5 + 0.5 * sin(UV.x * 17.0 + UV.y * 23.0 + TIME * 0.16);
+    float foam_fleck = smoothstep(0.91, 0.985, ripple * 0.72 + long_wave * 0.28);
     vec3 water_color = mix(deep_color.rgb, shallow_color.rgb, clamp(fresnel * 0.72 + ripple * 0.065, 0.0, 1.0));
+    // Sparse pale flecks suggest broken highlights and tiny foam patches without
+    // expensive screen-space effects or extra texture samplers.
+    water_color = mix(water_color, vec3(0.48, 0.62, 0.61), foam_fleck * 0.16);
+    water_color *= 0.97 + long_wave * 0.045;
     ALBEDO = water_color;
-    ROUGHNESS = 0.30;
-    METALLIC = 0.08;
-    SPECULAR = 0.58;
+    ROUGHNESS = mix(0.27, 0.48, foam_fleck);
+    METALLIC = 0.035;
+    SPECULAR = 0.54;
 }

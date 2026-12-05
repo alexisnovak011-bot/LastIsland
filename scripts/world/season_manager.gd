@@ -11,7 +11,7 @@ var day_index := 0
 # The island has fixed geographic seasons. Time advances survival/day counters,
 # while the player's current region determines local season and temperature.
 func update_region(world_seconds: float, region_season: String, biome_temperature: float = 0.0) -> void:
-    var new_day := floori(world_seconds / 120.0)
+    var new_day := floori(world_seconds / 3600.0)
     var next_season := region_season if BASE_TEMPERATURE.has(region_season) else "spring"
     var next_temp := float(BASE_TEMPERATURE[next_season]) + biome_temperature
     day_index = new_day
@@ -22,6 +22,6 @@ func update_region(world_seconds: float, region_season: String, biome_temperatur
 
 # Kept for compatibility with any systems that still advance a global calendar.
 func update_time(world_seconds: float, biome_temperature: float = 0.0) -> void:
-    var new_day := floori(world_seconds / 120.0)
+    var new_day := floori(world_seconds / 3600.0)
     var index := posmod(floori(float(new_day) / 7.0), 4)
     update_region(world_seconds, str(SEASONS[index]), biome_temperature)

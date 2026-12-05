@@ -574,6 +574,19 @@ func _make_site_fence(parent: Node, center: Vector3, half_width: float, half_dep
 			_box(parent, center + Vector3(side * half_width, rail_y, 0.0), Vector3(0.12, 0.12, half_depth * 2.0), fence_color, false, "Perimeter fence rail")
 
 
+
+func _set_site_visibility(site: Node, distance: float) -> void:
+	# Cull distant visuals without removing their collision bodies.
+	for child in site.get_children():
+		if child is GeometryInstance3D:
+			child.visibility_range_end = distance
+			child.visibility_range_end_margin = 24.0
+		for visual in child.get_children():
+			if visual is GeometryInstance3D:
+				visual.visibility_range_end = distance
+				visual.visibility_range_end_margin = 24.0
+
+
 func _spawn_facility_loot(site_position: Vector3, facility_id: String, offsets: Array[Vector3]) -> void:
 	for index in range(offsets.size()):
 		var offset: Vector3 = offsets[index]
@@ -599,6 +612,7 @@ func _build_coastal_city(base: Vector3) -> void:
 		var house := _spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(base.x + offset.x, 0.0, base.z + offset.z), 1.0, float(house_index) * 0.37, Vector3.ONE)
 		if is_instance_valid(house):
 			house.name = "Pribrezhny residential house " + str(house_index + 1)
+			_set_asset_visibility_range(house, 220.0)
 	_make_site_hall(city, Vector3(0.0, 0.0, 8.0), Vector3(16.0, 5.2, 11.0), Color(0.43, 0.40, 0.34), Color(0.18, 0.20, 0.19), "ПРОДУКТЫ • МАГАЗИН")
 	_make_site_hall(city, Vector3(-17.0, 0.0, 27.0), Vector3(14.0, 5.0, 10.0), Color(0.48, 0.46, 0.40), Color(0.22, 0.22, 0.20), "АПТЕКА • МЕДПУНКТ")
 	# A separate service station with a canopy, four collision-safe pumps and a forecourt.
@@ -617,6 +631,7 @@ func _build_coastal_city(base: Vector3) -> void:
 	_spawn_facility_loot(base, "city_store", [Vector3(4.0, 0.0, 13.0)])
 	_spawn_facility_loot(base, "city_pharmacy", [Vector3(-15.0, 0.0, 31.0)])
 	_spawn_facility_loot(base, "fuel_station", [Vector3(28.0, 0.0, 40.0)])
+	_set_site_visibility(city, 260.0)
 
 
 func _build_military_checkpoint(base: Vector3) -> void:
@@ -638,6 +653,7 @@ func _build_military_checkpoint(base: Vector3) -> void:
 	if is_instance_valid(military_vehicle):
 		military_vehicle.name = "Abandoned military patrol SUV"
 	_spawn_facility_loot(base, "fort_sever7", [Vector3(-17.0, 0.0, -10.0), Vector3(16.0, 0.0, 12.0), Vector3(2.0, 0.0, -19.0)])
+	_set_site_visibility(site, 230.0)
 
 
 func _build_bio_research_campus(base: Vector3) -> void:
@@ -656,6 +672,7 @@ func _build_bio_research_campus(base: Vector3) -> void:
 		_cylinder(site, Vector3(tank_x, 6.25, 17.0), 2.25, 0.22, Color(0.31, 0.35, 0.31), false, "Chemical tank cap")
 	_box(site, Vector3(24.0, 1.3, -15.0), Vector3(5.0, 2.6, 4.0), Color(0.22, 0.25, 0.23), true, "Research generator")
 	_spawn_facility_loot(base, "bio_research", [Vector3(-15.0, 0.0, -8.0), Vector3(15.0, 0.0, 10.0), Vector3(-21.0, 0.0, 18.0)])
+	_set_site_visibility(site, 230.0)
 
 
 func _build_harbor_logistics_port(base: Vector3) -> void:
@@ -686,6 +703,7 @@ func _build_harbor_logistics_port(base: Vector3) -> void:
 	_box(site, Vector3(-18.5, 14.0, 24.0), Vector3(14.0, 0.7, 0.8), Color(0.70, 0.43, 0.13), true, "Harbor crane beam")
 	_box(site, Vector3(-18.5, 8.0, 24.0), Vector3(0.35, 10.0, 0.35), Color(0.24, 0.25, 0.23), false, "Crane hoist cable")
 	_spawn_facility_loot(base, "greyhaven_harbor", [Vector3(-12.0, 0.0, -10.0), Vector3(17.0, 0.0, 18.0), Vector3(25.0, 0.0, 29.0)])
+	_set_site_visibility(site, 260.0)
 
 
 func _build_oil_refinery(base: Vector3) -> void:
@@ -710,6 +728,7 @@ func _build_oil_refinery(base: Vector3) -> void:
 	for pump_index in range(3):
 		_box(site, Vector3(16.0 + float(pump_index) * 6.0, 1.0, 27.0), Vector3(1.0, 2.0, 0.9), Color(0.66, 0.18, 0.10), true, "Industrial fuel dispenser")
 	_spawn_facility_loot(base, "eastpoint_refinery", [Vector3(-14.0, 0.0, -11.0), Vector3(19.0, 0.0, -12.0), Vector3(24.0, 0.0, 29.0), Vector3(-22.0, 0.0, 17.0)])
+	_set_site_visibility(site, 230.0)
 
 func _is_player_sheltered() -> bool:
 	for piece in built_pieces:

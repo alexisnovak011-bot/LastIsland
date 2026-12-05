@@ -394,7 +394,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var accepted_tree_positions: Array[Vector2] = []
     # Forest density scales with the selected Android quality tier.
     # MultiMesh keeps foliage draw calls batched while trunk colliders remain per tree.
-    var tree_sample_count := 28 if quality_tier == 0 else (40 if quality_tier == 1 else 48)
+    var tree_sample_count := 52 if quality_tier == 0 else (76 if quality_tier == 1 else 100)
     for i in range(tree_sample_count):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
@@ -402,11 +402,11 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var wz := root.position.z + lz
         var h := height_at(wx, wz)
         var biome := BiomeCatalogScript.biome_at(wx, wz, h, Vector2(wx, wz).length())
-        if biome == "forest" or (biome == "swamp" and i < 2) or (biome == "meadow" and i < 1):
+        if biome == "forest" or (biome == "swamp" and rng.randf() < 0.18) or (biome == "meadow" and rng.randf() < 0.045):
             var candidate_position := Vector2(lx, lz)
             var spacing_ok := true
             for accepted_position in accepted_tree_positions:
-                if candidate_position.distance_to(accepted_position) < 2.8:
+                if candidate_position.distance_to(accepted_position) < 3.8:
                     spacing_ok = false
                     break
             if not spacing_ok:
@@ -493,7 +493,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.use_custom_data = true
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    var grass_sample_count := 220 if quality_tier == 0 else (320 if quality_tier == 1 else 420)
+    var grass_sample_count := 600 if quality_tier == 0 else (900 if quality_tier == 1 else 1200)
     for i in range(grass_sample_count):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
@@ -556,7 +556,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     bushes.transform_format = MultiMesh.TRANSFORM_3D
     bushes.mesh = bush_mesh
     var bush_transforms: Array[Transform3D] = []
-    for i in range(rng.randi_range(4, 8)):
+    var bush_attempts := 7 if quality_tier == 0 else (10 if quality_tier == 1 else 13)
+    for i in range(bush_attempts):
         var bx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var bz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var bwx := root.position.x + bx
@@ -584,7 +585,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     ferns.transform_format = MultiMesh.TRANSFORM_3D
     ferns.mesh = fern_mesh
     var fern_transforms: Array[Transform3D] = []
-    for i in range(rng.randi_range(7, 13)):
+    var fern_attempts := 10 if quality_tier == 0 else (14 if quality_tier == 1 else 18)
+    for i in range(fern_attempts):
         var fx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var fz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var fwx := root.position.x + fx
@@ -675,7 +677,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
 # Fallen timber uses the authored GLB asset, normalized to real-world length.
 # Sparse placement avoids turning every forest tile into a repeated prop pattern.
 func _add_fallen_logs(root: Node3D, rng: RandomNumberGenerator) -> void:
-    var attempts := 3 if quality_tier == 2 else 2
+    var attempts := 2 if quality_tier == 0 else (3 if quality_tier == 1 else 4)
     for attempt in range(attempts):
         if rng.randf() > (0.62 if quality_tier >= 1 else 0.42):
             continue

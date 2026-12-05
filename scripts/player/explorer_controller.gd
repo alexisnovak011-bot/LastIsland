@@ -332,51 +332,71 @@ func _build_mobile_hud() -> void:
 	touch_root.mouse_filter = Control.MOUSE_FILTER_PASS
 	layer.add_child(touch_root)
 	var screen := get_viewport().get_visible_rect().size
+	var ui_scale: float = clampf(minf(screen.x / 1280.0, screen.y / 720.0), 0.78, 1.18)
 
 	var top_panel := PanelContainer.new()
-	top_panel.position = Vector2(14.0, 12.0)
-	top_panel.custom_minimum_size = Vector2(190.0, 0.0)
+	top_panel.position = Vector2(18.0, 16.0) * ui_scale
+	top_panel.custom_minimum_size = Vector2(230.0, 0.0) * ui_scale
 	touch_root.add_child(top_panel)
 	var top_col := VBoxContainer.new()
 	top_panel.add_child(top_col)
 	status_label = Label.new()
+	status_label.add_theme_font_size_override("font_size", int(16.0 * ui_scale))
 	top_col.add_child(status_label)
 	fly_button = Button.new()
 	fly_button.text = "DEV-ПОЛЁТ"
-	fly_button.custom_minimum_size = Vector2(180.0, 42.0)
+	fly_button.custom_minimum_size = Vector2(210.0, 46.0) * ui_scale
+	fly_button.add_theme_font_size_override("font_size", int(16.0 * ui_scale))
 	fly_button.pressed.connect(_toggle_dev_flight)
 	top_col.add_child(fly_button)
 
-	# Large translucent virtual joystick in the lower-left corner.
-	joystick_base = ColorRect.new()
-	joystick_base.color = Color(0.08, 0.10, 0.12, 0.48)
-	joystick_base.size = Vector2(150.0, 150.0)
-	joystick_base.position = Vector2(34.0, screen.y - 184.0)
+	# Circular floating joystick. Touch is read in _input so GUI buttons cannot
+	# steal the movement/look finger after the gesture has started.
+	var stick_size := Vector2(164.0, 164.0) * ui_scale
+	joystick_base = Panel.new()
+	joystick_base.name = "MovementJoystickBase"
+	joystick_base.size = stick_size
+	joystick_base.position = Vector2(screen.x * 0.14, screen.y * 0.78) - stick_size * 0.5
+	var base_style := StyleBoxFlat.new()
+	base_style.bg_color = Color(0.08, 0.11, 0.13, 0.42)
+	base_style.border_color = Color(0.82, 0.88, 0.84, 0.55)
+	base_style.set_border_width_all(2)
+	base_style.set_corner_radius_all(int(stick_size.x * 0.5))
+	joystick_base.add_theme_stylebox_override("panel", base_style)
 	joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(joystick_base)
-	joystick_knob = ColorRect.new()
-	joystick_knob.color = Color(0.72, 0.78, 0.75, 0.78)
-	joystick_knob.size = Vector2(66.0, 66.0)
-	joystick_knob.position = joystick_base.position + Vector2(42.0, 42.0)
+
+	joystick_knob = Panel.new()
+	joystick_knob.name = "MovementJoystickKnob"
+	joystick_knob.size = Vector2(70.0, 70.0) * ui_scale
+	var knob_style := StyleBoxFlat.new()
+	knob_style.bg_color = Color(0.78, 0.84, 0.80, 0.78)
+	knob_style.border_color = Color(1.0, 1.0, 1.0, 0.72)
+	knob_style.set_border_width_all(2)
+	knob_style.set_corner_radius_all(int(joystick_knob.size.x * 0.5))
+	joystick_knob.add_theme_stylebox_override("panel", knob_style)
 	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(joystick_knob)
 	joystick_center = joystick_base.position + joystick_base.size * 0.5
+	_update_joystick_visual()
 
-	# Right-side action cluster, similar to a mobile battle royale layout.
-	_add_action_button("ПРЫЖОК", Vector2(104.0, 62.0), Vector2(screen.x - 132.0, screen.y - 92.0), _request_jump)
-	_add_action_button("ПРИСЕСТЬ", Vector2(104.0, 54.0), Vector2(screen.x - 248.0, screen.y - 74.0), _toggle_crouch)
-	_add_action_button("ЛЁЖА", Vector2(86.0, 48.0), Vector2(screen.x - 250.0, screen.y - 132.0), _toggle_prone)
-	var sprint_button := _make_button(touch_root, "БЕГ", Vector2(88.0, 48.0), Vector2(48.0, screen.y - 238.0))
+	# Run toggle sits above the joystick and outside its touch activation zone.
+	var sprint_button := _make_button(touch_root, "БЕГ", Vector2(112.0, 50.0) * ui_scale, Vector2(screen.x * 0.055, screen.y * 0.43))
+	sprint_button.add_theme_font_size_override("font_size", int(16.0 * ui_scale))
 	sprint_button.pressed.connect(func() -> void:
 		sprint_enabled = not sprint_enabled
 		sprint_button.text = "БЕГ: ВКЛ" if sprint_enabled else "БЕГ"
 	)
 
-	# Dedicated vertical flight controls: visible only while DEV flight is active.
-	var up_button := _make_button(touch_root, "ВВЕРХ ▲", Vector2(104.0, 54.0), Vector2(screen.x - 132.0, screen.y - 224.0))
+	# Right thumb action cluster.
+	_add_action_button("ПРЫЖОК", Vector2(118.0, 68.0) * ui_scale, Vector2(screen.x - 142.0 * ui_scale, screen.y - 104.0 * ui_scale), _request_jump)
+	_add_action_button("ПРИСЕСТЬ", Vector2(116.0, 58.0) * ui_scale, Vector2(screen.x - 276.0 * ui_scale, screen.y - 82.0 * ui_scale), _toggle_crouch)
+	_add_action_button("ЛЁЖА", Vector2(96.0, 52.0) * ui_scale, Vector2(screen.x - 274.0 * ui_scale, screen.y - 148.0 * ui_scale), _toggle_prone)
+
+	var up_button := _make_button(touch_root, "ВВЕРХ ▲", Vector2(112.0, 56.0) * ui_scale, Vector2(screen.x - 142.0 * ui_scale, screen.y - 246.0 * ui_scale))
 	up_button.button_down.connect(func() -> void: dev_vertical = 1.0)
 	up_button.button_up.connect(func() -> void: dev_vertical = 0.0)
-	var down_button := _make_button(touch_root, "ВНИЗ ▼", Vector2(104.0, 54.0), Vector2(screen.x - 132.0, screen.y - 164.0))
+	var down_button := _make_button(touch_root, "ВНИЗ ▼", Vector2(112.0, 56.0) * ui_scale, Vector2(screen.x - 142.0 * ui_scale, screen.y - 184.0 * ui_scale))
 	down_button.button_down.connect(func() -> void: dev_vertical = -1.0)
 	down_button.button_up.connect(func() -> void: dev_vertical = 0.0)
 	up_button.visible = false
@@ -418,19 +438,18 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		_rotate_camera(motion.relative * MOUSE_SENSITIVITY)
-
-func _unhandled_input(event: InputEvent) -> void:
-	# Touch UI buttons consume their own touches before they reach this handler.
-	if event is InputEventScreenTouch:
+	elif event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		var screen := get_viewport().get_visible_rect().size
 		if touch.pressed:
-			var viewport_rect := get_viewport().get_visible_rect()
-			if touch.position.x < viewport_rect.size.x * 0.46 and touch.position.y > viewport_rect.size.y * 0.42 and joystick_finger == -1:
+			# Bottom-left quarter is reserved for movement; upper/right region
+			# is reserved for camera look. Action buttons occupy the bottom-right.
+			if touch.position.x < screen.x * 0.40 and touch.position.y > screen.y * 0.52 and joystick_finger == -1:
 				joystick_finger = touch.index
-				joystick_origin = touch.position
+				joystick_origin = joystick_center
 				joystick_vector = Vector2.ZERO
 				_update_joystick_visual()
-			elif camera_finger == -1:
+			elif touch.position.x > screen.x * 0.40 and touch.position.y < screen.y * 0.66 and camera_finger == -1:
 				camera_finger = touch.index
 				camera_last_position = touch.position
 		else:
@@ -444,7 +463,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var drag := event as InputEventScreenDrag
 		if drag.index == joystick_finger:
 			var offset := drag.position - joystick_origin
-			joystick_vector = (offset / JOYSTICK_RADIUS).limit_length(1.0)
+			joystick_vector = (offset / (JOYSTICK_RADIUS * 1.12)).limit_length(1.0)
 			_update_joystick_visual()
 		elif drag.index == camera_finger:
 			var delta_touch := drag.position - camera_last_position

@@ -2106,25 +2106,15 @@ func _sync_legacy_resources_from_inventory() -> void:
 		resources[item_id] = int(inventory_items.get(item_id, 0))
 
 func craft(item: String) -> void:
-	if item in ["cloth_bandage", "stone_axe", "campfire", "reinforced_wall", "ammo_bundle", "warm_jacket"]:
-		if is_instance_valid(crafting_system) and crafting_system.call("enqueue", item, inventory_system, int(progression_system.get("level")) - 1):
+	if item in ["cloth_bandage", "stone_axe", "axe", "campfire", "reinforced_wall", "ammo_bundle", "warm_jacket"]:
+		var recipe_id := "stone_axe" if item == "axe" else item
+		if is_instance_valid(crafting_system) and crafting_system.call("enqueue", recipe_id, inventory_system, int(progression_system.get("level")) - 1):
 			_sync_legacy_resources_from_inventory()
 			hud.toast("Рецепт добавлен в очередь")
 		else:
 			hud.toast("Не хватает материалов или уровня рецепта")
 		return
 	match item:
-		"axe":
-			if int(resources.wood) >= 2 and int(resources.stone) >= 1:
-				resources.wood -= 2
-				resources.stone -= 1
-				if is_instance_valid(inventory_system):
-					inventory_system.call("remove_item", "wood", 2)
-					inventory_system.call("remove_item", "stone", 1)
-				player.has_axe = true
-				hud.toast("Топор создан · сбор быстрее")
-			else:
-				hud.toast("Нужно 2 дерева и 1 камень")
 		"wall", "foundation", "door", "storage":
 			var costs: Dictionary = {"wall": {"wood": 5, "stone": 1}, "foundation": {"wood": 4, "stone": 2}, "door": {"wood": 6, "stone": 0}, "storage": {"wood": 8, "stone": 1}}
 			var recipe: Dictionary = costs[item]

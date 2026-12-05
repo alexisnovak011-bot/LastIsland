@@ -16,7 +16,7 @@ func _ready() -> void:
 	_build_ocean()
 	_build_terrain()
 	_build_lakes()
-	_build_preview_camera()
+	_spawn_explorer()
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -189,14 +189,15 @@ func _build_lakes() -> void:
 		lake.material_override = water
 		add_child(lake)
 
-func _build_preview_camera() -> void:
-	var camera := Camera3D.new()
-	camera.name = "GeographyPreviewCamera"
-	camera.position = Vector3(0.0, 3600.0, 4200.0)
-	camera.fov = 52.0
-	camera.look_at(Vector3(0.0, 120.0, 0.0), Vector3.UP)
-	add_child(camera)
-	camera.current = true
+func _spawn_explorer() -> void:
+	var explorer_script: Script = load("res://scripts/player/explorer_controller.gd")
+	var player := CharacterBody3D.new()
+	player.set_script(explorer_script)
+	# Start on the western lowlands, away from the central mountain peaks.
+	var spawn_x: float = -2650.0
+	var spawn_z: float = 850.0
+	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 3.0, spawn_z)
+	add_child(player)
 
 func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -> float:
 	return exp(-0.5 * (pow((x - cx) / sx, 2.0) + pow((z - cz) / sz, 2.0)))

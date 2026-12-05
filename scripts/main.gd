@@ -303,9 +303,13 @@ func _on_inventory_changed(items: Dictionary, weight: float) -> void:
 	EventBus.player_stats_changed.emit({"inventory":items, "inventory_weight":weight})
 
 func _on_recipe_completed(recipe_id: String, output_id: String, amount: int) -> void:
+	# Crafting writes to InventorySystem; keep the legacy HUD/resource view in sync
+	# so crafted items are immediately usable by older interaction handlers.
+	_sync_legacy_resources_from_inventory()
 	EventBus.recipe_crafted.emit(recipe_id, output_id, amount)
 	if is_instance_valid(hud):
 		hud.toast("Готово: %s ×%d" % [output_id, amount])
+		_update_hud()
 	if is_instance_valid(progression_system):
 		progression_system.call("award", 6, "crafting:" + recipe_id)
 

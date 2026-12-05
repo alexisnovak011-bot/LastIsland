@@ -58,7 +58,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 		Color(0.16, 0.31, 0.16)
 	]
 	for level in range(whorl_heights.size()):
-		var whorl_y := whorl_heights[level] * height_factor
+		var whorl_y: float = float(whorl_heights[level]) * height_factor
 		var branch_count := 7 if level < 7 else 5
 		for branch_index in range(branch_count):
 			var angle := TAU * float(branch_index) / float(branch_count)

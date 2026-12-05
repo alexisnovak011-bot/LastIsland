@@ -389,18 +389,12 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             crown_instance.visibility_range_end = 180.0
             crown_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(crown_instance)
-    var grass_mesh := CylinderMesh.new()
-    grass_mesh.top_radius = 0.006
-    grass_mesh.bottom_radius = 0.045
-    grass_mesh.height = 0.55
-    var grass_material := StandardMaterial3D.new()
+    var grass_color := Color(0.28, 0.40, 0.17)
     match season_id:
-        "summer": grass_material.albedo_color = Color(0.34, 0.48, 0.16)
-        "autumn": grass_material.albedo_color = Color(0.48, 0.38, 0.17)
-        "winter": grass_material.albedo_color = Color(0.48, 0.50, 0.43)
-        _: grass_material.albedo_color = Color(0.28, 0.40, 0.17)
-    grass_material.roughness = 1.0
-    grass_mesh.material = grass_material
+        "summer": grass_color = Color(0.34, 0.48, 0.16)
+        "autumn": grass_color = Color(0.48, 0.38, 0.17)
+        "winter": grass_color = Color(0.48, 0.50, 0.43)
+    var grass_mesh := _build_grass_tuft_mesh(grass_color)
     var grass := MultiMesh.new()
     grass.transform_format = MultiMesh.TRANSFORM_3D
     grass.mesh = grass_mesh
@@ -413,10 +407,9 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var gh := height_at(wx, wz)
         var gbiome := BiomeCatalogScript.biome_at(wx, wz, gh, Vector2(wx, wz).length())
         if gbiome == "forest" or gbiome == "meadow" or gbiome == "swamp" or gbiome == "highlands":
-            var grass_scale := rng.randf_range(0.55, 1.55)
-            var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(grass_scale, grass_scale, grass_scale))
-            var grass_transform := Transform3D(grass_basis, Vector3(gx, gh + 0.27 * grass_scale, gz))
-            grass_transforms.append(grass_transform)
+            var grass_scale := Vector3(rng.randf_range(0.72, 1.28), rng.randf_range(0.62, 1.42), rng.randf_range(0.72, 1.28))
+            var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(grass_scale)
+            grass_transforms.append(Transform3D(grass_basis, Vector3(gx, gh, gz)))
     grass.instance_count = grass_transforms.size()
     for i in range(grass_transforms.size()):
         grass.set_instance_transform(i, grass_transforms[i])
@@ -501,3 +494,55 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         grass_instance.visibility_range_end = 58.0
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(grass_instance)
+
+# A single low-poly tuft contains three crossed, tapered blades. Each tuft is
+# one mesh and the whole field remains one MultiMesh draw call per chunk.
+func _build_grass_tuft_mesh(base_color: Color) -> ArrayMesh:
+    var blade_material := StandardMaterial3D.new()
+    blade_material.vertex_color_use_as_albedo = true
+    blade_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    blade_material.roughness = 1.0
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    surface.set_material(blade_material)
+    var vertices := PackedVector3Array()
+    var colors := PackedColorArray()
+    for blade in range(3):
+        var angle := float(blade) * PI / 3.0
+        var side := Vector3(-sin(angle), 0.0, cos(angle))
+        var forward := Vector3(cos(angle), 0.0, sin(angle))
+        var height := 0.72 + float(blade) * 0.075
+        var base_width := 0.075
+        var middle_width := 0.045
+        var base_left := -side * base_width
+        var base_right := side * base_width
+        var middle_center := forward * 0.055 + Vector3.UP * height * 0.58
+        var middle_left := middle_center - side * middle_width
+        var middle_right := middle_center + side * middle_width
+        var tip := forward * 0.13 + Vector3.UP * height
+        var dark := base_color.darkened(0.22)
+        var light := base_color.lightened(0.18)
+        var blade_vertices := [
+            Vector3(base_left.x, 0.0, base_left.z),
+            Vector3(base_right.x, 0.0, base_right.z),
+            middle_left,
+            Vector3(base_right.x, 0.0, base_right.z),
+            middle_right,
+            middle_left,
+            middle_left,
+            middle_right,
+            tip
+        ]
+        for vertex_index in range(blade_vertices.size()):
+            vertices.append(blade_vertices[vertex_index])
+            if vertex_index < 2:
+                colors.append(dark)
+            elif vertex_index == 8:
+                colors.append(light)
+            else:
+                colors.append(base_color)
+    for i in range(vertices.size()):
+        surface.set_color(colors[i])
+        surface.add_vertex(vertices[i])
+    surface.generate_normals()
+    return surface.commit()

@@ -408,14 +408,17 @@ func _apply_stance() -> void:
 		capsule.height = 1.8
 		player_collision.position.y = 0.9
 		figure.position.y = 0.0
+		figure.rotation.z = 0.0
 	elif current_stance == STANCE_CROUCH:
 		capsule.height = 1.25
 		player_collision.position.y = 0.625
 		figure.position.y = -0.35
+		figure.rotation.z = 0.0
 	else:
 		capsule.height = 0.65
 		player_collision.position.y = 0.325
 		figure.position.y = -0.85
+		figure.rotation.z = deg_to_rad(82.0)
 
 func _toggle_dev_flight() -> void:
 	is_dev_flying = not is_dev_flying

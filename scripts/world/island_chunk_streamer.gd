@@ -342,11 +342,11 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var adult_pines := MultiMesh.new()
         adult_pines.transform_format = MultiMesh.TRANSFORM_3D
         adult_pines.mesh = adult_mesh
-        adult_pines.custom_aabb = AABB(Vector3(-4.2, -0.15, -4.2), Vector3(8.4, 16.5, 8.4))
+        adult_pines.custom_aabb = AABB(Vector3(-4.8, -0.25, -4.8), Vector3(9.6, 18.5, 9.6))
         var young_pines := MultiMesh.new()
         young_pines.transform_format = MultiMesh.TRANSFORM_3D
         young_pines.mesh = young_mesh
-        young_pines.custom_aabb = AABB(Vector3(-2.8, -0.1, -2.8), Vector3(5.6, 8.0, 5.6))
+        young_pines.custom_aabb = AABB(Vector3(-3.0, -0.15, -3.0), Vector3(6.0, 9.0, 6.0))
         var tree_collision_body := StaticBody3D.new()
         tree_collision_body.name = "PineTrunkCollisions"
         tree_collision_body.collision_layer = 1

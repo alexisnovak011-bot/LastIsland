@@ -10,7 +10,7 @@ const FLY_BOOST: float = 65.0
 
 var is_dev_flying: bool = false
 var camera_yaw: float = 0.0
-var camera_pitch: float = -0.16
+var camera_pitch: float = 0.18
 var camera_pivot: Node3D
 var view_camera: Camera3D
 var fly_button: Button
@@ -160,8 +160,8 @@ func _process_walking(delta: float) -> void:
 		velocity.y = JUMP_VELOCITY
 
 	var input_vector := _movement_input()
-	var forward := -global_transform.basis.z
-	var right := global_transform.basis.x
+	var forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
+	var right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
 	var direction := (right * input_vector.x + forward * -input_vector.y).normalized()
 	var speed: float = RUN_SPEED if Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
 	if direction.length() > 0.01:

@@ -105,6 +105,11 @@ func _physics_process(delta: float) -> void:
                 move_direction = to_player.normalized()
             elif attack_cooldown <= 0.0 and target_player.has_method("take_damage"):
                 target_player.call("take_damage", attack_damage)
+                var world_ref: Variant = target_player.get("world")
+                if is_instance_valid(world_ref):
+                    var survival_ref: Variant = world_ref.get("survival_system")
+                    if is_instance_valid(survival_ref):
+                        survival_ref.call("apply_bleeding", 12.0, 0.22)
                 attack_cooldown = 1.25
         elif agent_kind == "animal" and distance_to_player <= 13.0:
             move_direction = -to_player.normalized()

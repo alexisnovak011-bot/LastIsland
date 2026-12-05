@@ -65,7 +65,7 @@ func update_survival(delta: float, world_time: float, season_id: String, biome_i
     status_changed.emit(get_status())
 
 func get_status() -> Dictionary:
-    return {"temperature":core_temperature, "wetness":wetness, "calories":calories, "hydration":hydration, "condition":condition, "insulation":insulation, "bleeding_seconds":bleeding_seconds}
+    return {"temperature":core_temperature, "wetness":wetness, "calories":calories, "hydration":hydration, "condition":condition, "insulation":insulation, "bleeding_seconds":bleeding_seconds, "bleeding_damage_per_second":bleeding_damage_per_second}
 
 func apply_bleeding(duration_seconds: float, damage_per_second: float = 0.25) -> void:
     if duration_seconds <= 0.0 or damage_per_second <= 0.0:

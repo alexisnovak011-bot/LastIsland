@@ -1,5 +1,9 @@
 shader_type spatial;
 
+uniform sampler2D bark_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D bark_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
+
 varying vec3 local_position;
 
 float hash31(vec3 p) {
@@ -25,6 +29,8 @@ void vertex() {
 
 void fragment() {
 	vec3 p = local_position;
+	vec2 bark_uv = UV * vec2(1.0, 3.2);
+	vec3 tex_color = texture(bark_albedo, bark_uv).rgb;
 	float broad_grain = noise3(p * vec3(5.0, 2.0, 5.0));
 	float fine_grain = noise3(p * vec3(34.0, 7.0, 34.0));
 	float vertical_ridges = 0.5 + 0.5 * sin(p.y * 19.0 + sin(p.x * 8.0 + p.z * 7.0) * 1.8);
@@ -34,7 +40,9 @@ void fragment() {
 	variation *= mix(0.84, 1.13, fine_grain);
 	variation *= mix(0.92, 1.08, broad_grain);
 	variation *= mix(0.94, 1.06, flecks);
-	ALBEDO = COLOR.rgb * variation;
-	ROUGHNESS = 0.97;
+	ALBEDO = COLOR.rgb * tex_color * variation;
+	NORMAL_MAP = texture(bark_normal, bark_uv).rgb;
+	NORMAL_MAP_DEPTH = 0.34;
+	ROUGHNESS = texture(bark_roughness, bark_uv).r;
 	SPECULAR = 0.18;
 }

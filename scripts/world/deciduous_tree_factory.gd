@@ -1,5 +1,7 @@
 extends RefCounted
 class_name DeciduousTreeFactory
+
+const FOLIAGE_SHADER := preload("res://shaders/deciduous_foliage.gdshader")
 ## Procedural birch and oak meshes built in metres for chunk-level MultiMesh instancing.
 
 static func build_mesh(seed_value: int, kind: String, season: String = "summer") -> ArrayMesh:
@@ -60,10 +62,8 @@ static func build_mesh(seed_value: int, kind: String, season: String = "summer")
     var bark_material := StandardMaterial3D.new()
     bark_material.vertex_color_use_as_albedo = true
     bark_material.roughness = 0.96
-    var leaf_material := StandardMaterial3D.new()
-    leaf_material.vertex_color_use_as_albedo = true
-    leaf_material.roughness = 0.92
-    leaf_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var leaf_material := ShaderMaterial.new()
+    leaf_material.shader = FOLIAGE_SHADER
     trunk.set_material(bark_material)
     foliage.set_material(leaf_material)
     trunk.commit(result)

@@ -96,10 +96,28 @@ func _build_terrain() -> void:
 
 	var body := StaticBody3D.new()
 	body.name = "TerrainCollision"
+	body.collision_layer = 1
+	body.collision_mask = 1
 	var collision := CollisionShape3D.new()
+	collision.name = "TerrainTrimeshShape"
 	collision.shape = terrain_mesh.create_trimesh_shape()
+	collision.disabled = false
 	body.add_child(collision)
 	add_child(body)
+
+	# Emergency catch floor far below the island prevents an endless fall if a
+	# device/driver fails to instantiate the generated terrain collision.
+	var safety_body := StaticBody3D.new()
+	safety_body.name = "WorldSafetyFloor"
+	safety_body.collision_layer = 1
+	safety_body.collision_mask = 1
+	var safety_shape := CollisionShape3D.new()
+	var safety_box := BoxShape3D.new()
+	safety_box.size = Vector3(WORLD_SIZE * 2.0, 4.0, WORLD_SIZE * 2.0)
+	safety_shape.shape = safety_box
+	safety_shape.position.y = -62.0
+	safety_body.add_child(safety_shape)
+	add_child(safety_body)
 
 func _grid_point(x: int, z: int) -> Vector2:
 	var step := WORLD_SIZE / float(GRID_CELLS)
@@ -194,9 +212,11 @@ func _spawn_explorer() -> void:
 	var player := CharacterBody3D.new()
 	player.set_script(explorer_script)
 	# Start on the western lowlands, away from the central mountain peaks.
-	var spawn_x: float = -2650.0
-	var spawn_z: float = 850.0
-	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 3.0, spawn_z)
+	var spawn_x: float = -2300.0
+	var spawn_z: float = 700.0
+	# Spawn well above the sampled terrain; the CharacterBody settles onto the
+	# trimesh on its first physics frames instead of starting intersecting it.
+	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 18.0, spawn_z)
 	add_child(player)
 
 func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -> float:

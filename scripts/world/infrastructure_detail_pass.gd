@@ -130,7 +130,12 @@ static func _terrain_point(terrain: Node, point: Vector2, lift: float) -> Vector
 
 
 static func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:
-	# Counter-clockwise from above: normals face upward on the XZ road plane.
+	# Road strips can run in either direction and on either shoulder.
+	# Correct the winding per triangle so every generated normal faces upward.
+	if (b - a).cross(c - a).y < 0.0:
+		var swap_point := b
+		b = c
+		c = swap_point
 	surface.set_color(tint)
 	surface.add_vertex(a)
 	surface.set_color(tint)

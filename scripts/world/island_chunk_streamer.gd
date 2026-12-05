@@ -288,10 +288,12 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_normals()
     surface.generate_tangents()
     var mesh := surface.commit()
-    # All streamed chunks share the full six-biome shader and its already-loaded textures.
-    # Keep the corrected upward-facing triangle winding from the terrain fix.
-    var terrain_material := _terrain_material
-    mesh.surface_set_material(0, terrain_material)
+    # TEMPORARY VISIBILITY TEST: use a plain opaque material to rule out
+    # a mobile shader compilation/rendering failure as the cause of the blue screen.
+    # Restore the biome ShaderMaterial after the terrain visibility test.
+    mesh.surface_set_material(0, _terrain_debug_material)
+    if chunks.is_empty():
+        print("[TerrainDiagnostic] First chunk mesh created; vertices=", mesh.get_faces().size())
 
     var instance := MeshInstance3D.new()
     instance.name = "TerrainVisual"

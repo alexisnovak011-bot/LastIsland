@@ -2171,6 +2171,8 @@ func use_bandage() -> void:
 	resources["bandage"] = int(resources.get("bandage", 0)) - 1
 	inventory_system.call("remove_item", "bandage", 1)
 	player.heal(22.0)
+	if is_instance_valid(survival_system):
+		survival_system.call("stop_bleeding")
 	_update_hud()
 
 func equip_warm_jacket() -> void:

@@ -539,6 +539,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     # Biome-aware bush clusters; MultiMesh keeps the mobile draw-call cost low.
     var bush_mesh := _build_bush_cluster_mesh()
     var bush_material := StandardMaterial3D.new()
+    bush_material.vertex_color_use_as_albedo = true
     bush_material.roughness = 0.94
     bush_material.albedo_texture = load("res://assets/textures/pbr/foliage_albedo.png") as Texture2D
     bush_material.normal_enabled = true
@@ -819,6 +820,14 @@ func _build_bush_cluster_mesh() -> ArrayMesh:
     var ring_count := 6
     var segment_count := 9
     for lobe in range(centers.size()):
+        # Small hue/value shifts make the bush read as many leaf clusters,
+        # not one uniformly colored plastic sphere.
+        var lobe_tint := Color(
+            0.82 + float((lobe * 3) % 5) * 0.025,
+            0.86 + float((lobe * 2) % 4) * 0.025,
+            0.76 + float((lobe * 4) % 5) * 0.025,
+            1.0
+        )
         for ring in range(ring_count):
             var lat0 := -PI * 0.5 + PI * float(ring) / float(ring_count)
             var lat1 := -PI * 0.5 + PI * float(ring + 1) / float(ring_count)
@@ -829,16 +838,22 @@ func _build_bush_cluster_mesh() -> ArrayMesh:
                 var p01 := _bush_ellipsoid_point(centers[lobe], radii[lobe], lat0, lon1)
                 var p10 := _bush_ellipsoid_point(centers[lobe], radii[lobe], lat1, lon0)
                 var p11 := _bush_ellipsoid_point(centers[lobe], radii[lobe], lat1, lon1)
+                surface.set_color(lobe_tint)
                 surface.set_uv(Vector2(float(segment) / segment_count, float(ring) / ring_count))
                 surface.add_vertex(p00)
+                surface.set_color(lobe_tint.lightened(0.025))
                 surface.set_uv(Vector2(float(segment) / segment_count, float(ring + 1) / ring_count))
                 surface.add_vertex(p10)
+                surface.set_color(lobe_tint.darkened(0.025))
                 surface.set_uv(Vector2(float(segment + 1) / segment_count, float(ring + 1) / ring_count))
                 surface.add_vertex(p11)
+                surface.set_color(lobe_tint)
                 surface.set_uv(Vector2(float(segment) / segment_count, float(ring) / ring_count))
                 surface.add_vertex(p00)
+                surface.set_color(lobe_tint.darkened(0.025))
                 surface.set_uv(Vector2(float(segment + 1) / segment_count, float(ring + 1) / ring_count))
                 surface.add_vertex(p11)
+                surface.set_color(lobe_tint.lightened(0.015))
                 surface.set_uv(Vector2(float(segment + 1) / segment_count, float(ring) / ring_count))
                 surface.add_vertex(p01)
     surface.generate_normals()

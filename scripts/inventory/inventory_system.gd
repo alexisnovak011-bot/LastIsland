@@ -15,17 +15,34 @@ const DEFINITIONS := {
 }
 var items: Dictionary = {}
 var max_weight := 55.0
+var max_slots := 36
 
 func add_item(item_id: String, amount: int) -> int:
     if amount <= 0 or not DEFINITIONS.has(item_id):
         return 0
-    var room := floori((max_weight - get_weight()) / float(DEFINITIONS[item_id]["weight"]))
-    var stack_room := int(DEFINITIONS[item_id]["stack"]) - int(items.get(item_id, 0))
-    var accepted := mini(amount, mini(maxi(0, room), maxi(0, stack_room)))
+    var definition: Dictionary = DEFINITIONS[item_id]
+    var weight_room := maxi(0, floori((max_weight - get_weight()) / float(definition["weight"])))
+    var stack_size := maxi(1, int(definition["stack"]))
+    var current_amount := int(items.get(item_id, 0))
+    var partial_stack_room := 0
+    if current_amount > 0 and current_amount % stack_size != 0:
+        partial_stack_room = stack_size - (current_amount % stack_size)
+    var free_slots := maxi(0, max_slots - get_used_slots())
+    var slot_room := partial_stack_room + free_slots * stack_size
+    var accepted := mini(amount, mini(weight_room, slot_room))
     if accepted > 0:
-        items[item_id] = int(items.get(item_id, 0)) + accepted
+        items[item_id] = current_amount + accepted
         inventory_changed.emit(items.duplicate(true), get_weight())
     return accepted
+
+func get_used_slots() -> int:
+    var used := 0
+    for item_id in items:
+        if not DEFINITIONS.has(str(item_id)):
+            continue
+        var stack_size := maxi(1, int(DEFINITIONS[str(item_id)]["stack"]))
+        used += ceili(float(maxi(0, int(items[item_id]))) / float(stack_size))
+    return used
 
 func remove_item(item_id: String, amount: int) -> bool:
     if amount <= 0 or int(items.get(item_id, 0)) < amount:
@@ -37,16 +54,24 @@ func remove_item(item_id: String, amount: int) -> bool:
     return true
 
 func has_items(cost: Dictionary) -> bool:
-    for item_id in cost:
-        if int(items.get(str(item_id), 0)) < int(cost[item_id]):
+    for raw_item_id in cost:
+        var item_id := str(raw_item_id)
+        var required := int(cost[raw_item_id])
+        if required < 0 or not DEFINITIONS.has(item_id) or int(items.get(item_id, 0)) < required:
             return false
     return true
 
 func consume_cost(cost: Dictionary) -> bool:
     if not has_items(cost):
         return false
-    for item_id in cost:
-        remove_item(str(item_id), int(cost[item_id]))
+    for raw_item_id in cost:
+        var item_id := str(raw_item_id)
+        var remaining := int(items.get(item_id, 0)) - int(cost[raw_item_id])
+        if remaining <= 0:
+            items.erase(item_id)
+        else:
+            items[item_id] = remaining
+    inventory_changed.emit(items.duplicate(true), get_weight())
     return true
 
 func get_weight() -> float:
@@ -56,12 +81,13 @@ func get_weight() -> float:
     return total
 
 func serialize() -> Dictionary:
-    return {"items":items.duplicate(true), "max_weight":max_weight}
+    return {"items":items.duplicate(true), "max_weight":max_weight, "max_slots":max_slots, "used_slots":get_used_slots()}
 
 func restore(data: Dictionary) -> void:
     # Save files are user data: reject unknown IDs and clamp stacks/weight
     # instead of trusting potentially old or edited inventory dictionaries.
     max_weight = clampf(float(data.get("max_weight", 55.0)), 1.0, 250.0)
+    max_slots = clampi(int(data.get("max_slots", 36)), 8, 120)
     var restored: Variant = data.get("items", {})
     items.clear()
     if restored is Dictionary:
@@ -75,9 +101,15 @@ func restore(data: Dictionary) -> void:
             if amount <= 0:
                 continue
             var weight_per_item := float(DEFINITIONS[item_id]["weight"])
-            var stack_limit := int(DEFINITIONS[item_id]["stack"])
-            var weight_room := floori((max_weight - get_weight()) / weight_per_item)
-            var accepted := mini(amount, mini(stack_limit, maxi(0, weight_room)))
+            var stack_limit := maxi(1, int(DEFINITIONS[item_id]["stack"]))
+            var weight_room := maxi(0, floori((max_weight - get_weight()) / weight_per_item))
+            var free_slots := maxi(0, max_slots - get_used_slots())
+            var partial_stack_room := 0
+            var existing_amount := int(items.get(item_id, 0))
+            if existing_amount > 0 and existing_amount % stack_limit != 0:
+                partial_stack_room = stack_limit - (existing_amount % stack_limit)
+            var slot_room := partial_stack_room + free_slots * stack_limit
+            var accepted := mini(amount, mini(weight_room, slot_room))
             if accepted > 0:
-                items[item_id] = accepted
+                items[item_id] = existing_amount + accepted
     inventory_changed.emit(items.duplicate(true), get_weight())

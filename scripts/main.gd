@@ -1143,23 +1143,33 @@ func _update_day_night() -> void:
 		"winter": seasonal_tint = Color(0.82, 0.90, 1.08)
 	sun_light.light_color = Color(0.48, 0.56, 0.78).lerp(Color(1.0, 0.86, 0.68), daylight) * weather_tint * seasonal_tint
 	if sky_material != null:
-		sky_material.sky_top_color = Color(0.006, 0.012, 0.030).lerp(Color(0.055, 0.115, 0.205), daylight)
-		sky_material.sky_horizon_color = Color(0.025, 0.040, 0.065).lerp(Color(0.49, 0.58, 0.63), daylight)
+		sky_material.sky_top_color = Color(0.006, 0.012, 0.030).lerp(Color(0.055, 0.115, 0.205) * weather_tint, daylight)
+		sky_material.sky_horizon_color = Color(0.025, 0.040, 0.065).lerp(Color(0.49, 0.58, 0.63) * weather_tint, daylight)
 		sky_material.ground_bottom_color = Color(0.004, 0.006, 0.010).lerp(Color(0.075, 0.085, 0.075), daylight)
 		sky_material.ground_horizon_color = Color(0.015, 0.024, 0.026).lerp(Color(0.34, 0.39, 0.36), daylight)
 	if environment_node and environment_node.environment:
 		var environment := environment_node.environment
-		environment.ambient_light_energy = 0.10 + daylight * 0.62
+		environment.ambient_light_energy = (0.10 + daylight * 0.62) * weather_energy_multiplier
 		environment.fog_light_color = Color(0.025, 0.035, 0.052).lerp(Color(0.43, 0.49, 0.48), daylight)
 		var weather_mode: int = 0
 		if is_instance_valid(av_director):
 			weather_mode = int(av_director.get("weather_index"))
-		if weather_mode == 1:
-			environment.fog_density = 0.0038 - daylight * 0.00065
-		elif weather_mode == 2:
-			environment.fog_density = 0.009
-		else:
-			environment.fog_density = 0.0025 - daylight * 0.00075
+		match weather_mode:
+			1:
+				environment.fog_density = 0.0038 - daylight * 0.00065
+				environment.fog_light_color = Color(0.025, 0.035, 0.052).lerp(Color(0.36, 0.42, 0.47), daylight)
+			2:
+				environment.fog_density = 0.009
+				environment.fog_light_color = Color(0.035, 0.030, 0.026).lerp(Color(0.58, 0.46, 0.34), daylight)
+			3:
+				environment.fog_density = 0.0115 - daylight * 0.0015
+				environment.fog_light_color = Color(0.035, 0.045, 0.060).lerp(Color(0.54, 0.60, 0.63), daylight)
+			4:
+				environment.fog_density = 0.0065 - daylight * 0.0005
+				environment.fog_light_color = Color(0.020, 0.028, 0.045).lerp(Color(0.31, 0.37, 0.45), daylight)
+			_:
+				environment.fog_density = 0.0025 - daylight * 0.00075
+				environment.fog_light_color = Color(0.025, 0.035, 0.052).lerp(Color(0.43, 0.48, 0.49), daylight)
 	for road_light in road_lights:
 		if is_instance_valid(road_light):
 			road_light.visible = night_strength > 0.06
@@ -1333,7 +1343,7 @@ func toggle_developer_flight() -> void:
 	hud.call("set_developer_flight", enabled)
 
 func set_weather_state(weather_index: int) -> void:
-	weather_is_raining = weather_index == 1
+	weather_is_raining = weather_index == 1 or weather_index == 4
 
 func _choose_safe_spawn_position() -> Vector3:
 	var spawn_rng := RandomNumberGenerator.new()

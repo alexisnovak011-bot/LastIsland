@@ -112,14 +112,29 @@ void fragment() {
         + (micro_detail - 0.5) * 0.025;
     terrain_color *= 1.0 + surface_variation * detail_strength;
 
-    // Gently darken steep faces so hills read more clearly under diffuse light.
+    // Gently darken steep faces and expose a muted mineral tone on cliffs.
     float slope = 1.0 - clamp(world_normal.y, 0.0, 1.0);
-    float slope_mask = smoothstep(0.24, 0.82, slope) * 0.12;
-    terrain_color *= 1.0 - slope_mask;
+    float slope_mask = smoothstep(0.24, 0.82, slope);
+    vec3 stone_tint = vec3(0.43, 0.44, 0.40);
+    terrain_color = mix(terrain_color, terrain_color * stone_tint, slope_mask * 0.20);
+
+    // Natural ground breakup: grass tufts, bare soil and small mineral patches.
+    float patch_noise = value_noise(UV * 58.0 + vec2(13.7, 4.2));
+    float fine_grain = value_noise(UV * 310.0 + vec2(7.1, 19.3));
+    float forest_weight = 1.0 - smoothstep(0.55, 1.45, abs(biome_value - 1.0));
+    float meadow_weight = 1.0 - smoothstep(0.55, 1.45, abs(biome_value - 2.0));
+    float highland_weight = 1.0 - smoothstep(0.55, 1.45, abs(biome_value - 3.0));
+    float swamp_weight = 1.0 - smoothstep(0.55, 1.45, abs(biome_value - 4.0));
+    float green_mottling = (patch_noise - 0.5) * (forest_weight * 0.10 + meadow_weight * 0.14);
+    float exposed_soil = smoothstep(0.57, 0.78, patch_noise) * (forest_weight + meadow_weight) * 0.10;
+    vec3 soil_tint = vec3(0.72, 0.62, 0.46);
+    terrain_color *= 1.0 + green_mottling - exposed_soil;
+    terrain_color = mix(terrain_color, terrain_color * soil_tint, exposed_soil * 0.55);
+    terrain_color = mix(terrain_color, terrain_color * vec3(0.78, 0.80, 0.78), slope_mask * highland_weight * 0.12);
+    terrain_color *= 1.0 + (fine_grain - 0.5) * 0.045;
 
     // Damp swamp soil catches a restrained highlight; dry earth and rock stay matte.
-    float swamp_weight = smoothstep(3.25, 4.25, biome_value);
-    float ground_roughness = mix(0.97, 0.72, swamp_weight);
+    float ground_roughness = mix(0.97, 0.70, swamp_weight);
     ground_roughness -= (broad_detail - 0.5) * 0.10;
     ground_roughness += slope_mask * 0.08;
 

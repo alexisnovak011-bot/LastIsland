@@ -14,6 +14,7 @@ const DEFINITIONS := {
     "warm_jacket":{"name":"Тёплая куртка","weight":1.4,"stack":1}
 }
 var items: Dictionary = {}
+var equipment: Dictionary = {"head":"", "body":"", "back":"", "tool":""}
 var max_weight := 55.0
 var max_slots := 36
 
@@ -74,14 +75,51 @@ func consume_cost(cost: Dictionary) -> bool:
     inventory_changed.emit(items.duplicate(true), get_weight())
     return true
 
+func equip_item(item_id: String, slot: String) -> bool:
+    if not DEFINITIONS.has(item_id) or not items.has(item_id):
+        return false
+    var allowed_slot := "body" if item_id == "warm_jacket" else ("tool" if item_id == "stone_axe" else "")
+    if allowed_slot.is_empty() or slot != allowed_slot:
+        return false
+    var previous := str(equipment.get(slot, ""))
+    if previous == item_id:
+        return true
+    if not remove_item(item_id, 1):
+        return false
+    if not previous.is_empty():
+        var returned := add_item(previous, 1)
+        if returned != 1:
+            add_item(item_id, 1)
+            return false
+    equipment[slot] = item_id
+    inventory_changed.emit(items.duplicate(true), get_weight())
+    return true
+
+func unequip_item(slot: String) -> bool:
+    if not equipment.has(slot):
+        return false
+    var item_id := str(equipment.get(slot, ""))
+    if item_id.is_empty() or add_item(item_id, 1) != 1:
+        return false
+    equipment[slot] = ""
+    inventory_changed.emit(items.duplicate(true), get_weight())
+    return true
+
+func get_equipment_bonus() -> Dictionary:
+    var insulation_bonus := 5.0 if str(equipment.get("body", "")) == "warm_jacket" else 0.0
+    return {"insulation":insulation_bonus, "tool":str(equipment.get("tool", ""))}
+
 func get_weight() -> float:
     var total := 0.0
     for item_id in items:
         total += float(DEFINITIONS[item_id]["weight"]) * int(items[item_id])
+    for item_id in equipment.values():
+        if not str(item_id).is_empty() and DEFINITIONS.has(str(item_id)):
+            total += float(DEFINITIONS[str(item_id)]["weight"])
     return total
 
 func serialize() -> Dictionary:
-    return {"items":items.duplicate(true), "max_weight":max_weight, "max_slots":max_slots, "used_slots":get_used_slots()}
+    return {"items":items.duplicate(true), "equipment":equipment.duplicate(true), "max_weight":max_weight, "max_slots":max_slots, "used_slots":get_used_slots()}
 
 func restore(data: Dictionary) -> void:
     # Save files are user data: reject unknown IDs and clamp stacks/weight
@@ -112,4 +150,11 @@ func restore(data: Dictionary) -> void:
             var accepted := mini(amount, mini(weight_room, slot_room))
             if accepted > 0:
                 items[item_id] = existing_amount + accepted
+    var saved_equipment: Variant = data.get("equipment", {})
+    equipment = {"head":"", "body":"", "back":"", "tool":""}
+    if saved_equipment is Dictionary:
+        if str(saved_equipment.get("body", "")) == "warm_jacket":
+            equipment["body"] = "warm_jacket"
+        if str(saved_equipment.get("tool", "")) == "stone_axe":
+            equipment["tool"] = "stone_axe"
     inventory_changed.emit(items.duplicate(true), get_weight())

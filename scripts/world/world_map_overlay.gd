@@ -295,14 +295,17 @@ func _pointer_up(position: Vector2) -> void:
     _is_pointer_down = false
 
 func _load_markers() -> void:
-    var path := "user://world_map_markers.json"
-    if not FileAccess.file_exists(path):
-        return
-    var file := FileAccess.open(path, FileAccess.READ)
-    if file == null:
-        return
-    var parsed: Variant = JSON.parse_string(file.get_as_text())
-    if parsed is Array:
+    for path in ["user://world_map_markers.json", "user://world_map_markers.json.bak"]:
+        if not FileAccess.file_exists(path):
+            continue
+        var file := FileAccess.open(path, FileAccess.READ)
+        if file == null:
+            continue
+        var parsed: Variant = JSON.parse_string(file.get_as_text())
+        file.close()
+        if not (parsed is Array):
+            continue
+        user_markers.clear()
         for entry in parsed:
             if user_markers.size() >= 20:
                 break
@@ -316,6 +319,8 @@ func _load_markers() -> void:
             if marker.length() > MAP_WORLD_RADIUS:
                 marker = marker.normalized() * MAP_WORLD_RADIUS
             user_markers.append(marker)
+        if not user_markers.is_empty():
+            break
     if not user_markers.is_empty():
         selected_marker = user_markers.back()
         has_selected_marker = true

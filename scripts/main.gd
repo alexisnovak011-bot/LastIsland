@@ -1021,11 +1021,11 @@ func _create_road_lamps() -> void:
 		var finish: Vector2 = road_segment["finish"]
 		var direction := finish - start
 		var distance := direction.length()
-		if distance < 28.0:
+		if distance < 20.0:
 			continue
 		direction = direction.normalized()
 		var side := Vector2(-direction.y, direction.x)
-		var count := maxi(1, ceili(distance / 58.0))
+		var count := maxi(1, ceili(distance / 75.0))
 		for index in range(count):
 			if lamp_count >= MAX_ROAD_LIGHTS:
 				break
@@ -1053,7 +1053,7 @@ func _create_road_lamps() -> void:
 			light.position = Vector3(-0.90, 5.12, 0.0)
 			light.light_color = Color(1.0, 0.72, 0.43)
 			light.light_energy = 0.0
-			light.omni_range = 28.0
+			light.omni_range = 40.0
 			light.omni_attenuation = 1.45
 			light.shadow_enabled = false
 			light.visible = false

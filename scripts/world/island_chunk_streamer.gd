@@ -37,20 +37,19 @@ func _ready() -> void:
     _create_central_safety_floor()
 
 func _create_central_safety_floor() -> void:
-    # One continuous hidden collision floor under the playable island interior.
-    # This is independent of streamed chunk meshes and remains loaded at all times.
+    # Deep emergency catch floor: it must never intersect the playable terrain.
+    # Keeping it far below the lowest generated shoreline avoids a cylindrical
+    # invisible wall where the island slopes down toward the water.
     var floor_body := StaticBody3D.new()
     floor_body.name = "CentralIslandSafetyFloor"
     floor_body.collision_layer = 1
     floor_body.collision_mask = 1
     var floor_collision := CollisionShape3D.new()
-    # Circular support stays beneath the inland landmass and does not create
-    # an invisible walkable platform over the lowered coastal water.
     var floor_shape := CylinderShape3D.new()
     floor_shape.radius = 370.0
-    floor_shape.height = 4.0
+    floor_shape.height = 2.0
     floor_collision.shape = floor_shape
-    floor_collision.position.y = 2.0
+    floor_collision.position.y = -20.0
     floor_body.add_child(floor_collision)
     add_child(floor_body)
 
@@ -287,15 +286,17 @@ func _create_chunk(key: Vector2i) -> Node3D:
     collision.shape = terrain_shape
     body.add_child(collision)
 
-    # Fail-safe support beneath the inland terrain. It ends before the shoreline blend.
+    # Deep per-chunk catch support protects against a rare missed terrain face.
+    # It is deliberately far below the lowest island surface, so chunk edges
+    # cannot become raised invisible lips or walls during biome transitions.
     var chunk_center := Vector2(root.position.x + CHUNK_SIZE * 0.5, root.position.z + CHUNK_SIZE * 0.5)
     if chunk_center.length() <= 325.0:
         var support := CollisionShape3D.new()
         support.name = "InlandSafetySupport"
         var support_shape := BoxShape3D.new()
-        support_shape.size = Vector3(CHUNK_SIZE, 4.46, CHUNK_SIZE)
+        support_shape.size = Vector3(CHUNK_SIZE, 2.0, CHUNK_SIZE)
         support.shape = support_shape
-        support.position = Vector3(CHUNK_SIZE * 0.5, 2.25, CHUNK_SIZE * 0.5)
+        support.position = Vector3(CHUNK_SIZE * 0.5, -20.0, CHUNK_SIZE * 0.5)
         body.add_child(support)
     root.add_child(body)
     _populate_chunk(root, key)

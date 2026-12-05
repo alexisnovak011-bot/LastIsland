@@ -100,6 +100,9 @@ func _process(delta: float) -> void:
 		var region_season := BiomeCatalogScript.season_at(player.global_position.x, player.global_position.z) if is_instance_valid(player) else "spring"
 		season_manager.call("update_region", day_time, region_season, _biome_temperature_at_player())
 	if is_instance_valid(survival_system):
+		if is_instance_valid(inventory_system):
+			var equipment_bonus: Dictionary = inventory_system.call("get_equipment_bonus")
+			survival_system.set("insulation", float(equipment_bonus.get("insulation", 0.0)))
 		survival_system.call("update_survival", delta, day_time, str(season_manager.get("season_id")), current_biome_id, float(season_manager.get("ambient_temperature")), weather_is_raining, _is_player_sheltered(), player)
 	if is_instance_valid(crafting_system) and is_instance_valid(inventory_system):
 		crafting_system.call("tick", delta, inventory_system)

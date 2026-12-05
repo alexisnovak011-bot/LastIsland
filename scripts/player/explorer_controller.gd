@@ -9,6 +9,9 @@ const TOUCH_SENSITIVITY: float = 0.004
 const FLY_SPEED_MULTIPLIER: float = 2.0
 const GROUND_ACCELERATION: float = 18.0
 const GROUND_DECELERATION: float = 24.0
+const AIR_ACCELERATION: float = 4.5
+const JUMP_BUFFER_DURATION: float = 0.16
+const COYOTE_DURATION: float = 0.12
 const TURN_SPEED: float = 10.0
 const JOYSTICK_RADIUS: float = 76.0
 const STANCE_STAND: int = 0
@@ -23,6 +26,8 @@ var view_camera: Camera3D
 var fly_button: Button
 var status_label: Label
 var jump_requested: bool = false
+var jump_buffer_time: float = 0.0
+var coyote_time: float = 0.0
 var sprint_enabled: bool = false
 var joystick_vector: Vector2 = Vector2.ZERO
 var joystick_finger: int = -1
@@ -518,22 +523,40 @@ func _movement_input() -> Vector2:
 	return combined.limit_length(1.0)
 
 func _process_walking(delta: float) -> void:
-	if is_on_floor():
-		if jump_requested or Input.is_key_pressed(KEY_SPACE):
-			velocity.y = JUMP_VELOCITY
-		else:
-			velocity.y = -0.35
+	var grounded := is_on_floor()
+	if grounded:
+		coyote_time = COYOTE_DURATION
+	else:
+		coyote_time = maxf(coyote_time - delta, 0.0)
+
+	if jump_requested:
+		jump_buffer_time = JUMP_BUFFER_DURATION
+		jump_requested = false
+	elif jump_buffer_time > 0.0:
+		jump_buffer_time = maxf(jump_buffer_time - delta, 0.0)
+
+	if Input.is_key_just_pressed(KEY_SPACE):
+		jump_buffer_time = JUMP_BUFFER_DURATION
+
+	# A buffered jump is accepted only while standing. Coyote time makes
+	# ledge jumps forgiving without allowing jumps from crouched/prone poses.
+	if jump_buffer_time > 0.0 and coyote_time > 0.0 and current_stance == STANCE_STAND:
+		velocity.y = JUMP_VELOCITY
+		jump_buffer_time = 0.0
+		coyote_time = 0.0
+	elif grounded:
+		velocity.y = -0.35
 	else:
 		velocity.y -= gravity_value * delta
-	jump_requested = false
 
-	# Movement is camera-relative, but the body turns smoothly toward the
-	# actual travel direction, including left/right joystick movement.
+	# Standard third-person movement: input is projected onto the camera's
+	# horizontal plane, diagonal speed is capped, and the body turns toward
+	# the direction in which it actually travels.
 	var input_vector := _movement_input()
 	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
 	var camera_right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
-	var direction := (camera_right * input_vector.x - camera_forward * input_vector.y)
-	if direction.length() > 1.0:
+	var direction := camera_right * input_vector.x - camera_forward * input_vector.y
+	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
 
 	var speed: float = RUN_SPEED if sprint_enabled or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
@@ -542,13 +565,20 @@ func _process_walking(delta: float) -> void:
 	elif current_stance == STANCE_PRONE:
 		speed *= 0.22
 
-	var target_x := direction.x * speed
-	var target_z := direction.z * speed
-	var acceleration: float = GROUND_ACCELERATION if direction.length() > 0.08 else GROUND_DECELERATION
-	velocity.x = move_toward(velocity.x, target_x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, target_z, acceleration * delta)
+	var target_horizontal := direction * speed
+	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var has_move_input := direction.length_squared() > 0.0064
+	var acceleration: float
+	if grounded:
+		acceleration = GROUND_ACCELERATION if has_move_input else GROUND_DECELERATION
+	else:
+		# Preserve momentum in the air; allow only modest air steering.
+		acceleration = AIR_ACCELERATION if has_move_input else 0.0
+	horizontal_velocity = horizontal_velocity.move_toward(target_horizontal, acceleration * delta)
+	velocity.x = horizontal_velocity.x
+	velocity.z = horizontal_velocity.z
 
-	if direction.length() > 0.08:
+	if has_move_input:
 		var target_yaw := atan2(-direction.x, -direction.z)
 		rotation.y = rotate_toward(rotation.y, target_yaw, TURN_SPEED * delta)
 	move_and_slide()
@@ -607,15 +637,15 @@ func _apply_stance() -> void:
 		capsule.height = 1.8
 		player_collision.position.y = 0.9
 	elif current_stance == STANCE_CROUCH:
-		capsule.height = 1.25
-		player_collision.position.y = 0.625
-		# Scale from the feet: the boots remain on the surface instead of
-		# translating the entire model below the ground.
-		figure.scale.y = 0.78
+		capsule.height = 1.5
+		player_collision.position.y = 0.75
+		# Keep the visual feet at ground level while reducing the silhouette.
+		# A fully natural squat requires a rigged, joint-animated character model.
+		figure.scale.y = 0.68
 	else:
 		# A horizontal capsule matches the lying body; its lower side stays
 		# tangent to the ground. The visual rig rotates around hip height.
-		capsule.height = 1.8
+		capsule.height = 2.15
 		player_collision.position.y = capsule.radius
 		player_collision.rotation.x = deg_to_rad(90.0)
 		figure_pose_pivot.rotation.x = deg_to_rad(-90.0)

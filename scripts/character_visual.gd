@@ -135,7 +135,7 @@ func _make_leg(parent: Node3D, pivot_pos: Vector3, cloth: StandardMaterial3D, da
     _box(pivot, Vector3(0, -0.62, -0.13), Vector3(0.24, 0.045, 0.08), dark, Vector3.ZERO)
     return pivot
 
-func animate(delta: float, horizontal_speed: float, moving: bool, attacking: bool = false) -> void:
+func animate(delta: float, _horizontal_speed: float, moving: bool, attacking: bool = false) -> void:
     phase += delta * (9.5 if infected else 8.0) * (1.0 if moving else 0.25)
     gait_speed = move_toward(gait_speed, 1.0 if moving else 0.0, delta * 4.5)
     var swing: float = sin(phase) * 0.62 * gait_speed

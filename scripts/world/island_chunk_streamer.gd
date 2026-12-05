@@ -200,7 +200,9 @@ func _apply_quality_to_chunk(chunk: Node3D) -> void:
             "Rocks":
                 geometry.visibility_range_end = rock_distance
             "TreeTrunks", "ScotsPinesAdult", "ScotsPinesYoung":
-                geometry.visibility_range_end = tree_distance
+                # Pine MultiMeshes cover whole chunks; distance culling based on the
+                # chunk origin can hide nearby instances at chunk boundaries.
+                geometry.visibility_range_end = 0.0
             _:
                 if String(geometry.name).begins_with("TreeCanopy"):
                     geometry.visibility_range_end = tree_distance
@@ -378,14 +380,14 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             var adult_instance := MultiMeshInstance3D.new()
             adult_instance.name = "ScotsPinesAdult"
             adult_instance.multimesh = adult_pines
-            adult_instance.visibility_range_end = 180.0
+            adult_instance.visibility_range_end = 0.0
             adult_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(adult_instance)
         if young_pines.instance_count > 0:
             var young_instance := MultiMeshInstance3D.new()
             young_instance.name = "ScotsPinesYoung"
             young_instance.multimesh = young_pines
-            young_instance.visibility_range_end = 145.0
+            young_instance.visibility_range_end = 0.0
             young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(young_instance)
         root.add_child(tree_collision_body)

@@ -135,7 +135,22 @@ func _build_placeholder_model() -> void:
                 _model_instance.name = "WildlifeModel_" + species
                 _model_instance.rotation.y = PI
                 add_child(_model_instance)
-                ScaleStandards.fit_height(_model_instance, _body_dimensions().y)
+                # Imported 3D Valley wildlife dimensions are known from the asset manifest.
+                # Avoid measuring animated/skeletal AABBs at runtime: some rigs report a
+                # tiny bind-pose bound, which creates an enormous scale multiplier.
+                var source_heights: Dictionary = {
+                    "deer": 1.652,
+                    "boar": 1.373,
+                    "fox": 0.476,
+                    "wolf": 0.761
+                }
+                if source_heights.has(species):
+                    var source_height: float = float(source_heights[species])
+                    var target_height: float = _body_dimensions().y
+                    var safe_scale: float = clampf(target_height / source_height, 0.35, 1.8)
+                    _model_instance.scale = Vector3.ONE * safe_scale
+                else:
+                    ScaleStandards.fit_height(_model_instance, _body_dimensions().y)
                 _animation_player = _find_animation_player(_model_instance)
                 _skeleton = _find_skeleton(_model_instance)
                 _cache_animation_clips()

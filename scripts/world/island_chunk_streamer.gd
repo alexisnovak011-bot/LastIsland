@@ -653,7 +653,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         rocks.set_instance_transform(i, rock_transforms[i])
     if rocks.instance_count > 0:
         root.add_child(rock_collision_body)
-        var rock_instance := MultiMeshInstance3D.new();
+        var rock_instance := MultiMeshInstance3D.new()
         rock_instance.name = "Rocks"
         rock_instance.multimesh = rocks
         rock_instance.visibility_range_end = 125.0

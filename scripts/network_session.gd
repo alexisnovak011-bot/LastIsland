@@ -135,10 +135,12 @@ func submit_player_state(pos: Vector3, yaw: float) -> void:
     if not multiplayer.is_server():
         return
     var sender: int = multiplayer.get_remote_sender_id()
-    if sender <= 0 or not _validate_remote_state(sender, pos, yaw):
+    # Only peers accepted by ENet's connection handshake may submit movement.
+    # Do not let an arbitrary RPC create a remote avatar or claim another ID.
+    if sender <= 0 or not multiplayer.get_peers().has(sender):
         return
-    if not remote_players.has(sender):
-        _spawn_remote_player(sender)
+    if not remote_players.has(sender) or not _validate_remote_state(sender, pos, yaw):
+        return
     var remote: Node3D = remote_players[sender]
     var safe_yaw: float = wrapf(yaw, -PI, PI)
     if is_instance_valid(remote):
@@ -149,7 +151,9 @@ func _validate_remote_state(peer_id: int, pos: Vector3, yaw: float) -> bool:
     # Reject NaN/Inf and positions outside the playable island envelope.
     if not is_finite(pos.x) or not is_finite(pos.y) or not is_finite(pos.z) or not is_finite(yaw):
         return false
-    if absf(pos.x) > 600.0 or absf(pos.z) > 600.0 or pos.y < -30.0 or pos.y > 180.0:
+    if absf(pos.x) > 500.0 or absf(pos.z) > 500.0 or pos.y < -12.0 or pos.y > 120.0:
+        return false
+    if absf(yaw) > 1000.0:
         return false
 
     var now_ms: int = Time.get_ticks_msec()

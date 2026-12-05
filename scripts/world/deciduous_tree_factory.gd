@@ -92,6 +92,12 @@ static func build_mesh(seed_value: int, kind: String, season: String = "summer")
     var bark_material := StandardMaterial3D.new()
     bark_material.vertex_color_use_as_albedo = true
     bark_material.roughness = 0.96
+    # Keep species-specific vertex bark colors while adding fine PBR surface relief.
+    bark_material.normal_enabled = true
+    bark_material.normal_texture = load("res://assets/textures/pbr/weathered_wood_normal.png") as Texture2D
+    bark_material.normal_scale = 0.24
+    bark_material.roughness_texture = load("res://assets/textures/pbr/weathered_wood_roughness.png") as Texture2D
+    bark_material.uv1_scale = Vector3(1.0, 2.8, 1.0)
     var leaf_material := ShaderMaterial.new()
     leaf_material.shader = FOLIAGE_SHADER
     trunk.set_material(bark_material)

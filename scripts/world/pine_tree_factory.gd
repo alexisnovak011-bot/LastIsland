@@ -46,11 +46,11 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	# The previous version used only a few hair-thin needle rods per branch;
 	# from a normal gameplay distance it read as bare sticks. Each bough now
 	# carries layered, broad needle sprays with overlapping foliage volume.
-	var whorl_heights := [4.0, 5.45, 6.95, 8.45, 9.95, 11.35, 12.55, 13.65, 14.55]
-	var whorl_lengths := [2.85, 3.15, 3.35, 3.25, 3.0, 2.55, 2.05, 1.45, 0.82]
+	var whorl_heights: Array[float] = [4.0, 5.45, 6.95, 8.45, 9.95, 11.35, 12.55, 13.65, 14.55]
+	var whorl_lengths: Array[float] = [2.85, 3.15, 3.35, 3.25, 3.0, 2.55, 2.05, 1.45, 0.82]
 	var foliage := SurfaceTool.new()
 	foliage.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var needle_colors := [
+	var needle_colors: Array[Color] = [
 		Color(0.045, 0.145, 0.075),
 		Color(0.065, 0.205, 0.105),
 		Color(0.085, 0.245, 0.125),

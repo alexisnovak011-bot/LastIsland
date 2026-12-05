@@ -697,15 +697,9 @@ func _make_site_fence(parent: Node, center: Vector3, half_width: float, half_dep
 
 
 func _set_site_visibility(site: Node, distance: float) -> void:
-	# Cull distant visuals without removing their collision bodies.
+	# Recursively cull every generated facade mesh while leaving physics bodies alive.
 	for child in site.get_children():
-		if child is GeometryInstance3D:
-			child.visibility_range_end = distance
-			child.visibility_range_end_margin = 24.0
-		for visual in child.get_children():
-			if visual is GeometryInstance3D:
-				visual.visibility_range_end = distance
-				visual.visibility_range_end_margin = 24.0
+		_set_asset_visibility_range(child, distance)
 
 
 func _spawn_facility_loot(site_position: Vector3, facility_id: String, offsets: Array[Vector3]) -> void:

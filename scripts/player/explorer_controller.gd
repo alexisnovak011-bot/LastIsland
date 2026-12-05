@@ -236,11 +236,26 @@ func _request_jump() -> void:
 	jump_requested = true
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key := event as InputEventKey
+		if key.keycode == KEY_F6:
+			_toggle_dev_flight()
+		elif key.keycode == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var motion := event as InputEventMouseMotion
+		_rotate_camera(motion.relative * MOUSE_SENSITIVITY)
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Touch UI buttons consume their own touches before they reach this handler.
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
-			var screen_width := get_viewport().get_visible_rect().size.x
-			if touch.position.x < screen_width * 0.46 and touch.position.y > get_viewport().get_visible_rect().size.y * 0.42 and joystick_finger == -1:
+			var viewport_rect := get_viewport().get_visible_rect()
+			if touch.position.x < viewport_rect.size.x * 0.46 and touch.position.y > viewport_rect.size.y * 0.42 and joystick_finger == -1:
 				joystick_finger = touch.index
 				joystick_origin = touch.position
 				joystick_vector = Vector2.ZERO
@@ -262,18 +277,6 @@ func _input(event: InputEvent) -> void:
 			var delta_touch := drag.position - camera_last_position
 			camera_last_position = drag.position
 			_rotate_camera(delta_touch * TOUCH_SENSITIVITY)
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var motion := event as InputEventMouseMotion
-		_rotate_camera(motion.relative * MOUSE_SENSITIVITY)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		var key := event as InputEventKey
-		if key.keycode == KEY_F6:
-			_toggle_dev_flight()
-		elif key.keycode == KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _rotate_camera(pointer_delta: Vector2) -> void:
 	camera_yaw -= pointer_delta.x

@@ -1134,42 +1134,32 @@ func _update_day_night() -> void:
 	var daylight := clampf((sun_height + 0.08) / 0.32, 0.0, 1.0)
 	daylight = daylight * daylight * (3.0 - 2.0 * daylight)
 	var night_strength := 1.0 - daylight
+	var twilight := 1.0 - clampf(absf(sun_height) * 4.0, 0.0, 1.0)
+	var cloud_cover: float = 0.0
+	if is_instance_valid(av_director):
+		cloud_cover = float(av_director.get("weather_cloudiness"))
 	sun_light.rotation_degrees = Vector3(-maxf(0.0, sun_height) * 78.0, -32.0 + cycle * 360.0, 0.0)
-	sun_light.light_energy = (0.015 + daylight * 1.22) * weather_energy_multiplier
+	sun_light.light_energy = (0.015 + daylight * 1.22) * weather_energy_multiplier * (1.0 - cloud_cover * 0.32)
 	var seasonal_tint := Color(0.96, 1.0, 0.92)
 	match str(GameState.current_season_id):
 		"summer": seasonal_tint = Color(1.0, 1.02, 0.94)
 		"autumn": seasonal_tint = Color(1.0, 0.82, 0.66)
 		"winter": seasonal_tint = Color(0.82, 0.90, 1.08)
-	sun_light.light_color = Color(0.48, 0.56, 0.78).lerp(Color(1.0, 0.86, 0.68), daylight) * weather_tint * seasonal_tint
+	var sun_day_color := Color(1.0, 0.86, 0.68).lerp(Color(1.0, 0.53, 0.34), twilight * 0.72)
+	sun_light.light_color = Color(0.48, 0.56, 0.78).lerp(sun_day_color, daylight) * weather_tint * seasonal_tint
 	if sky_material != null:
-		sky_material.sky_top_color = Color(0.006, 0.012, 0.030).lerp(Color(0.055, 0.115, 0.205) * weather_tint, daylight)
-		sky_material.sky_horizon_color = Color(0.025, 0.040, 0.065).lerp(Color(0.49, 0.58, 0.63) * weather_tint, daylight)
+		var sky_day := Color(0.055, 0.115, 0.205).lerp(Color(0.34, 0.39, 0.43), cloud_cover * 0.72)
+		var horizon_day := Color(0.49, 0.58, 0.63).lerp(Color(0.48, 0.49, 0.49), cloud_cover * 0.78)
+		horizon_day = horizon_day.lerp(Color(0.88, 0.48, 0.32), twilight * (1.0 - cloud_cover * 0.65))
+		sky_material.sky_top_color = Color(0.006, 0.012, 0.030).lerp(sky_day * weather_tint, daylight)
+		sky_material.sky_horizon_color = Color(0.025, 0.040, 0.065).lerp(horizon_day * weather_tint, daylight)
 		sky_material.ground_bottom_color = Color(0.004, 0.006, 0.010).lerp(Color(0.075, 0.085, 0.075), daylight)
 		sky_material.ground_horizon_color = Color(0.015, 0.024, 0.026).lerp(Color(0.34, 0.39, 0.36), daylight)
 	if environment_node and environment_node.environment:
 		var environment := environment_node.environment
 		environment.ambient_light_energy = (0.10 + daylight * 0.62) * weather_energy_multiplier
-		environment.fog_light_color = Color(0.025, 0.035, 0.052).lerp(Color(0.43, 0.49, 0.48), daylight)
-		var weather_mode: int = 0
-		if is_instance_valid(av_director):
-			weather_mode = int(av_director.get("weather_index"))
-		match weather_mode:
-			1:
-				environment.fog_density = 0.0038 - daylight * 0.00065
-				environment.fog_light_color = Color(0.025, 0.035, 0.052).lerp(Color(0.36, 0.42, 0.47), daylight)
-			2:
-				environment.fog_density = 0.009
-				environment.fog_light_color = Color(0.035, 0.030, 0.026).lerp(Color(0.58, 0.46, 0.34), daylight)
-			3:
-				environment.fog_density = 0.0115 - daylight * 0.0015
-				environment.fog_light_color = Color(0.035, 0.045, 0.060).lerp(Color(0.54, 0.60, 0.63), daylight)
-			4:
-				environment.fog_density = 0.0065 - daylight * 0.0005
-				environment.fog_light_color = Color(0.020, 0.028, 0.045).lerp(Color(0.31, 0.37, 0.45), daylight)
-			_:
-				environment.fog_density = 0.0025 - daylight * 0.00075
-				environment.fog_light_color = Color(0.025, 0.035, 0.052).lerp(Color(0.43, 0.48, 0.49), daylight)
+		environment.ambient_light_energy = (0.10 + daylight * 0.62) * weather_energy_multiplier * (1.0 - cloud_cover * 0.18)
+
 	for road_light in road_lights:
 		if is_instance_valid(road_light):
 			road_light.visible = night_strength > 0.06

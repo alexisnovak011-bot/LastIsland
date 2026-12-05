@@ -106,17 +106,27 @@ void fragment() {
     // without adding texture samplers or changing the terrain mesh/collision.
     float broad_detail = value_noise(UV * 26.0);
     float fine_detail = value_noise(UV * 180.0);
-    float surface_variation = (broad_detail - 0.5) * 0.11 + (fine_detail - 0.5) * 0.045;
+    float micro_detail = value_noise(UV * 420.0);
+    float surface_variation = (broad_detail - 0.5) * 0.13
+        + (fine_detail - 0.5) * 0.055
+        + (micro_detail - 0.5) * 0.025;
     terrain_color *= 1.0 + surface_variation * detail_strength;
 
     // Gently darken steep faces so hills read more clearly under diffuse light.
     float slope = 1.0 - clamp(world_normal.y, 0.0, 1.0);
-    float slope_mask = smoothstep(0.24, 0.82, slope) * 0.10;
+    float slope_mask = smoothstep(0.24, 0.82, slope) * 0.12;
     terrain_color *= 1.0 - slope_mask;
+
+    // Damp swamp soil catches a restrained highlight; dry earth and rock stay matte.
+    float swamp_weight = smoothstep(3.25, 4.25, biome_value);
+    float ground_roughness = mix(0.97, 0.72, swamp_weight);
+    ground_roughness -= (broad_detail - 0.5) * 0.10;
+    ground_roughness += slope_mask * 0.08;
 
     ALBEDO = terrain_color * seasonal_tint;
     NORMAL_MAP = normalize(mix(vec3(0.0, 0.0, 1.0), terrain_normal, normal_strength)) * 0.5 + 0.5;
     NORMAL_MAP_DEPTH = normal_strength;
-    ROUGHNESS = 0.96;
+    ROUGHNESS = clamp(ground_roughness, 0.62, 1.0);
+    SPECULAR = mix(0.12, 0.32, swamp_weight);
     METALLIC = 0.0;
 }

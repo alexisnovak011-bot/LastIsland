@@ -341,7 +341,9 @@ func _build_forest_sample() -> void:
 	trunk_mesh.bottom_radius = 0.62
 	trunk_mesh.height = 5.2
 	trunk_mesh.radial_segments = 6
-	var leaf_mesh := ConeMesh.new()
+	# Godot 4.7 has no ConeMesh; use a tapered CylinderMesh as a tree crown.
+	var leaf_mesh: CylinderMesh = CylinderMesh.new()
+	leaf_mesh.top_radius = 0.02
 	leaf_mesh.bottom_radius = 3.2
 	leaf_mesh.height = 10.5
 	leaf_mesh.radial_segments = 7

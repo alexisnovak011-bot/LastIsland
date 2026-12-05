@@ -1,7 +1,7 @@
 # Полный повторный аудит LastIsland — этапы 1–12
 
 Дата аудита: 2026-12-05  
-Ветка проверки: `feat/full-gameplay-world-audit-1-12`  
+Ветка проверки: `feat/phase-1-12-full-audit`  
 База: `feat/phase-5-12-gameplay-expansion`
 
 ## Что проверялось

@@ -1,35 +1,31 @@
 extends Node3D
 
+const CharacterVisualScript = preload("res://scripts/character_visual.gd")
+
 var target_position: Vector3 = Vector3.ZERO
 var target_yaw: float = 0.0
 var display_name: String = "Выживший"
+var survivor_visual: Node3D
+var previous_position: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
-    var body := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.38
-    capsule.height = 1.72
-    body.mesh = capsule
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.20, 0.42, 0.34)
-    material.roughness = 0.9
-    body.material_override = material
-    body.position.y = 0.88
-    add_child(body)
-    var head := MeshInstance3D.new()
-    var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.22
-    head_mesh.height = 0.44
-    head.mesh = head_mesh
-    head.position.y = 1.82
-    head.material_override = material
-    add_child(head)
+    survivor_visual = Node3D.new()
+    survivor_visual.name = "ReplicatedSurvivorVisual"
+    survivor_visual.set_script(CharacterVisualScript)
+    add_child(survivor_visual)
+    survivor_visual.call("configure", false, "survivor")
     target_position = global_position
+    previous_position = global_position
 
 func apply_state(new_position: Vector3, new_yaw: float) -> void:
     target_position = new_position
     target_yaw = new_yaw
 
 func _physics_process(delta: float) -> void:
+    var old_position: Vector3 = global_position
     global_position = global_position.lerp(target_position, minf(1.0, delta * 12.0))
     rotation.y = lerp_angle(rotation.y, target_yaw, minf(1.0, delta * 12.0))
+    var horizontal_speed: float = Vector2(global_position.x - old_position.x, global_position.z - old_position.z).length() / maxf(delta, 0.001)
+    if is_instance_valid(survivor_visual):
+        survivor_visual.call("animate", delta, horizontal_speed, horizontal_speed > 0.18, false, false, false, horizontal_speed > 6.0, false)
+    previous_position = global_position

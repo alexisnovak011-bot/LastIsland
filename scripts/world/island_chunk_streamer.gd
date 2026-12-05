@@ -331,7 +331,10 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var tree_positions: Array[Vector3] = []
     var birch_positions: Array[Vector3] = []
     var oak_positions: Array[Vector3] = []
-    for i in range(24):
+    # Forest density scales with the selected Android quality tier.
+    # MultiMesh keeps foliage draw calls batched while trunk colliders remain per tree.
+    var tree_sample_count := 48 if quality_tier == 0 else (72 if quality_tier == 1 else 96)
+    for i in range(tree_sample_count):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var wx := root.position.x + lx
@@ -419,7 +422,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.use_custom_data = true
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    for i in range(520):
+    var grass_sample_count := 520 if quality_tier == 0 else (760 if quality_tier == 1 else 1000)
+    for i in range(grass_sample_count):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var wx := root.position.x + gx

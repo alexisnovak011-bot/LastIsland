@@ -253,7 +253,7 @@ func _create_puddles() -> void:
     var puddle_shader: Shader = Shader.new()
     puddle_shader.code = """
 shader_type spatial;
-render_mode blend_mix, depth_draw_alpha_prepass, cull_disabled;
+render_mode blend_mix, depth_prepass_alpha, cull_disabled;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 void fragment() {
     vec2 p = (UV - vec2(0.5)) * 2.0;

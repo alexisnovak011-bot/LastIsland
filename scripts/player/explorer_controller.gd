@@ -40,6 +40,7 @@ var right_leg: MeshInstance3D
 var left_arm: MeshInstance3D
 var right_arm: MeshInstance3D
 var gravity_value: float = float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+var surface_grain: Texture2D
 
 func _ready() -> void:
 	name = "Player_Blonde_Soldier"
@@ -65,6 +66,19 @@ func _material(color: Color, roughness: float = 0.84, metallic: float = 0.0) -> 
 	material.albedo_color = color
 	material.roughness = roughness
 	material.metallic = metallic
+	# Shared subtle micro-grain texture breaks up the flat plastic look on skin,
+	# hair and fabric without creating dozens of separate GPU textures.
+	if surface_grain == null:
+		var grain := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 734921
+		for py in range(64):
+			for px in range(64):
+				var shade: float = rng.randf_range(0.91, 1.0)
+				grain.set_pixel(px, py, Color(shade, shade, shade, 1.0))
+		surface_grain = ImageTexture.create_from_image(grain)
+	material.albedo_texture = surface_grain
+	material.uv1_scale = Vector3(2.5, 2.5, 2.5)
 	return material
 
 func _add_capsule(parent: Node3D, node_name: String, radius: float, height: float, pos: Vector3, color: Color) -> MeshInstance3D:

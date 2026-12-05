@@ -4,6 +4,8 @@ class_name IslandChunkStreamer
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const PineTreeFactoryScript = preload("res://scripts/world/pine_tree_factory.gd")
 const DeciduousTreeFactoryScript = preload("res://scripts/world/deciduous_tree_factory.gd")
+const ModelScaleStandardsScript = preload("res://scripts/world/model_scale_standards.gd")
+const FallenLogScene = preload("res://assets/models/3dvalley/world_log.glb")
 const CHUNK_SIZE := 64.0
 const GRID_CELLS := 16
 const BIOME_TEXTURE_INDEX := {
@@ -548,6 +550,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         fern_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(fern_instance)
 
+    _add_fallen_logs(root, rng)
+
     # Small biome-aware rock groups add ground-level detail with one draw call per chunk.
     # Faceted, asymmetrical stone silhouette replaces the generic sphere.
     var rock_mesh := _build_rock_mesh(rng.randi())
@@ -594,6 +598,30 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(grass_instance)
 
+
+# Fallen timber uses the authored GLB asset, normalized to real-world length.
+# Sparse placement avoids turning every forest tile into a repeated prop pattern.
+func _add_fallen_logs(root: Node3D, rng: RandomNumberGenerator) -> void:
+    var attempts := 3 if quality_tier == 2 else 2
+    for attempt in range(attempts):
+        if rng.randf() > (0.62 if quality_tier >= 1 else 0.42):
+            continue
+        var lx := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
+        var lz := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
+        var wx := root.position.x + lx
+        var wz := root.position.z + lz
+        var ground_y := height_at(wx, wz)
+        var biome := BiomeCatalogScript.biome_at(wx, wz, ground_y, Vector2(wx, wz).length())
+        if biome != "forest" and biome != "swamp":
+            continue
+        var log_instance := FallenLogScene.instantiate() as Node3D
+        if log_instance == null:
+            continue
+        ModelScaleStandardsScript.fit_longest_dimension(log_instance, rng.randf_range(3.8, 5.4))
+        log_instance.name = "FallenLog"
+        log_instance.rotation = Vector3(rng.randf_range(-0.035, 0.035), rng.randf_range(0.0, TAU), rng.randf_range(-0.035, 0.035))
+        log_instance.position = Vector3(lx, ground_y + 0.08, lz)
+        root.add_child(log_instance)
 
 # Each deciduous species uses one shared mesh and one MultiMesh per chunk.
 func _add_deciduous_tree_group(root: Node3D, positions: Array[Vector3], kind: String, mesh_seed: int, tree_season: String) -> void:

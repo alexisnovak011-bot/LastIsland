@@ -397,6 +397,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var grass_mesh := _build_grass_tuft_mesh(grass_color)
     var grass := MultiMesh.new()
     grass.transform_format = MultiMesh.TRANSFORM_3D
+    grass.use_custom_data = true
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
     for i in range(520):
@@ -413,6 +414,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.instance_count = grass_transforms.size()
     for i in range(grass_transforms.size()):
         grass.set_instance_transform(i, grass_transforms[i])
+        grass.set_instance_custom_data(i, Color(rng.randf_range(0.0, TAU), 0.0, 0.0, 1.0))
     # Biome-aware bush clusters; MultiMesh keeps the mobile draw-call cost low.
     var bush_mesh := SphereMesh.new()
     bush_mesh.radius = 0.72
@@ -498,10 +500,25 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
 # A single low-poly tuft contains three crossed, tapered blades. Each tuft is
 # one mesh and the whole field remains one MultiMesh draw call per chunk.
 func _build_grass_tuft_mesh(base_color: Color) -> ArrayMesh:
-    var blade_material := StandardMaterial3D.new()
-    blade_material.vertex_color_use_as_albedo = true
-    blade_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-    blade_material.roughness = 1.0
+    var grass_shader := Shader.new()
+    grass_shader.code = """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+void vertex() {
+    float phase = INSTANCE_CUSTOM.r;
+    float height_factor = clamp(VERTEX.y / 0.8, 0.0, 1.0);
+    float gust = sin(TIME * 1.35 + phase + VERTEX.x * 2.4) * 0.055;
+    float cross_gust = cos(TIME * 1.05 + phase * 1.7 + VERTEX.z * 2.0) * 0.032;
+    VERTEX.x += gust * height_factor * height_factor;
+    VERTEX.z += cross_gust * height_factor * height_factor;
+}
+void fragment() {
+    ALBEDO = COLOR.rgb;
+    ROUGHNESS = 1.0;
+}
+"""
+    var blade_material := ShaderMaterial.new()
+    blade_material.shader = grass_shader
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     surface.set_material(blade_material)

@@ -117,7 +117,7 @@ func _height_at(x: float, z: float) -> float:
 	var nz := z / HALF_WORLD
 	var edge := _island_edge(nx, nz)
 	var land_mask := _smooth01((1.0 - edge) / 0.16)
-	var coast_drop := lerp(-34.0, 0.0, land_mask)
+	var coast_drop: float = lerpf(-34.0, 0.0, land_mask)
 
 	var broad_hills := 34.0 * sin(nx * 5.4 + 0.6) * cos(nz * 4.7 - 0.3)
 	broad_hills += 22.0 * sin(nx * 9.1 + nz * 3.7) * cos(nz * 8.0)
@@ -202,5 +202,5 @@ func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -
 	return exp(-0.5 * (pow((x - cx) / sx, 2.0) + pow((z - cz) / sz, 2.0)))
 
 func _smooth01(value: float) -> float:
-	var t := clamp(value, 0.0, 1.0)
+	var t: float = clampf(value, 0.0, 1.0)
 	return t * t * (3.0 - 2.0 * t)

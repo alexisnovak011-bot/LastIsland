@@ -3,66 +3,6 @@
   "license_policy": "CC0-1.0 only",
   "assets": [
     {
-      "file": "wildlife_deer.glb",
-      "id": "qt:ultimateanimatedanimals.Deer",
-      "name": "Deer",
-      "license": "CC0-1.0",
-      "size_m": [
-        0.564,
-        1.652,
-        1.7
-      ],
-      "tris": 2098,
-      "match": "strong",
-      "similarity": 0.81,
-      "source": "quaternius"
-    },
-    {
-      "file": "wildlife_boar.glb",
-      "id": "gk:animal012.wildboar",
-      "name": "Wild Boar",
-      "license": "CC0-1.0",
-      "size_m": [
-        1.071,
-        1.373,
-        1.6
-      ],
-      "tris": 542,
-      "match": "strong",
-      "similarity": 0.8,
-      "source": "gobkit"
-    },
-    {
-      "file": "wildlife_fox.glb",
-      "id": "qt:ultimateanimatedanimals.Fox",
-      "name": "Fox",
-      "license": "CC0-1.0",
-      "size_m": [
-        0.188,
-        0.476,
-        1
-      ],
-      "tris": 1848,
-      "match": "strong",
-      "similarity": 0.75,
-      "source": "quaternius"
-    },
-    {
-      "file": "wildlife_wolf.glb",
-      "id": "qt:ultimateanimatedanimals.Wolf",
-      "name": "Wolf",
-      "license": "CC0-1.0",
-      "size_m": [
-        0.3,
-        0.761,
-        1.5
-      ],
-      "tris": 1962,
-      "match": "strong",
-      "similarity": 0.78,
-      "source": "quaternius"
-    },
-    {
       "file": "player_survivor.glb",
       "id": "qt:toonshootergamekit.Character_Soldier",
       "name": "Character Soldier",
@@ -74,21 +14,6 @@
       ],
       "tris": 20725,
       "match": "strong",
-      "similarity": 0.74,
-      "source": "quaternius"
-    },
-    {
-      "file": "zombie_standard.glb",
-      "id": "qt:ultimatedanimatedcharacter.Zombie_Male",
-      "name": "Zombie Male",
-      "license": "CC0-1.0",
-      "size_m": [
-        0.695,
-        1.78,
-        0.976
-      ],
-      "tris": 4046,
-      "match": "good",
       "similarity": 0.74,
       "source": "quaternius"
     },

@@ -16,14 +16,14 @@ static var _mesh_cache: Dictionary = {}
 
 static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayMesh:
 	var normalized_variant := "young" if variant == "young" else "adult"
-	var seed_variant := posmod(seed_value, 2)
+	var seed_variant := posmod(seed_value, 4)
 	var cache_key := normalized_variant + "_" + str(seed_variant)
 	if _mesh_cache.has(cache_key):
 		return _mesh_cache[cache_key] as ArrayMesh
 	var rng := RandomNumberGenerator.new()
 	# Only two deterministic geometry variants per age class are generated;
 	# per-instance scale and rotation provide additional natural variation.
-	rng.seed = 8262026 + seed_variant + (1000 if normalized_variant == "young" else 0)
+	rng.seed = 8262026 + seed_variant * 7919 + (1000 if normalized_variant == "young" else 0)
 	var height_factor := 0.48 if normalized_variant == "young" else 1.0
 	var width_factor := 0.62 if normalized_variant == "young" else 1.0
 	var tree_height := TREE_HEIGHT * height_factor

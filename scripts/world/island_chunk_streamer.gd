@@ -199,7 +199,7 @@ func _apply_quality_to_chunk(chunk: Node3D) -> void:
                 geometry.visibility_range_end = bush_distance
             "Rocks":
                 geometry.visibility_range_end = rock_distance
-            "TreeTrunks":
+            "TreeTrunks", "ScotsPinesAdult", "ScotsPinesYoung":
                 geometry.visibility_range_end = tree_distance
             _:
                 if String(geometry.name).begins_with("TreeCanopy"):
@@ -342,11 +342,14 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         var adult_pines := MultiMesh.new()
         adult_pines.transform_format = MultiMesh.TRANSFORM_3D
         adult_pines.mesh = adult_mesh
-        adult_pines.custom_aabb = AABB(Vector3(-4.8, -0.25, -4.8), Vector3(9.6, 18.5, 9.6))
+        # Bounds must include every instance position across the entire 64 m chunk,
+        # the sampled terrain elevation, and the full adult crown. Otherwise the
+        # renderer culls the whole MultiMesh when the camera frustum rotates.
+        adult_pines.custom_aabb = AABB(Vector3(-5.0, -12.0, -5.0), Vector3(CHUNK_SIZE + 10.0, 125.0, CHUNK_SIZE + 10.0))
         var young_pines := MultiMesh.new()
         young_pines.transform_format = MultiMesh.TRANSFORM_3D
         young_pines.mesh = young_mesh
-        young_pines.custom_aabb = AABB(Vector3(-3.0, -0.15, -3.0), Vector3(6.0, 9.0, 6.0))
+        young_pines.custom_aabb = AABB(Vector3(-5.0, -12.0, -5.0), Vector3(CHUNK_SIZE + 10.0, 125.0, CHUNK_SIZE + 10.0))
         var tree_collision_body := StaticBody3D.new()
         tree_collision_body.name = "PineTrunkCollisions"
         tree_collision_body.collision_layer = 1

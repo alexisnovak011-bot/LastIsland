@@ -15,6 +15,8 @@ var weather_audio: AudioStreamPlayer
 var thunder_player: AudioStreamPlayer
 var rain_particles: GPUParticles3D
 var dust_particles: GPUParticles3D
+var rain_process_material: ParticleProcessMaterial
+var dust_process_material: ParticleProcessMaterial
 var lightning: OmniLight3D
 var post_layer: CanvasLayer
 var weather_label: Label
@@ -68,6 +70,10 @@ func _process(delta: float) -> void:
     if is_instance_valid(cloud_material):
         cloud_material.albedo_color = Color(0.72, 0.76, 0.79, 0.045 + weather_cloudiness * 0.50)
     cloud_drift_clock += delta
+    if is_instance_valid(rain_process_material):
+        rain_process_material.direction = Vector3(-0.08 + sin(cloud_drift_clock * 0.17) * 0.20, -1.0, cos(cloud_drift_clock * 0.13) * 0.14)
+    if is_instance_valid(dust_process_material):
+        dust_process_material.direction = Vector3(1.0, 0.06, 0.2 + sin(cloud_drift_clock * 0.08) * 0.35)
     if is_instance_valid(cloud_multimesh_instance):
         cloud_multimesh_instance.position = Vector3(
             sin(cloud_drift_clock * 0.012) * 5.0,
@@ -153,6 +159,7 @@ func _create_weather_particles() -> void:
     rain_particles.lifetime = 1.25
     rain_particles.visibility_aabb = AABB(Vector3(-24, -10, -24), Vector3(48, 30, 48))
     var rain_process: ParticleProcessMaterial = ParticleProcessMaterial.new()
+    rain_process_material = rain_process
     rain_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
     rain_process.emission_box_extents = Vector3(18, 8, 18)
     rain_process.direction = Vector3(-0.08, -1.0, 0.02)
@@ -183,6 +190,7 @@ func _create_weather_particles() -> void:
     dust_particles.lifetime = 4.5
     dust_particles.visibility_aabb = AABB(Vector3(-35, -8, -35), Vector3(70, 24, 70))
     var dust_process: ParticleProcessMaterial = ParticleProcessMaterial.new()
+    dust_process_material = dust_process
     dust_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
     dust_process.emission_box_extents = Vector3(24, 8, 24)
     dust_process.direction = Vector3(1.0, 0.06, 0.2)

@@ -2,7 +2,6 @@ extends CharacterBody3D
 
 const CharacterVisualScript = preload("res://scripts/character_visual.gd")
 const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
-const SURVIVOR_MODEL_PATH: String = "res://assets/models/player/survivor_soldier.glb"
 
 var world
 var camera_pivot: Node3D
@@ -99,106 +98,11 @@ func setup(world_node: Node) -> void:
     add_to_group("player")
 
 func _create_survivor_model() -> void:
-    var packed_model: PackedScene = load(SURVIVOR_MODEL_PATH) as PackedScene
-    if packed_model != null:
-        var model_instance: Node3D = packed_model.instantiate() as Node3D
-        if model_instance != null:
-            model_instance.name = "AnimatedSurvivor"
-            model_instance.rotation.y = PI
-            character_visual.add_child(model_instance)
-            # Standard adult survivor height: 1.80 metres.
-            ScaleStandards.fit_height(model_instance, 1.80)
-            _add_survivor_equipment(model_instance)
-            player_animation_player = _find_animation_player(model_instance)
-            player_model_loaded = player_animation_player != null and player_animation_player.get_animation_list().size() > 0
-            if player_model_loaded:
-                player_animation_player.animation_finished.connect(_on_player_animation_finished)
-                _play_player_clip("Idle", true)
-            else:
-                model_instance.queue_free()
-
-    if not player_model_loaded:
-        character_visual.set_script(CharacterVisualScript)
-        character_visual.call("configure", false, "survivor")
-
-func _find_animation_player(node: Node) -> AnimationPlayer:
-    if node is AnimationPlayer:
-        return node as AnimationPlayer
-    for child in node.get_children():
-        var found: AnimationPlayer = _find_animation_player(child)
-        if found != null:
-            return found
-    return null
-
-func _find_survivor_skeleton(node: Node) -> Skeleton3D:
-    if node is Skeleton3D:
-        return node as Skeleton3D
-    for child in node.get_children():
-        var found := _find_survivor_skeleton(child)
-        if found != null:
-            return found
-    return null
-
-func _add_survivor_equipment(model_instance: Node3D) -> void:
-    var skeleton := _find_survivor_skeleton(model_instance)
-    if skeleton == null:
-        return
-    var inverse_scale := 1.0 / maxf(model_instance.scale.x, 0.001)
-
-    # A compact field vest gives the survivor a clearer, more grounded silhouette.
-    if skeleton.find_bone("Torso") >= 0:
-        var torso_attachment := BoneAttachment3D.new()
-        torso_attachment.bone_name = "Torso"
-        skeleton.add_child(torso_attachment)
-        var vest := MeshInstance3D.new()
-        var vest_mesh := BoxMesh.new()
-        vest_mesh.size = Vector3(0.52, 0.58, 0.22) * inverse_scale
-        vest.mesh = vest_mesh
-        var vest_material := StandardMaterial3D.new()
-        vest_material.albedo_color = Color(0.105, 0.145, 0.105)
-        vest_material.roughness = 0.96
-        vest.material_override = vest_material
-        vest.position = Vector3(0.0, 0.02, 0.105) * inverse_scale
-        torso_attachment.add_child(vest)
-        for pouch_index in range(3):
-            var pouch := MeshInstance3D.new()
-            var pouch_mesh := BoxMesh.new()
-            pouch_mesh.size = Vector3(0.105, 0.13, 0.075) * inverse_scale
-            pouch.mesh = pouch_mesh
-            pouch.material_override = vest_material
-            pouch.position = Vector3((-0.13 + float(pouch_index) * 0.13) * inverse_scale, -0.13 * inverse_scale, 0.225 * inverse_scale)
-            torso_attachment.add_child(pouch)
-
-    # The source survivor has forearm bones but no clearly modelled palms.
-    # Add small gloves to the animated wrist bones so the hands move with the arms.
-    var glove_material := StandardMaterial3D.new()
-    glove_material.albedo_color = Color(0.075, 0.085, 0.075)
-    glove_material.roughness = 1.0
-    for side: String in ["L", "R"]:
-        var bone_name: String = "LowerArm." + side
-        if skeleton.find_bone(bone_name) < 0:
-            continue
-        var hand_attachment := BoneAttachment3D.new()
-        hand_attachment.bone_name = bone_name
-        skeleton.add_child(hand_attachment)
-        var palm := MeshInstance3D.new()
-        var palm_mesh := SphereMesh.new()
-        palm_mesh.radius = 0.105 * inverse_scale
-        palm_mesh.height = 0.17 * inverse_scale
-        palm.mesh = palm_mesh
-        palm.material_override = glove_material
-        palm.position = Vector3(0.0, -0.025, 0.12) * inverse_scale
-        hand_attachment.add_child(palm)
-        for finger_index in range(4):
-            var finger := MeshInstance3D.new()
-            var finger_mesh := CapsuleMesh.new()
-            finger_mesh.radius = 0.022 * inverse_scale
-            finger_mesh.height = 0.105 * inverse_scale
-            finger.mesh = finger_mesh
-            finger.material_override = glove_material
-            finger.rotation.x = PI * 0.5
-            finger.position = Vector3((-0.055 + float(finger_index) * 0.037) * inverse_scale, -0.065 * inverse_scale, 0.205 * inverse_scale)
-            hand_attachment.add_child(finger)
+    # The old downloaded soldier GLB is no longer used. Build our own survivor model.
+    player_model_loaded = false
+    player_animation_player = null
+    character_visual.set_script(CharacterVisualScript)
+    character_visual.call("configure", false, "survivor")
 
 func _has_player_animation(animation_name: String) -> bool:
     return player_animation_player != null and player_animation_player.has_animation(animation_name)
@@ -521,15 +425,16 @@ func play_melee_attack() -> void:
         character_visual.call("animate", 0.016, 0.0, false, true)
 
 func play_weapon_action() -> void:
-    if not player_model_loaded:
-        return
     var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
-    if horizontal_speed > 3.0 and _has_player_animation("Run_Shoot"):
-        _play_player_clip("Run_Shoot", false, 0.05)
-    elif horizontal_speed > 0.45 and _has_player_animation("Walk_Shoot"):
-        _play_player_clip("Walk_Shoot", false, 0.05)
-    elif not _play_player_clip("Idle_Shoot", false, 0.05):
-        _play_player_clip("Punch", false, 0.05)
+    if player_model_loaded:
+        if horizontal_speed > 3.0 and _has_player_animation("Run_Shoot"):
+            _play_player_clip("Run_Shoot", false, 0.05)
+        elif horizontal_speed > 0.45 and _has_player_animation("Walk_Shoot"):
+            _play_player_clip("Walk_Shoot", false, 0.05)
+        elif not _play_player_clip("Idle_Shoot", false, 0.05):
+            _play_player_clip("Punch", false, 0.05)
+    elif is_instance_valid(character_visual) and character_visual.has_method("animate"):
+        character_visual.call("animate", 0.016, horizontal_speed, horizontal_speed > 0.45, true)
 
 func play_reload_animation() -> void:
     if not player_model_loaded:
@@ -631,6 +536,8 @@ func _build_first_person_arms() -> void:
     set_weapon_model("rifle")
 
 func set_weapon_model(weapon_name: String) -> void:
+    if is_instance_valid(character_visual) and character_visual.has_method("set_weapon_model"):
+        character_visual.call("set_weapon_model", weapon_name)
     if is_instance_valid(first_person_weapon):
         first_person_weapon.queue_free()
         first_person_weapon = null

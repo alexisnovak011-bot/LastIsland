@@ -44,6 +44,12 @@ var surface_grain: Texture2D
 
 func _ready() -> void:
 	name = "Player_Blonde_Soldier"
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	up_direction = Vector3.UP
+	floor_snap_length = 0.65
+	floor_max_angle = deg_to_rad(52.0)
+	floor_stop_on_slope = true
+	safe_margin = 0.05
 	_build_collision()
 	_build_human_figure()
 	_build_camera()

@@ -1,12 +1,17 @@
 extends RefCounted
 class_name InfrastructureDetailPass
 
-# Lightweight road-surface details for the existing streamed island road network.
-# All markings are merged into one mesh; roadside reflectors use one MultiMesh.
-# No extra physics bodies are created, so the existing road collision remains authoritative.
+# Second-pass road dressing. Geometry is merged into two meshes and one MultiMesh
+# to keep draw calls low on mobile. Existing road collision remains unchanged.
+
+const ROAD_HALF_WIDTH := 2.4
+const SHOULDER_OUTER := 3.65
+const SURFACE_LIFT := 0.245
+const REFLECTOR_SPACING := 46.0
+
 
 static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node) -> void:
-	if road_segments.is_empty() or not is_instance_valid(world) or not is_instance_valid(terrain):
+	if not is_instance_valid(world) or not is_instance_valid(terrain) or road_segments.is_empty():
 		push_warning("[InfrastructureDetailPass] Road network or terrain is unavailable")
 		return
 
@@ -14,9 +19,12 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 	detail_root.name = "RoadSurfaceDetails"
 	world.add_child(detail_root)
 
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var markings := SurfaceTool.new()
+	markings.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shoulders := SurfaceTool.new()
+	shoulders.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var reflector_transforms: Array[Transform3D] = []
+	var valid_segments := 0
 
 	for segment_variant in road_segments:
 		var segment: Dictionary = segment_variant
@@ -24,107 +32,149 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 			continue
 		var start: Vector2 = segment["start"]
 		var finish: Vector2 = segment["finish"]
-		var direction := finish - start
-		var distance := direction.length()
-		if distance < 8.0:
+		var delta := finish - start
+		var distance := delta.length()
+		if distance < 18.0:
 			continue
-		direction = direction.normalized()
+
+		valid_segments += 1
+		var direction := delta / distance
 		var side := Vector2(-direction.y, direction.x)
 
-		# Thin, worn white edge lines follow the actual terrain height.
-		var edge_step := 7.0
-		var edge_count := maxi(1, ceili(distance / edge_step))
-		for edge_index in range(edge_count):
-			var t0 := float(edge_index) / float(edge_count)
-			var t1 := float(edge_index + 1) / float(edge_count)
+		# Gravel shoulders bridge the dark asphalt into the surrounding terrain.
+		# Their vertex tint varies deterministically to avoid a flat painted strip.
+		var shoulder_step := 8.0
+		var shoulder_count := maxi(1, ceili(distance / shoulder_step))
+		for i in range(shoulder_count):
+			var t0 := float(i) / float(shoulder_count)
+			var t1 := float(i + 1) / float(shoulder_count)
 			var c0 := start.lerp(finish, t0)
 			var c1 := start.lerp(finish, t1)
-			_add_marking_strip(surface, terrain, c0, c1, side, -2.08, 0.045, Color(0.72, 0.70, 0.61, 0.72))
-			_add_marking_strip(surface, terrain, c0, c1, side, 2.08, 0.045, Color(0.72, 0.70, 0.61, 0.72))
+			var noise_value := sin(float(i) * 1.71 + start.x * 0.13 + finish.y * 0.07)
+			var gravel := Color(0.35, 0.32, 0.26).lerp(Color(0.48, 0.43, 0.34), 0.5 + noise_value * 0.18)
+			_add_surface_strip(shoulders, terrain, c0, c1, side, ROAD_HALF_WIDTH + 0.04, SHOULDER_OUTER, gravel, SURFACE_LIFT - 0.025)
 
-		# Broken yellow centre line: short segments with realistic gaps.
-		var dash_length := 3.0
-		var dash_period := 8.0
-		var dash_count := int(distance / dash_period) + 1
-		for dash_index in range(dash_count):
-			var dash_start := float(dash_index) * dash_period
-			var dash_end := minf(dash_start + dash_length, distance)
-			if dash_end <= dash_start:
+		# Slightly worn, broken edge paint. Small gaps prevent a sterile highway look.
+		var edge_period := 10.0
+		var edge_dash := 7.2
+		var edge_count := int(distance / edge_period) + 1
+		for i in range(edge_count):
+			var along0 := float(i) * edge_period
+			var along1 := minf(along0 + edge_dash, distance)
+			if along1 - along0 < 1.0:
 				continue
-			var c0 := start + direction * dash_start
-			var c1 := start + direction * dash_end
-			_add_marking_strip(surface, terrain, c0, c1, side, 0.0, 0.055, Color(0.78, 0.63, 0.27, 0.88))
+			var c0 := start + direction * along0
+			var c1 := start + direction * along1
+			var edge_tint := Color(0.67, 0.65, 0.57, 0.72)
+			_add_marking_strip(markings, terrain, c0, c1, side, -2.13, 0.035, edge_tint)
+			_add_marking_strip(markings, terrain, c0, c1, side, 2.13, 0.035, edge_tint)
 
-		# Small reflective roadside posts, instanced in a single draw call.
-		var reflector_spacing := 38.0
-		var reflector_count := int(distance / reflector_spacing)
-		for reflector_index in range(1, reflector_count + 1):
-			var along := float(reflector_index) * reflector_spacing
-			var center := start + direction * along
+		# Broken centre line, with longer gaps than paint dashes.
+		var dash_length := 2.8
+		var dash_period := 9.0
+		var dash_count := int(distance / dash_period) + 1
+		for i in range(dash_count):
+			var along0 := float(i) * dash_period
+			var along1 := minf(along0 + dash_length, distance)
+			if along1 - along0 < 0.8:
+				continue
+			var c0 := start + direction * along0
+			var c1 := start + direction * along1
+			_add_marking_strip(markings, terrain, c0, c1, side, 0.0, 0.045, Color(0.76, 0.61, 0.29, 0.82))
+
+		# Roadside delineators stand beyond the shoulder, not on the asphalt edge.
+		var reflector_count := int(distance / REFLECTOR_SPACING)
+		for i in range(1, reflector_count + 1):
+			var center := start + direction * (float(i) * REFLECTOR_SPACING)
 			for road_side in [-1.0, 1.0]:
-				var pos2 := center + side * road_side * 2.72
+				var pos2 := center + side * road_side * (SHOULDER_OUTER + 0.30)
 				var ground_y := float(terrain.call("height_at", pos2.x, pos2.y))
-				var post_position := Vector3(pos2.x, ground_y + 0.34, pos2.y)
+				var post_position := Vector3(pos2.x, ground_y + 0.38, pos2.y)
 				reflector_transforms.append(Transform3D(Basis.IDENTITY, post_position))
 
-	surface.generate_normals()
-	var marking_mesh := surface.commit()
-	if marking_mesh != null and marking_mesh.get_surface_count() > 0:
-		var marking_material := StandardMaterial3D.new()
-		marking_material.vertex_color_use_as_albedo = true
-		marking_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		marking_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		marking_material.roughness = 0.92
-		marking_material.no_depth_test = false
-		marking_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		marking_mesh.surface_set_material(0, marking_material)
-		var marking_instance := MeshInstance3D.new()
-		marking_instance.name = "MergedLaneAndEdgeMarkings"
-		marking_instance.mesh = marking_mesh
-		marking_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		detail_root.add_child(marking_instance)
+	_add_merged_mesh(detail_root, shoulders, "GravelRoadShoulders", Color(0.40, 0.36, 0.29), 0.98, true)
+	_add_merged_mesh(detail_root, markings, "WornRoadMarkings", Color.WHITE, 0.94, true)
+	_add_reflectors(detail_root, reflector_transforms)
+	print("[InfrastructureDetailPass] Enhanced road segments: ", valid_segments, "; delineators: ", reflector_transforms.size())
 
-	if not reflector_transforms.is_empty():
-		var reflector_multimesh := MultiMesh.new()
-		reflector_multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		reflector_multimesh.mesh = BoxMesh.new()
-		var post_mesh := BoxMesh.new()
-		post_mesh.size = Vector3(0.12, 0.68, 0.12)
-		reflector_multimesh.mesh = post_mesh
-		reflector_multimesh.instance_count = reflector_transforms.size()
-		for index in range(reflector_transforms.size()):
-			reflector_multimesh.set_instance_transform(index, reflector_transforms[index])
-		var reflectors := MultiMeshInstance3D.new()
-		reflectors.name = "RoadsideReflectorPosts"
-		reflectors.multimesh = reflector_multimesh
-		var reflector_material := StandardMaterial3D.new()
-		reflector_material.albedo_color = Color(0.72, 0.68, 0.50)
-		reflector_material.roughness = 0.58
-		reflector_material.metallic = 0.12
-		reflectors.material_override = reflector_material
-		reflectors.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		detail_root.add_child(reflectors)
 
-	print("[InfrastructureDetailPass] Road markings and reflector instances: ", reflector_transforms.size())
+static func _add_surface_strip(surface: SurfaceTool, terrain: Node, center0: Vector2, center1: Vector2, side: Vector2, inner_offset: float, outer_offset: float, tint: Color, lift: float) -> void:
+	for road_side in [-1.0, 1.0]:
+		var inner0 := center0 + side * road_side * inner_offset
+		var inner1 := center1 + side * road_side * inner_offset
+		var outer0 := center0 + side * road_side * outer_offset
+		var outer1 := center1 + side * road_side * outer_offset
+		var a := _terrain_point(terrain, inner0, lift)
+		var b := _terrain_point(terrain, inner1, lift)
+		var c := _terrain_point(terrain, outer0, lift)
+		var d := _terrain_point(terrain, outer1, lift)
+		var outer_tint := tint.darkened(0.12)
+		_add_triangle(surface, a, b, c, tint)
+		_add_triangle(surface, c, b, d, outer_tint)
 
 
 static func _add_marking_strip(surface: SurfaceTool, terrain: Node, center0: Vector2, center1: Vector2, side: Vector2, side_offset: float, half_width: float, tint: Color) -> void:
 	var p0 := center0 + side * side_offset
 	var p1 := center1 + side * side_offset
 	var lateral := side * half_width
-	var a := Vector3(p0.x - lateral.x, float(terrain.call("height_at", p0.x - lateral.x, p0.y - lateral.y)) + 0.235, p0.y - lateral.y)
-	var b := Vector3(p1.x - lateral.x, float(terrain.call("height_at", p1.x - lateral.x, p1.y - lateral.y)) + 0.235, p1.y - lateral.y)
-	var c := Vector3(p0.x + lateral.x, float(terrain.call("height_at", p0.x + lateral.x, p0.y + lateral.y)) + 0.235, p0.y + lateral.y)
-	var d := Vector3(p1.x + lateral.x, float(terrain.call("height_at", p1.x + lateral.x, p1.y + lateral.y)) + 0.235, p1.y + lateral.y)
+	var a := _terrain_point(terrain, p0 - lateral, SURFACE_LIFT)
+	var b := _terrain_point(terrain, p1 - lateral, SURFACE_LIFT)
+	var c := _terrain_point(terrain, p0 + lateral, SURFACE_LIFT)
+	var d := _terrain_point(terrain, p1 + lateral, SURFACE_LIFT)
+	_add_triangle(surface, a, b, c, tint)
+	_add_triangle(surface, c, b, d, tint)
+
+
+static func _terrain_point(terrain: Node, point: Vector2, lift: float) -> Vector3:
+	return Vector3(point.x, float(terrain.call("height_at", point.x, point.y)) + lift, point.y)
+
+
+static func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:
+	# Counter-clockwise from above: normals face upward on the XZ road plane.
 	surface.set_color(tint)
 	surface.add_vertex(a)
 	surface.set_color(tint)
-	surface.add_vertex(c)
-	surface.set_color(tint)
 	surface.add_vertex(b)
 	surface.set_color(tint)
 	surface.add_vertex(c)
-	surface.set_color(tint)
-	surface.add_vertex(d)
-	surface.set_color(tint)
-	surface.add_vertex(b)
+
+
+static func _add_merged_mesh(parent: Node3D, surface: SurfaceTool, node_name: String, base_color: Color, roughness_value: float, use_vertex_color: bool) -> void:
+	surface.generate_normals()
+	var mesh := surface.commit()
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	var material := StandardMaterial3D.new()
+	material.albedo_color = base_color
+	material.vertex_color_use_as_albedo = use_vertex_color
+	material.roughness = roughness_value
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+
+
+static func _add_reflectors(parent: Node3D, transforms: Array[Transform3D]) -> void:
+	if transforms.is_empty():
+		return
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.11, 0.76, 0.11)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = post_mesh
+	multimesh.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		multimesh.set_instance_transform(i, transforms[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "RoadsideReflectorPosts"
+	instance.multimesh = multimesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.72, 0.69, 0.59)
+	material.roughness = 0.72
+	material.metallic = 0.04
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)

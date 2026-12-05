@@ -250,8 +250,8 @@ func _build_inventory_panel() -> void:
     grid.add_theme_constant_override("h_separation", 8)
     grid.add_theme_constant_override("v_separation", 8)
     box.add_child(grid)
-    var item_names: Array[String] = ["wood", "stone", "berries", "water", "medkit", "scrap", "rifle_ammo", "pistol_ammo", "shells", "meat", "hide", "cloth", "herbs", "bandage", "stone_axe", "campfire", "reinforced_wall", "warm_jacket"]
-    var labels: Dictionary = {"wood": "Дерево", "stone": "Камень", "berries": "Ягоды", "water": "Вода", "medkit": "Аптечки", "scrap": "Металл", "rifle_ammo": "Патроны винт.", "pistol_ammo": "Патроны пист.", "shells": "Дробь", "meat": "Мясо", "hide": "Шкура", "cloth": "Ткань", "herbs": "Травы", "bandage": "Бинт", "stone_axe": "Топор", "campfire": "Костёр", "reinforced_wall": "Стена+", "warm_jacket": "Куртка"}
+    var item_names: Array[String] = ["wood", "stone", "berries", "water", "medkit", "scrap", "rifle_ammo", "pistol_ammo", "shells", "cloth", "herbs", "bandage", "stone_axe", "campfire", "reinforced_wall", "warm_jacket"]
+    var labels: Dictionary = {"wood": "Дерево", "stone": "Камень", "berries": "Ягоды", "water": "Вода", "medkit": "Аптечки", "scrap": "Металл", "rifle_ammo": "Патроны винт.", "pistol_ammo": "Патроны пист.", "shells": "Дробь", "cloth": "Ткань", "herbs": "Травы", "bandage": "Бинт", "stone_axe": "Топор", "campfire": "Костёр", "reinforced_wall": "Стена+", "warm_jacket": "Куртка"}
     for item in item_names:
         var cell := Button.new()
         cell.custom_minimum_size = Vector2(102, 54)
@@ -263,8 +263,6 @@ func _build_inventory_panel() -> void:
             cell.pressed.connect(world.use_medkit)
         elif item == "berries":
             cell.pressed.connect(world.consume_berries)
-        elif item == "meat":
-            cell.pressed.connect(world.consume_meat)
         elif item == "bandage":
             cell.pressed.connect(world.use_bandage)
         elif item == "stone_axe":

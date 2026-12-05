@@ -304,8 +304,18 @@ func _load_markers() -> void:
     var parsed: Variant = JSON.parse_string(file.get_as_text())
     if parsed is Array:
         for entry in parsed:
-            if entry is Array and entry.size() >= 2:
-                user_markers.append(Vector2(float(entry[0]), float(entry[1])))
+            if user_markers.size() >= 20:
+                break
+            if not (entry is Array) or entry.size() < 2:
+                continue
+            var marker_x := float(entry[0])
+            var marker_z := float(entry[1])
+            if not is_finite(marker_x) or not is_finite(marker_z):
+                continue
+            var marker := Vector2(marker_x, marker_z)
+            if marker.length() > MAP_WORLD_RADIUS:
+                marker = marker.normalized() * MAP_WORLD_RADIUS
+            user_markers.append(marker)
     if not user_markers.is_empty():
         selected_marker = user_markers.back()
         has_selected_marker = true
@@ -313,7 +323,24 @@ func _load_markers() -> void:
 func _save_markers() -> void:
     var payload: Array = []
     for marker in user_markers:
-        payload.append([marker.x, marker.y])
-    var file := FileAccess.open("user://world_map_markers.json", FileAccess.WRITE)
-    if file != null:
-        file.store_string(JSON.stringify(payload))
+        if payload.size() >= 20:
+            break
+        if not is_finite(marker.x) or not is_finite(marker.y):
+            continue
+        payload.append([clampf(marker.x, -MAP_WORLD_RADIUS, MAP_WORLD_RADIUS), clampf(marker.y, -MAP_WORLD_RADIUS, MAP_WORLD_RADIUS)])
+    var temporary_path := "user://world_map_markers.json.tmp"
+    var file := FileAccess.open(temporary_path, FileAccess.WRITE)
+    if file == null:
+        return
+    file.store_string(JSON.stringify(payload))
+    file.flush()
+    var write_error := file.get_error()
+    file.close()
+    if write_error != OK:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary_path))
+        return
+    var destination := ProjectSettings.globalize_path("user://world_map_markers.json")
+    var temporary := ProjectSettings.globalize_path(temporary_path)
+    if FileAccess.file_exists("user://world_map_markers.json"):
+        DirAccess.remove_absolute(destination)
+    DirAccess.rename_absolute(temporary, destination)

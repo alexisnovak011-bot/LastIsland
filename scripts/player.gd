@@ -43,9 +43,14 @@ var camera_bob_time: float = 0.0
 var gyro_enabled: bool = false
 var gyro_sensitivity: float = 1.0
 var _ground_debug_clock: float = 0.0
+var developer_flight: bool = false
+var _saved_collision_layer: int = 1
+var _saved_collision_mask: int = 1
 
 func setup(world_node: Node) -> void:
     world = world_node
+    _saved_collision_layer = collision_layer
+    _saved_collision_mask = collision_mask
     # Keep the CharacterBody grounded reliably on generated trimesh terrain.
     up_direction = Vector3.UP
     floor_snap_length = 0.45
@@ -234,8 +239,40 @@ func _update_player_animation(horizontal_speed: float, moving_fast: bool, crouch
         return
     _play_player_clip("Idle", true, 0.20)
 
+func set_developer_flight(enabled: bool) -> void:
+    if developer_flight == enabled:
+        return
+    developer_flight = enabled
+    velocity = Vector3.ZERO
+    if is_instance_valid(body_collision):
+        body_collision.disabled = enabled
+    collision_layer = 0 if enabled else _saved_collision_layer
+    collision_mask = 0 if enabled else _saved_collision_mask
+    print("[DEV_FLIGHT] ", "enabled" if enabled else "disabled")
+
 func _physics_process(delta: float) -> void:
     if world.game_over or death_animation_started:
+        return
+    if developer_flight:
+        var flight_input := Vector2.ZERO
+        flight_input.x = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+        flight_input.y = Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+        if world.hud:
+            flight_input += world.hud.joystick_vector
+        flight_input = flight_input.limit_length()
+        rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 15.0))
+        camera_pivot.rotation.x = lerp_angle(camera_pivot.rotation.x, pitch, minf(1.0, delta * 13.0))
+        var flight_basis := Basis(Vector3.UP, yaw)
+        var horizontal := (flight_basis * Vector3(flight_input.x, 0.0, flight_input.y)).normalized()
+        var vertical := 0.0
+        if Input.is_key_pressed(KEY_E) or (world.hud and world.hud.flight_up_pressed):
+            vertical += 1.0
+        if Input.is_key_pressed(KEY_Q) or (world.hud and world.hud.flight_down_pressed):
+            vertical -= 1.0
+        var flight_speed := 22.0 if Input.is_key_pressed(KEY_SHIFT) else 12.0
+        var flight_direction := (horizontal + Vector3.UP * vertical).normalized()
+        global_position += flight_direction * flight_speed * delta
+        velocity = flight_direction * flight_speed
         return
 
     var input_dir: Vector2 = Vector2.ZERO

@@ -323,10 +323,10 @@ func _create_chunk(key: Vector2i) -> Node3D:
     surface.generate_normals()
     surface.generate_tangents()
     var mesh := surface.commit()
-    # TEMPORARY VISIBILITY TEST: use a plain opaque material to rule out
-    # a mobile shader compilation/rendering failure as the cause of the blue screen.
-    # Restore the biome ShaderMaterial after the terrain visibility test.
-    mesh.surface_set_material(0, _terrain_debug_material)
+    # Use the shared biome shader: six regional albedo/normal sets,
+    # seasonal tinting, soft biome transitions and procedural surface detail.
+    # The opaque fallback material remains available for emergency diagnostics.
+    mesh.surface_set_material(0, _terrain_material)
     if chunks.is_empty():
         print("[TerrainDiagnostic] First chunk mesh created; vertices=", mesh.get_faces().size())
 

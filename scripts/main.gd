@@ -385,7 +385,8 @@ func _spawn_island_pois() -> void:
 	road_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for poi_position in poi_positions:
 		var poi_direction := Vector2(poi_position.x, poi_position.z).normalized()
-		var road_end := poi_direction * maxf(0.0, Vector2(poi_position.x, poi_position.z).length() - 12.0)
+		# Stop outside the large site footprints; the access yards remain clear.
+		var road_end := poi_direction * maxf(0.0, Vector2(poi_position.x, poi_position.z).length() - 48.0)
 		_add_road_strip(road_surface, Vector2.ZERO, road_end)
 	# A perimeter connector links the main settlements instead of leaving isolated spokes.
 	for road_index in range(7):
@@ -535,22 +536,26 @@ func _make_site_hall(parent: Node, center: Vector3, size: Vector3, wall_color: C
 
 
 func _make_site_fence(parent: Node, center: Vector3, half_width: float, half_depth: float, fence_color: Color = Color(0.24, 0.27, 0.25)) -> void:
+	# A compact fence uses a small number of long rails; the front has a real gate gap.
 	for side in [-1.0, 1.0]:
-		for post_index in range(9):
-			var t := float(post_index) / 8.0
-			var x := lerpf(-half_width, half_width, t)
+		for post_index in range(5):
+			var x := lerpf(-half_width, half_width, float(post_index) / 4.0)
+			if side > 0.0 and post_index == 2:
+				continue
 			_box(parent, center + Vector3(x, 1.0, side * half_depth), Vector3(0.18, 2.0, 0.18), fence_color, true, "Perimeter fence post")
-			if post_index < 8:
-				_box(parent, center + Vector3(x + half_width / 8.0, 0.55, side * half_depth), Vector3(half_width / 4.0, 0.12, 0.12), fence_color, false, "Perimeter fence rail")
-				_box(parent, center + Vector3(x + half_width / 8.0, 1.45, side * half_depth), Vector3(half_width / 4.0, 0.12, 0.12), fence_color, false, "Perimeter fence rail")
+		if side < 0.0:
+			for rail_y in [0.55, 1.45]:
+				_box(parent, center + Vector3(0.0, rail_y, side * half_depth), Vector3(half_width * 2.0, 0.12, 0.12), fence_color, false, "Perimeter fence rail")
+		else:
+			for rail_y in [0.55, 1.45]:
+				_box(parent, center + Vector3(-half_width * 0.55, rail_y, side * half_depth), Vector3(half_width * 0.9, 0.12, 0.12), fence_color, false, "Perimeter fence gate rail")
+				_box(parent, center + Vector3(half_width * 0.55, rail_y, side * half_depth), Vector3(half_width * 0.9, 0.12, 0.12), fence_color, false, "Perimeter fence gate rail")
 	for side in [-1.0, 1.0]:
-		for post_index in range(7):
-			var t := float(post_index) / 6.0
-			var z := lerpf(-half_depth, half_depth, t)
+		for post_index in range(5):
+			var z := lerpf(-half_depth, half_depth, float(post_index) / 4.0)
 			_box(parent, center + Vector3(side * half_width, 1.0, z), Vector3(0.18, 2.0, 0.18), fence_color, true, "Perimeter fence post")
-			if post_index < 6:
-				_box(parent, center + Vector3(side * half_width, 0.55, z + half_depth / 6.0), Vector3(0.12, 0.12, half_depth / 3.0), fence_color, false, "Perimeter fence rail")
-				_box(parent, center + Vector3(side * half_width, 1.45, z + half_depth / 6.0), Vector3(0.12, 0.12, half_depth / 3.0), fence_color, false, "Perimeter fence rail")
+		for rail_y in [0.55, 1.45]:
+			_box(parent, center + Vector3(side * half_width, rail_y, 0.0), Vector3(0.12, 0.12, half_depth * 2.0), fence_color, false, "Perimeter fence rail")
 
 
 func _spawn_facility_loot(site_position: Vector3, facility_id: String, offsets: Array[Vector3]) -> void:
@@ -648,8 +653,8 @@ func _build_harbor_logistics_port(base: Vector3) -> void:
 			var container_pos := Vector3(12.0 + float(column) * 8.0, 1.5, 17.0 + float(row) * 7.0)
 			var container_color := Color(0.34, 0.22, 0.17) if (row + column) % 2 == 0 else Color(0.18, 0.30, 0.31)
 			_box(site, container_pos, Vector3(7.4, 3.0, 6.4), container_color, true, "Cargo shipping container")
-			for rib in range(7):
-				_box(site, container_pos + Vector3(-3.2 + float(rib) * 1.05, 0.0, 3.24), Vector3(0.08, 2.8, 0.08), container_color.lightened(0.18), false, "Container corrugation")
+			for corner_x in [-3.35, 3.35]:
+				_box(site, container_pos + Vector3(corner_x, 0.0, 3.24), Vector3(0.12, 2.8, 0.12), container_color.lightened(0.18), false, "Container corner reinforcement")
 	# Simple low-poly gantry crane with a suspended loading beam.
 	_box(site, Vector3(-25.0, 7.0, 24.0), Vector3(0.8, 14.0, 0.8), Color(0.65, 0.39, 0.12), true, "Harbor crane tower")
 	_box(site, Vector3(-12.0, 7.0, 24.0), Vector3(0.8, 14.0, 0.8), Color(0.65, 0.39, 0.12), true, "Harbor crane tower")
@@ -1792,6 +1797,18 @@ func loot_nearest_container(container: Node3D) -> void:
 		return
 	container.set_meta("looted", true)
 	var drops: Dictionary = {"wood": randi_range(1, 4), "stone": randi_range(0, 3), "berries": randi_range(0, 2), "water": randi_range(0, 2), "medkit": 1 if randf() < 0.16 else 0, "scrap": randi_range(1, 3), "cloth": randi_range(0, 2), "herbs": randi_range(0, 3), "rifle_ammo": randi_range(4, 16), "pistol_ammo": randi_range(0, 10)}
+	# Each major location now has its own useful scavenging profile.
+	match str(container.get_meta("facility_id", "")):
+		"pribrezhny_city":
+			drops = {"water": randi_range(2, 5), "berries": randi_range(1, 4), "cloth": randi_range(1, 3), "medkit": 1 if randf() < 0.35 else 0, "scrap": randi_range(0, 2)}
+		"fort_sever7":
+			drops = {"rifle_ammo": randi_range(12, 30), "pistol_ammo": randi_range(8, 20), "scrap": randi_range(2, 5), "medkit": 1 if randf() < 0.25 else 0, "cloth": randi_range(0, 2)}
+		"bio_research":
+			drops = {"medkit": 1 if randf() < 0.65 else 0, "herbs": randi_range(3, 7), "cloth": randi_range(2, 5), "water": randi_range(1, 3), "scrap": randi_range(0, 2)}
+		"greyhaven_harbor":
+			drops = {"scrap": randi_range(4, 8), "wood": randi_range(2, 6), "cloth": randi_range(1, 3), "water": randi_range(1, 3), "pistol_ammo": randi_range(0, 8)}
+		"eastpoint_refinery":
+			drops = {"scrap": randi_range(4, 9), "stone": randi_range(1, 4), "wood": randi_range(0, 2), "rifle_ammo": randi_range(4, 12), "water": randi_range(0, 2)}
 	var summary: String = ""
 	for item in drops.keys():
 		var amount: int = int(drops[item])

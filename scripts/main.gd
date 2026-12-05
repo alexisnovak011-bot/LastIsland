@@ -823,6 +823,13 @@ func toggle_world_map() -> void:
 		if hud.has_method("close_world_panels"):
 			hud.call("close_world_panels")
 
+func toggle_developer_flight() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(hud):
+		return
+	var enabled := not bool(player.get("developer_flight"))
+	player.call("set_developer_flight", enabled)
+	hud.call("set_developer_flight", enabled)
+
 func set_weather_state(weather_index: int) -> void:
 	weather_is_raining = weather_index == 1
 

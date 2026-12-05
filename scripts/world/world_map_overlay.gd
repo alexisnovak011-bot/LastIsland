@@ -34,11 +34,12 @@ func setup(world_node: Node) -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _load_markers()
-    _build_topographic_texture()
     queue_redraw()
 
 func _process(_delta: float) -> void:
     if visible:
+        if _terrain_map_texture == null:
+            _build_topographic_texture()
         queue_redraw()
 
 func _draw() -> void:

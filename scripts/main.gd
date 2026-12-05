@@ -376,7 +376,7 @@ func _spawn_island_pois() -> void:
 				var sleeper_y := float(chunk_streamer.call("height_at", base.x, track_z)) + 0.10
 				_box(self, Vector3(base.x, sleeper_y, track_z), Vector3(3.0, 0.16, 0.24), Color(0.25, 0.18, 0.12), false, "Railway sleeper")
 				for rail_side in [-1.0, 1.0]:
-					var rail_x := base.x + rail_side * 1.0
+					var rail_x: float = base.x + float(rail_side) * 1.0
 					var rail_y := float(chunk_streamer.call("height_at", rail_x, track_z)) + 0.23
 					_box(self, Vector3(rail_x, rail_y, track_z), Vector3(0.12, 0.22, 2.7), Color(0.29, 0.31, 0.30), false, "Rail steel")
 	var road_surface := SurfaceTool.new()

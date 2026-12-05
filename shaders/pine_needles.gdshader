@@ -1,6 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+uniform sampler2D foliage_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D foliage_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D foliage_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
+
 varying vec3 local_position;
 
 float hash31(vec3 p) {
@@ -30,6 +34,8 @@ void vertex() {
 
 void fragment() {
 	vec3 p = local_position;
+	vec2 leaf_uv = UV * vec2(2.0, 1.4);
+	vec3 tex_color = texture(foliage_albedo, leaf_uv).rgb;
 	float broad = noise3(p * vec3(3.0, 4.0, 3.0));
 	float fine = noise3(p * vec3(32.0, 24.0, 32.0));
 	float needle_ridges = 0.5 + 0.5 * sin((p.x + p.z) * 48.0 + p.y * 17.0);
@@ -38,6 +44,8 @@ void fragment() {
 	variation *= mix(0.88, 1.10, fine);
 	variation *= mix(0.93, 1.08, needle_ridges);
 	variation *= mix(0.94, 1.07, flecks);
-	ALBEDO = COLOR.rgb * variation;
-	ROUGHNESS = 1.0;
+	ALBEDO = COLOR.rgb * tex_color * variation;
+	NORMAL_MAP = texture(foliage_normal, leaf_uv).rgb;
+	NORMAL_MAP_DEPTH = 0.22;
+	ROUGHNESS = texture(foliage_roughness, leaf_uv).r;
 }

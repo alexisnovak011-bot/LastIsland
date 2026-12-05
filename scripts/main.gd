@@ -422,16 +422,25 @@ func _add_road_strip(surface: SurfaceTool, start: Vector2, finish: Vector2) -> v
 		var b := Vector3(left1.x, y_left1, left1.y)
 		var c := Vector3(right0.x, y_right0, right0.y)
 		var d := Vector3(right1.x, y_right1, right1.y)
+		# Darker wheel-worn center, dusty shoulders at both road edges.
+		var edge_tint := Color(0.78, 0.76, 0.68)
+		var center_tint := Color(0.88, 0.89, 0.87)
+		surface.set_color(edge_tint)
 		surface.set_uv(Vector2(t0 * distance / 8.0, 0.0))
 		surface.add_vertex(a)
+		surface.set_color(edge_tint)
 		surface.set_uv(Vector2(t1 * distance / 8.0, 0.0))
 		surface.add_vertex(b)
+		surface.set_color(center_tint)
 		surface.set_uv(Vector2(t0 * distance / 8.0, 1.0))
 		surface.add_vertex(c)
+		surface.set_color(center_tint)
 		surface.set_uv(Vector2(t0 * distance / 8.0, 1.0))
 		surface.add_vertex(c)
+		surface.set_color(edge_tint)
 		surface.set_uv(Vector2(t1 * distance / 8.0, 0.0))
 		surface.add_vertex(b)
+		surface.set_color(edge_tint)
 		surface.set_uv(Vector2(t1 * distance / 8.0, 1.0))
 		surface.add_vertex(d)
 
@@ -608,7 +617,10 @@ func _make_island_roads_and_landmarks() -> void:
 	road_surface.generate_normals()
 	road_surface.generate_tangents()
 	var road_mesh := road_surface.commit()
-	road_mesh.surface_set_material(0, _mat(Color(0.19, 0.20, 0.19), "asphalt"))
+	var road_material := _mat(Color(0.19, 0.20, 0.19), "asphalt")
+	road_material.vertex_color_use_as_albedo = true
+	road_material.roughness = 0.94
+	road_mesh.surface_set_material(0, road_material)
 
 	var road_body := StaticBody3D.new()
 	road_body.name = "Terrain Following Settlement Roads"

@@ -26,16 +26,32 @@ MAX_TRIS = 50000
 # Animal searches require rigged models. Animated clips are preferred; if none
 # exist, a rigged rest-pose model is still useful for a later walk/run pass.
 PLAN = [
-    ("wildlife_deer", "deer", True),
-    ("wildlife_boar", "wild boar", True),
-    ("wildlife_fox", "red fox", True),
-    ("wildlife_wolf", "wolf", True),
-    ("tree_oak", "oak tree", False),
-    ("tree_pine", "pine tree", False),
-    ("grass", "forest grass", False),
-    ("fern", "fern", False),
-    ("shrub", "forest shrub", False),
-    ("mossy_rock", "mossy rock", False),
+    # Wildlife — only rigged, animated candidates are accepted where available.
+    ("wildlife_deer", "realistic deer", True),
+    ("wildlife_boar", "realistic wild boar", True),
+    ("wildlife_fox", "realistic red fox", True),
+    ("wildlife_wolf", "realistic grey wolf", True),
+    # Player and weapons.
+    ("player_survivor", "realistic modern survivor soldier character", True),
+    ("weapon_rifle", "realistic modern assault rifle game ready", False),
+    ("weapon_pistol", "realistic modern handgun game ready", False),
+    ("weapon_shotgun", "realistic pump action shotgun game ready", False),
+    # World architecture, transport and props.
+    ("world_house", "realistic abandoned rural house exterior", False),
+    ("world_factory", "realistic abandoned industrial factory building", False),
+    ("world_suv", "realistic off road SUV vehicle", False),
+    ("world_ambulance", "realistic abandoned ambulance vehicle", False),
+    ("world_barrel", "realistic rusty metal barrel", False),
+    ("world_crate", "realistic military supply crate", False),
+    ("world_chest", "realistic wooden storage chest", False),
+    ("world_campfire", "realistic stone campfire fire pit", False),
+    # Vegetation and rocks.
+    ("tree_oak", "realistic mature oak tree", False),
+    ("tree_pine", "realistic mature pine tree", False),
+    ("grass", "realistic forest grass clump", False),
+    ("fern", "realistic forest fern plant", False),
+    ("shrub", "realistic forest shrub bush", False),
+    ("mossy_rock", "realistic moss covered boulder rock", False),
 ]
 
 

@@ -101,27 +101,12 @@ func _build_terrain() -> void:
 	terrain.material_override = terrain_material
 	add_child(terrain)
 
-	# Use a dedicated heightfield collider rather than a giant generated
-	# concave trimesh. It has exactly the same sampled heights and grid spacing
-	# as the rendered terrain, and is the intended collision for walkable ground.
-	var body := StaticBody3D.new()
-	body.name = "TerrainCollision_HeightMap"
-	body.collision_layer = 1
-	body.collision_mask = 1
-	var height_shape := HeightMapShape3D.new()
-	height_shape.map_width = map_size
-	height_shape.map_depth = map_size
-	height_shape.map_data = height_data
-	var collision := CollisionShape3D.new()
-	collision.name = "TerrainHeightMapShape"
-	collision.shape = height_shape
-	# GodotPhysics3D requires uniform shape scaling. Heights are pre-scaled above.
-	collision.scale = Vector3.ONE * cell_size
-	body.add_child(collision)
-	add_child(body)
+	# Chunked static triangle collision. Each small collider is built from
+	# exactly the same height function as the visible terrain. This avoids
+	# large-world heightmap scaling/precision edge cases on mobile physics.
+	_build_terrain_collision_chunks()
 
-	# Retained only as a last-resort catch below the playable world; normal
-	# movement must be supported by TerrainHeightMapShape above.
+	# Emergency catch floor far below the island; not used as walkable ground.
 	var safety_body := StaticBody3D.new()
 	safety_body.name = "WorldSafetyFloor"
 	safety_body.collision_layer = 1
@@ -133,6 +118,46 @@ func _build_terrain() -> void:
 	safety_shape.position.y = -62.0
 	safety_body.add_child(safety_shape)
 	add_child(safety_body)
+
+func _build_terrain_collision_chunks() -> void:
+	var chunks_per_axis: int = 8
+	var cells_per_chunk: int = GRID_CELLS / chunks_per_axis
+	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
+	for chunk_z in range(chunks_per_axis):
+		for chunk_x in range(chunks_per_axis):
+			var origin_x: float = -HALF_WORLD + float(chunk_x * cells_per_chunk) * cell_size
+			var origin_z: float = -HALF_WORLD + float(chunk_z * cells_per_chunk) * cell_size
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for local_z in range(cells_per_chunk + 1):
+				for local_x in range(cells_per_chunk + 1):
+					var world_x: float = origin_x + float(local_x) * cell_size
+					var world_z: float = origin_z + float(local_z) * cell_size
+					tool.add_vertex(Vector3(world_x - origin_x, _height_at(world_x, world_z), world_z - origin_z))
+			for local_z in range(cells_per_chunk):
+				for local_x in range(cells_per_chunk):
+					var row: int = cells_per_chunk + 1
+					var v0: int = local_z * row + local_x
+					var v1: int = v0 + 1
+					var v2: int = v0 + row
+					var v3: int = v2 + 1
+					tool.add_index(v0)
+					tool.add_index(v2)
+					tool.add_index(v1)
+					tool.add_index(v1)
+					tool.add_index(v2)
+					tool.add_index(v3)
+			tool.generate_normals()
+			var chunk_mesh: ArrayMesh = tool.commit()
+			var chunk_body := StaticBody3D.new()
+			chunk_body.name = "TerrainCollision_%02d_%02d" % [chunk_x, chunk_z]
+			chunk_body.position = Vector3(origin_x, 0.0, origin_z)
+			chunk_body.collision_layer = 1
+			chunk_body.collision_mask = 1
+			var chunk_shape := CollisionShape3D.new()
+			chunk_shape.shape = chunk_mesh.create_trimesh_shape()
+			chunk_body.add_child(chunk_shape)
+			add_child(chunk_body)
 
 func _grid_point(x: int, z: int) -> Vector2:
 	var step := WORLD_SIZE / float(GRID_CELLS)

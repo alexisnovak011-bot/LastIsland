@@ -2430,23 +2430,68 @@ func _restore_loot_containers(saved: Array) -> void:
 		container.rotation.y = float(entry.get("rotation", container.rotation.y))
 		container.set_meta("looted", bool(entry.get("looted", false)))
 
+func _write_legacy_save(data: Dictionary) -> Error:
+	var destination := "user://survival_save.json"
+	var temporary := destination + ".tmp"
+	var backup_new := destination + ".bak.new"
+	var backup := destination + ".bak"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify(data))
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	if write_error != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
+		return write_error
+	var absolute_destination := ProjectSettings.globalize_path(destination)
+	var absolute_temporary := ProjectSettings.globalize_path(temporary)
+	var absolute_backup_new := ProjectSettings.globalize_path(backup_new)
+	var had_previous := FileAccess.file_exists(destination)
+	if had_previous:
+		if FileAccess.file_exists(backup_new):
+			DirAccess.remove_absolute(absolute_backup_new)
+		var backup_error := DirAccess.rename_absolute(absolute_destination, absolute_backup_new)
+		if backup_error != OK:
+			DirAccess.remove_absolute(absolute_temporary)
+			return backup_error
+	var replace_error := DirAccess.rename_absolute(absolute_temporary, absolute_destination)
+	if replace_error != OK:
+		if had_previous and FileAccess.file_exists(backup_new):
+			DirAccess.rename_absolute(absolute_backup_new, absolute_destination)
+		DirAccess.remove_absolute(absolute_temporary)
+		return replace_error
+	if had_previous and FileAccess.file_exists(backup_new):
+		if FileAccess.file_exists(backup):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(backup))
+		DirAccess.rename_absolute(absolute_backup_new, ProjectSettings.globalize_path(backup))
+	return OK
+
+func _read_legacy_save(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	return parsed if parsed is Dictionary else {}
+
 func save_game() -> void:
-	var data: Dictionary = {"version": 4, "pos": [player.global_position.x, player.global_position.y, player.global_position.z], "resources": resources, "health": player.health, "hunger": player.hunger, "thirst": player.thirst, "stamina": player.stamina, "day_time": day_time, "ammo": magazine_ammo, "weapon": current_weapon, "magazines": magazine_ammo_by_weapon, "is_reloading": false, "built_count": built_count, "built_pieces": _serialize_built_pieces(), "looted_containers": _serialize_loot_containers(), "resource_nodes": _serialize_resource_nodes(), "inventory": inventory_system.call("serialize") if is_instance_valid(inventory_system) else {}, "survival": survival_system.call("get_status") if is_instance_valid(survival_system) else {}, "progression": progression_system.call("serialize") if is_instance_valid(progression_system) else {}, "crafting": crafting_system.call("serialize") if is_instance_valid(crafting_system) else {}, "campfires": _serialize_campfires(), "vehicles": _serialize_vehicles(), "world_seed": GameState.world_seed, "season": str(GameState.current_season_id)}
-	var f: FileAccess = FileAccess.open("user://survival_save.json", FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
-		f.flush()
-	SaveManager.save_slot("autosave", data)
+	var data: Dictionary = {"version": 5, "pos": [player.global_position.x, player.global_position.y, player.global_position.z], "resources": resources, "health": player.health, "hunger": player.hunger, "thirst": player.thirst, "stamina": player.stamina, "day_time": day_time, "ammo": magazine_ammo, "weapon": current_weapon, "magazines": magazine_ammo_by_weapon, "is_reloading": false, "built_count": built_count, "built_pieces": _serialize_built_pieces(), "looted_containers": _serialize_loot_containers(), "resource_nodes": _serialize_resource_nodes(), "inventory": inventory_system.call("serialize") if is_instance_valid(inventory_system) else {}, "survival": survival_system.call("get_status") if is_instance_valid(survival_system) else {}, "progression": progression_system.call("serialize") if is_instance_valid(progression_system) else {}, "crafting": crafting_system.call("serialize") if is_instance_valid(crafting_system) else {}, "campfires": _serialize_campfires(), "vehicles": _serialize_vehicles(), "world_seed": GameState.world_seed, "season": str(GameState.current_season_id)}
+	# Versioned SaveManager slot is authoritative; legacy file remains a recoverable fallback.
+	var slot_error: Error = SaveManager.save_slot("autosave", data)
+	var legacy_error: Error = _write_legacy_save(data)
+	if slot_error != OK and legacy_error != OK and is_instance_valid(hud):
+		hud.toast("Ошибка сохранения · проверьте свободное место")
 
 func load_game() -> void:
-	var data: Variant = null
-	if FileAccess.file_exists("user://survival_save.json"):
-		var f: FileAccess = FileAccess.open("user://survival_save.json", FileAccess.READ)
-		data = JSON.parse_string(f.get_as_text()) if f else null
-	else:
-		data = SaveManager.load_slot("autosave")
+	var data: Variant = SaveManager.load_slot("autosave")
 	if data == null or not (data is Dictionary) or data.is_empty():
-		data = SaveManager.load_slot("autosave")
+		data = _read_legacy_save("user://survival_save.json")
+	if data == null or not (data is Dictionary) or data.is_empty():
+		data = _read_legacy_save("user://survival_save.json.bak")
 	if data == null or not (data is Dictionary) or data.is_empty():
 		hud.toast("Сохранение не найдено или повреждено")
 		return

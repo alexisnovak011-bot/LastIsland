@@ -53,14 +53,16 @@ func save_slot(slot_id: String, payload: Dictionary) -> Error:
     var absolute_destination: String = ProjectSettings.globalize_path(destination)
     var absolute_temporary: String = ProjectSettings.globalize_path(temporary_path)
     var backup_path: String = destination + ".bak"
+    var backup_new_path: String = destination + ".bak.new"
     var absolute_backup: String = ProjectSettings.globalize_path(backup_path)
+    var absolute_backup_new: String = ProjectSettings.globalize_path(backup_new_path)
 
-    # Keep the previous complete save until the new temporary file is safely installed.
-    if FileAccess.file_exists(backup_path):
-        DirAccess.remove_absolute(absolute_backup)
+    # Move the previous primary save aside without destroying the older backup.
     var had_previous_save: bool = FileAccess.file_exists(destination)
     if had_previous_save:
-        var backup_error: Error = DirAccess.rename_absolute(absolute_destination, absolute_backup)
+        if FileAccess.file_exists(backup_new_path):
+            DirAccess.remove_absolute(absolute_backup_new)
+        var backup_error: Error = DirAccess.rename_absolute(absolute_destination, absolute_backup_new)
         if backup_error != OK:
             DirAccess.remove_absolute(absolute_temporary)
             EventBus.save_completed.emit(slot_id, false)
@@ -68,14 +70,18 @@ func save_slot(slot_id: String, payload: Dictionary) -> Error:
 
     var rename_error: Error = DirAccess.rename_absolute(absolute_temporary, absolute_destination)
     if rename_error != OK:
-        if had_previous_save and FileAccess.file_exists(backup_path):
-            DirAccess.rename_absolute(absolute_backup, absolute_destination)
+        if had_previous_save and FileAccess.file_exists(backup_new_path):
+            DirAccess.rename_absolute(absolute_backup_new, absolute_destination)
         DirAccess.remove_absolute(absolute_temporary)
         EventBus.save_completed.emit(slot_id, false)
         return rename_error
 
-    if FileAccess.file_exists(backup_path):
-        DirAccess.remove_absolute(absolute_backup)
+    # Keep the previous complete save as a recovery copy after a successful write.
+    if had_previous_save and FileAccess.file_exists(backup_new_path):
+        if FileAccess.file_exists(backup_path):
+            DirAccess.remove_absolute(absolute_backup)
+        if not FileAccess.file_exists(backup_path):
+            DirAccess.rename_absolute(absolute_backup_new, absolute_backup)
     EventBus.save_completed.emit(slot_id, true)
     return OK
 
@@ -86,7 +92,7 @@ func load_slot(slot_id: String) -> Dictionary:
         return {}
 
     # A backup remains recoverable even when the primary slot is missing.
-    var candidate_paths: Array[String] = [path, path + ".bak", path + ".bak.new"]
+    var candidate_paths: Array[String] = [path, path + ".bak.new", path + ".bak"]
     for candidate_path in candidate_paths:
         if not FileAccess.file_exists(candidate_path):
             continue
@@ -118,9 +124,15 @@ func list_slots() -> PackedStringArray:
     directory.list_dir_begin()
     var file_name: String = directory.get_next()
     while not file_name.is_empty():
-        if not directory.current_is_dir() and (file_name.ends_with(".json") or file_name.ends_with(".json.bak") or file_name.ends_with(".json.bak.new")):
-            var slot_name := file_name.trim_suffix(".json").trim_suffix(".bak").trim_suffix(".new")
-            if not slots.has(slot_name):
+        if not directory.current_is_dir():
+            var slot_name := ""
+            if file_name.ends_with(".json.bak.new"):
+                slot_name = file_name.trim_suffix(".json.bak.new")
+            elif file_name.ends_with(".json.bak"):
+                slot_name = file_name.trim_suffix(".json.bak")
+            elif file_name.ends_with(".json"):
+                slot_name = file_name.trim_suffix(".json")
+            if not slot_name.is_empty() and not slots.has(slot_name):
                 slots.append(slot_name)
         file_name = directory.get_next()
     directory.list_dir_end()

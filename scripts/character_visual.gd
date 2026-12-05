@@ -134,12 +134,14 @@ func _build_model() -> void:
 
 func _build_arms_for_weapon(cloth: StandardMaterial3D, dark: StandardMaterial3D, _skin: StandardMaterial3D, gloves: StandardMaterial3D) -> void:
     # Arms rotate from the shoulder joints, not from the character's feet.
+    _segment(left_arm, Vector3.ZERO, Vector3(0.075, -0.25, -0.13), 0.105, cloth)
     _segment(left_arm, Vector3(0.075, -0.25, -0.13), Vector3(0.32, -0.17, -0.66), 0.082, cloth)
     _sphere(left_arm, Vector3(0.32, -0.17, -0.66), Vector3(0.075, 0.065, 0.085), gloves)
     _box(left_arm, Vector3(0, 0, 0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, -0.18))
     for finger_index in range(4):
         var left_finger_x: float = 0.285 + float(finger_index) * 0.018
         _segment(left_arm, Vector3(left_finger_x, -0.20, -0.65), Vector3(left_finger_x + 0.008, -0.225, -0.70), 0.014, gloves)
+    _segment(right_arm, Vector3.ZERO, Vector3(-0.085, -0.27, -0.12), 0.105, cloth)
     _segment(right_arm, Vector3(-0.085, -0.27, -0.12), Vector3(-0.29, -0.25, -0.36), 0.082, cloth)
     _sphere(right_arm, Vector3(-0.29, -0.25, -0.36), Vector3(0.075, 0.065, 0.085), gloves)
     _box(right_arm, Vector3(0, 0, 0), Vector3(0.20, 0.22, 0.20), dark, Vector3(0, 0, 0.18))

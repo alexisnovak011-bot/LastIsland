@@ -392,7 +392,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             root.add_child(young_instance)
         root.add_child(tree_collision_body)
     var grass_color := Color(0.28, 0.40, 0.17)
-    match season_id:
+    match chunk_season:
         "summer": grass_color = Color(0.34, 0.48, 0.16)
         "autumn": grass_color = Color(0.48, 0.38, 0.17)
         "winter": grass_color = Color(0.48, 0.50, 0.43)
@@ -431,7 +431,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     bush_material.normal_scale = 0.28
     bush_material.roughness_texture = load("res://assets/textures/pbr/foliage_roughness.png") as Texture2D
     bush_material.uv1_scale = Vector3(1.8, 1.8, 1.8)
-    match season_id:
+    match chunk_season:
         "autumn": bush_material.albedo_color = Color(0.72, 0.54, 0.31)
         "winter": bush_material.albedo_color = Color(0.62, 0.68, 0.58)
         _: bush_material.albedo_color = Color(0.62, 0.82, 0.58)

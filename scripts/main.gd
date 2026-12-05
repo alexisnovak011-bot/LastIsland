@@ -2482,7 +2482,7 @@ func _read_legacy_save(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 func save_game() -> void:
-	var data: Dictionary = {"version": 5, "pos": [player.global_position.x, player.global_position.y, player.global_position.z], "resources": resources, "health": player.health, "hunger": player.hunger, "thirst": player.thirst, "stamina": player.stamina, "day_time": day_time, "ammo": magazine_ammo, "weapon": current_weapon, "magazines": magazine_ammo_by_weapon, "is_reloading": false, "built_count": built_count, "built_pieces": _serialize_built_pieces(), "looted_containers": _serialize_loot_containers(), "resource_nodes": _serialize_resource_nodes(), "inventory": inventory_system.call("serialize") if is_instance_valid(inventory_system) else {}, "survival": survival_system.call("get_status") if is_instance_valid(survival_system) else {}, "progression": progression_system.call("serialize") if is_instance_valid(progression_system) else {}, "crafting": crafting_system.call("serialize") if is_instance_valid(crafting_system) else {}, "campfires": _serialize_campfires(), "vehicles": _serialize_vehicles(), "world_seed": GameState.world_seed, "season": str(GameState.current_season_id)}
+	var data: Dictionary = {"version": 5, "pos": [player.global_position.x, player.global_position.y, player.global_position.z], "resources": resources, "health": player.health, "hunger": player.hunger, "thirst": player.thirst, "stamina": player.stamina, "has_axe": player.has_axe, "day_time": day_time, "ammo": magazine_ammo, "weapon": current_weapon, "magazines": magazine_ammo_by_weapon, "is_reloading": false, "built_count": built_count, "built_pieces": _serialize_built_pieces(), "looted_containers": _serialize_loot_containers(), "resource_nodes": _serialize_resource_nodes(), "inventory": inventory_system.call("serialize") if is_instance_valid(inventory_system) else {}, "survival": survival_system.call("get_status") if is_instance_valid(survival_system) else {}, "progression": progression_system.call("serialize") if is_instance_valid(progression_system) else {}, "crafting": crafting_system.call("serialize") if is_instance_valid(crafting_system) else {}, "campfires": _serialize_campfires(), "vehicles": _serialize_vehicles(), "world_seed": GameState.world_seed, "season": str(GameState.current_season_id)}
 	# Versioned SaveManager slot is authoritative; legacy file remains a recoverable fallback.
 	var slot_error: Error = SaveManager.save_slot("autosave", data)
 	var legacy_error: Error = _write_legacy_save(data)
@@ -2555,7 +2555,9 @@ func load_game() -> void:
 				for legacy_item in resources.keys():
 					inventory_system.call("add_item", str(legacy_item), int(resources[legacy_item]))
 			var restored_equipment: Dictionary = inventory_system.get("equipment")
-			player.has_axe = str(restored_equipment.get("tool", "")) == "stone_axe"
+			player.has_axe = bool(data.get("has_axe", str(restored_equipment.get("tool", "")) == "stone_axe"))
+			if str(restored_equipment.get("tool", "")) == "stone_axe":
+				player.has_axe = true
 			_sync_legacy_resources_from_inventory()
 		if is_instance_valid(survival_system):
 			survival_system.call("restore", data.get("survival", {}))

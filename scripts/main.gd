@@ -1181,6 +1181,11 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 	_apply_world_asset_pbr_textures(instance, path)
 	var target_size := _world_asset_target_size(path)
 	ScaleStandards.fit_within_dimensions(instance, target_size)
+	# Re-measure after fitting and remove any residual imported-scene pivot offset.
+	# This keeps factory/industrial structures resting on the terrain, not above it.
+	var fitted_bounds := ScaleStandards.measure_bounds(instance)
+	if fitted_bounds.size.y > 0.001:
+		instance.position.y -= fitted_bounds.position.y
 	_set_asset_visibility_range(instance, 90.0)
 	if collision_size != Vector3.ZERO:
 		var static_body: StaticBody3D = StaticBody3D.new()

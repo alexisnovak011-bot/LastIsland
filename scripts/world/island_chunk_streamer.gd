@@ -25,6 +25,7 @@ const SEASON_TEXTURE_INDEX := {
 var view_radius := 1
 var quality_tier := 1
 var _terrain_material: ShaderMaterial
+var _weather_wetness: float = 0.0
 var _terrain_debug_material: StandardMaterial3D
 const ISLAND_RADIUS := 500.0
 var target: Node3D
@@ -110,6 +111,7 @@ func _build_terrain_material() -> void:
     _terrain_material.set_shader_parameter("swamp_normal", load("res://assets/textures/biomes/swamp_normal.webp"))
     _terrain_material.set_shader_parameter("industrial_normal", load("res://assets/textures/biomes/industrial_normal.webp"))
     _terrain_material.set_shader_parameter("normal_strength", 0.48)
+    _terrain_material.set_shader_parameter("weather_wetness", _weather_wetness)
     _terrain_material.set_shader_parameter("detail_strength", 0.8)
     # Temporary render diagnostic: bypass the custom biome shader while preserving a real ground texture.
     _terrain_debug_material = StandardMaterial3D.new()
@@ -261,6 +263,11 @@ func _apply_quality_to_chunk(chunk: Node3D) -> void:
             _:
                 if String(geometry.name).begins_with("TreeCanopy"):
                     geometry.visibility_range_end = tree_distance
+
+func set_weather_wetness(value: float) -> void:
+    _weather_wetness = clampf(value, 0.0, 1.0)
+    if is_instance_valid(_terrain_material):
+        _terrain_material.set_shader_parameter("weather_wetness", _weather_wetness)
 
 func set_season(value: String) -> void:
     if value == season_id:

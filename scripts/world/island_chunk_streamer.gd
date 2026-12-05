@@ -691,6 +691,23 @@ func _add_fallen_logs(root: Node3D, rng: RandomNumberGenerator) -> void:
         log_instance.rotation = Vector3(rng.randf_range(-0.035, 0.035), rng.randf_range(0.0, TAU), rng.randf_range(-0.035, 0.035))
         log_instance.position = Vector3(lx, ground_y + 0.08, lz)
         ModelScaleStandardsScript.fit_longest_dimension(log_instance, rng.randf_range(3.8, 5.4))
+        var log_bounds := ModelScaleStandardsScript.measure_bounds(log_instance)
+        if log_bounds.size.length() > 0.1:
+            var log_body := StaticBody3D.new()
+            log_body.name = "FallenLogCollision"
+            log_body.collision_layer = 1
+            log_body.collision_mask = 0
+            var log_shape := CollisionShape3D.new()
+            var log_box := BoxShape3D.new()
+            log_box.size = Vector3(
+                maxf(log_bounds.size.x * 0.92, 0.30),
+                maxf(log_bounds.size.y * 0.75, 0.28),
+                maxf(log_bounds.size.z * 0.92, 0.30)
+            )
+            log_shape.shape = log_box
+            log_shape.position = log_bounds.position + log_bounds.size * 0.5
+            log_body.add_child(log_shape)
+            log_instance.add_child(log_body)
         root.add_child(log_instance)
 
 # Each deciduous species uses one shared mesh and one MultiMesh per chunk.

@@ -25,7 +25,7 @@ static func build_mesh(seed_value: int = 1, variant: String = "adult") -> ArrayM
 	# per-instance scale and rotation provide additional natural variation.
 	rng.seed = 8262026 + seed_variant + (1000 if normalized_variant == "young" else 0)
 	var height_factor := 0.48 if normalized_variant == "young" else 1.0
-	var width_factor := 0.62 if variant == "young" else 1.0
+	var width_factor := 0.62 if normalized_variant == "young" else 1.0
 	var tree_height := TREE_HEIGHT * height_factor
 	var result := ArrayMesh.new()
 

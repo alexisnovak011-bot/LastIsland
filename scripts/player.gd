@@ -239,16 +239,67 @@ func _update_player_animation(horizontal_speed: float, moving_fast: bool, crouch
         return
     _play_player_clip("Idle", true, 0.20)
 
+# Find a clear capsule position before restoring physics after noclip.
+# The clearance capsule is slightly smaller than the real player collider so
+# touching the ground does not count as being trapped inside it.
+func _find_safe_position_after_flight() -> Variant:
+    var world_3d := get_world_3d()
+    if world_3d == null:
+        return null
+    var space_state := world_3d.direct_space_state
+    var clearance_capsule := CapsuleShape3D.new()
+    clearance_capsule.radius = 0.29
+    clearance_capsule.height = 1.72
+
+    var offsets: Array[Vector3] = [Vector3.ZERO]
+    # First try lifting the survivor out of terrain or an overlapping prop.
+    for step in range(1, 21):
+        offsets.append(Vector3.UP * (0.25 * float(step)))
+    # If the player is embedded in a wall/building, also search nearby ground
+    # positions in expanding rings, with a small upward clearance.
+    for ring_distance in [0.65, 1.15, 1.75, 2.4]:
+        for direction_index in range(8):
+            var angle := TAU * float(direction_index) / 8.0
+            var horizontal_offset := Vector3(cos(angle), 0.0, sin(angle)) * ring_distance
+            offsets.append(horizontal_offset + Vector3.UP * 0.35)
+            offsets.append(horizontal_offset + Vector3.UP * 0.85)
+            offsets.append(horizontal_offset + Vector3.UP * 1.4)
+
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = clearance_capsule
+    query.collision_mask = _saved_collision_mask
+    query.collide_with_bodies = true
+    query.collide_with_areas = false
+    query.exclude = [get_rid()]
+    query.margin = 0.015
+
+    for offset in offsets:
+        var candidate := global_position + offset
+        query.transform = Transform3D(global_basis, candidate + Vector3.UP * 0.9)
+        if space_state.intersect_shape(query, 1).is_empty():
+            return candidate
+    return null
+
 func set_developer_flight(enabled: bool) -> void:
     if developer_flight == enabled:
         return
+    if not enabled:
+        var safe_position: Variant = _find_safe_position_after_flight()
+        if safe_position == null:
+            print("[DEV_FLIGHT] Cannot exit: no clear player position found. Move into open space and toggle again.")
+            return
+        global_position = safe_position
     developer_flight = enabled
     velocity = Vector3.ZERO
     if is_instance_valid(body_collision):
         body_collision.disabled = enabled
     collision_layer = 0 if enabled else _saved_collision_layer
     collision_mask = 0 if enabled else _saved_collision_mask
-    print("[DEV_FLIGHT] ", "enabled" if enabled else "disabled")
+    if not enabled:
+        # Let gravity settle the survivor onto the terrain on the next physics tick.
+        velocity.y = -0.5
+        floor_snap_length = 0.45
+    print("[DEV_FLIGHT] ", "enabled" if enabled else "disabled", " position=", global_position)
 
 func _physics_process(delta: float) -> void:
     if world.game_over or death_animation_started:

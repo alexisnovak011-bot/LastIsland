@@ -139,7 +139,7 @@ void fragment() {
     float ground_roughness = mix(0.97, 0.70, swamp_weight);
     ground_roughness -= (broad_detail - 0.5) * 0.10;
     ground_roughness += slope_mask * 0.08;
-    float snow_mask = 1.0 - smoothstep(0.10, 0.65, season_value);
+    float snow_mask = smoothstep(0.10, 0.65, season_value);
     float exposed_wetness = weather_wetness * (1.0 - slope_mask * 0.72) * snow_mask;
     terrain_color *= 1.0 - exposed_wetness * 0.105;
     ground_roughness = mix(ground_roughness, 0.43, exposed_wetness * 0.72);

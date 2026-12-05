@@ -200,10 +200,12 @@ func _apply_quality_to_chunk(chunk: Node3D) -> void:
                 geometry.visibility_range_end = bush_distance
             "Rocks":
                 geometry.visibility_range_end = rock_distance
-            "TreeTrunks", "ScotsPinesAdult", "ScotsPinesYoung":
-                # Pine MultiMeshes cover whole chunks; distance culling based on the
+            "TreeTrunks", "ScotsPinesAdult", "ScotsPinesYoung", "BirchTrees", "OakTrees":
+                # Tree MultiMeshes cover whole chunks; distance culling based on the
                 # chunk origin can hide nearby instances at chunk boundaries.
                 geometry.visibility_range_end = 0.0
+                if geometry.name == "BirchTrees" or geometry.name == "OakTrees" or geometry.name == "ScotsPinesAdult" or geometry.name == "ScotsPinesYoung":
+                    geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             _:
                 if String(geometry.name).begins_with("TreeCanopy"):
                     geometry.visibility_range_end = tree_distance
@@ -392,14 +394,14 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             adult_instance.name = "ScotsPinesAdult"
             adult_instance.multimesh = adult_pines
             adult_instance.visibility_range_end = 0.0
-            adult_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            adult_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(adult_instance)
         if young_pines.instance_count > 0:
             var young_instance := MultiMeshInstance3D.new()
             young_instance.name = "ScotsPinesYoung"
             young_instance.multimesh = young_pines
             young_instance.visibility_range_end = 0.0
-            young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            young_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(young_instance)
         root.add_child(tree_collision_body)
     _add_deciduous_tree_group(root, birch_positions, "birch", int(seed_value) ^ (key.x * 31337) ^ (key.y * 7919), chunk_season)
@@ -578,7 +580,9 @@ func _add_deciduous_tree_group(root: Node3D, positions: Array[Vector3], kind: St
     instance.name = "BirchTrees" if kind == "birch" else "OakTrees"
     instance.multimesh = multimesh
     instance.visibility_range_end = 0.0
-    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    # Tree shadows are a major part of the target forest look. Low quality keeps
+    # them disabled to protect weaker Android GPUs.
+    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality_tier >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.add_child(instance)
     root.add_child(collision_body)
 

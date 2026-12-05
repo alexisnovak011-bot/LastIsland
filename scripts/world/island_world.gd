@@ -151,7 +151,11 @@ func _build_terrain_collision_chunks() -> void:
 			chunk_body.collision_layer = 1
 			chunk_body.collision_mask = 1
 			var chunk_shape := CollisionShape3D.new()
-			chunk_shape.shape = chunk_mesh.create_trimesh_shape()
+			var terrain_collision: ConcavePolygonShape3D = chunk_mesh.create_trimesh_shape()
+			# Accept contacts from either side so mobile physics cannot miss the
+			# walkable surface because of triangle winding/back-face edge cases.
+			terrain_collision.backface_collision = true
+			chunk_shape.shape = terrain_collision
 			chunk_body.add_child(chunk_shape)
 			add_child(chunk_body)
 
@@ -405,12 +409,10 @@ func _spawn_explorer() -> void:
 	var explorer_script: Script = load("res://scripts/player/explorer_controller.gd")
 	var player := CharacterBody3D.new()
 	player.set_script(explorer_script)
-	# Start on the western lowlands, away from the central mountain peaks.
+	# Start on the western lowlands, safely above the generated terrain collider.
 	var spawn_x: float = -2300.0
 	var spawn_z: float = 700.0
-	# Spawn well above the sampled terrain; the CharacterBody settles onto the
-	# heightfield collider on its first physics frames instead of starting intersecting it.
-	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 6.0, spawn_z)
+	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 12.0, spawn_z)
 	add_child(player)
 
 func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -> float:

@@ -5,10 +5,12 @@ on:
     branches:
       - feat/realism-world-overhaul
       - 'feat/phase-*'
+      - 'feat/full-*'
   pull_request:
     branches:
       - fix/biome-terrain-render
       - 'feat/phase-*'
+      - 'feat/full-*'
 
 permissions:
   contents: read

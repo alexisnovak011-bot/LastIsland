@@ -84,14 +84,59 @@ func set_season(value: String) -> void:
     chunks.clear()
     _refresh_chunks(true)
 
+func _coastline_radius(angle: float) -> float:
+    # Irregular island outline: broad peninsulas, recessed bays and coves.
+    var radius: float = 855.0
+    radius += 48.0 * sin(2.0 * angle + 0.55)
+    radius += 32.0 * sin(3.0 * angle - 1.05)
+    radius += 18.0 * cos(5.0 * angle + 0.35)
+    var west_angle: float = absf(wrapf(angle - PI, -PI, PI))
+    var south_angle: float = absf(wrapf(angle - PI * 0.5, -PI, PI))
+    var north_angle: float = absf(wrapf(angle + PI * 0.5, -PI, PI))
+    var east_angle: float = absf(wrapf(angle, -PI, PI))
+    radius += 76.0 * exp(-pow(west_angle / 0.34, 2.0))
+    radius += 55.0 * exp(-pow(south_angle / 0.30, 2.0))
+    radius -= 66.0 * exp(-pow(north_angle / 0.32, 2.0))
+    radius -= 32.0 * exp(-pow(east_angle / 0.28, 2.0))
+    return clampf(radius, 735.0, 1000.0)
+
+
 func height_at(x: float, z: float) -> float:
-    var distance := Vector2(x, z).length()
-    var broad := sin(x * 0.008 + z * 0.003) * 8.0 + cos(z * 0.009 - x * 0.004) * 6.0
-    var ridge := sin(x * 0.0021) * cos(z * 0.0024) * 17.0
-    var hill := exp(-((x - 250.0) * (x - 250.0) + (z + 210.0) * (z + 210.0)) / 90000.0) * 32.0
-    var inland_height := maxf(0.5, broad + ridge + hill - 9.8)
-    var coast_blend := clampf((distance - 850.0) / 130.0, 0.0, 1.0)
-    return lerpf(inland_height, -1.5, coast_blend)
+    var distance: float = Vector2(x, z).length()
+    var angle: float = atan2(z, x)
+    var coast_radius: float = _coastline_radius(angle)
+    var rolling: float = sin(x * 0.0065 + z * 0.0042) * 5.2
+    rolling += cos(z * 0.0085 - x * 0.0038) * 3.6
+    rolling += sin(x * 0.017 + z * 0.013) * 1.35
+    rolling += cos(z * 0.026 - x * 0.019) * 0.65
+
+    # Broken north-central mountain chain with distinct peaks and valleys.
+    var mountain_axis_x: float = -82.0 + 0.22 * (z + 390.0)
+    var mountain_cross: float = (x - mountain_axis_x) / 94.0
+    var mountain_length: float = (z + 390.0) / 300.0
+    var mountain_spine: float = 67.0 * exp(-pow(mountain_cross, 2.0)) * exp(-pow(mountain_length, 4.0))
+    var peak_northwest: float = 48.0 * exp(-pow((x + 175.0) / 72.0, 2.0) - pow((z + 525.0) / 66.0, 2.0))
+    var peak_north: float = 42.0 * exp(-pow((x + 62.0) / 62.0, 2.0) - pow((z + 355.0) / 60.0, 2.0))
+    var peak_northeast: float = 39.0 * exp(-pow((x - 55.0) / 68.0, 2.0) - pow((z + 205.0) / 75.0, 2.0))
+    var peak_west: float = 24.0 * exp(-pow((x + 340.0) / 122.0, 2.0) - pow((z + 235.0) / 134.0, 2.0))
+    var main_pass: float = 24.0 * exp(-pow((x - 105.0) / 105.0, 2.0) - pow((z + 405.0) / 185.0, 2.0))
+    var west_valley: float = 13.0 * exp(-pow((x + 250.0) / 115.0, 2.0) - pow((z + 90.0) / 210.0, 2.0))
+    var south_valley: float = 8.0 * exp(-pow((x + 35.0) / 180.0, 2.0) - pow((z - 390.0) / 150.0, 2.0))
+    var detail: float = sin(x * 0.039 + cos(z * 0.027) * 1.3) * 0.85
+    detail += cos(z * 0.051 - x * 0.032) * 0.55
+    var inland_height: float = maxf(3.2, 8.5 + rolling + mountain_spine + peak_northwest + peak_north + peak_northeast + peak_west - main_pass - west_valley - south_valley + detail)
+
+    # Smooth beach shelves follow the irregular coastline.
+    var coast_t: float = clampf((distance - (coast_radius - 48.0)) / 88.0, 0.0, 1.0)
+    coast_t = coast_t * coast_t * (3.0 - 2.0 * coast_t)
+    var mainland_height: float = lerpf(inland_height, -1.5, coast_t)
+
+    # Three small rocky islands off the northern coast.
+    var island_west: float = -1.5 + 25.0 * exp(-pow((x + 205.0) / 34.0, 2.0) - pow((z + 965.0) / 24.0, 2.0))
+    var island_center: float = -1.5 + 30.0 * exp(-pow((x + 25.0) / 42.0, 2.0) - pow((z + 1015.0) / 30.0, 2.0))
+    var island_east: float = -1.5 + 23.0 * exp(-pow((x - 170.0) / 32.0, 2.0) - pow((z + 955.0) / 26.0, 2.0))
+    return maxf(mainland_height, maxf(island_west, maxf(island_center, island_east)))
+
 
 func _create_chunk(key: Vector2i) -> Node3D:
     var root := Node3D.new()

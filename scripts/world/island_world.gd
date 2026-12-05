@@ -65,12 +65,13 @@ func _build_terrain() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var height_data := PackedFloat32Array()
 	var map_size: int = GRID_CELLS + 1
+	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
 	height_data.resize(map_size * map_size)
 	for z in range(map_size):
 		for x in range(map_size):
 			var p := _grid_point(x, z)
 			var h := _height_at(p.x, p.y)
-			height_data[z * map_size + x] = h
+			height_data[z * map_size + x] = h / cell_size
 			st.set_color(_terrain_color(p.x, p.y, h))
 			st.add_vertex(Vector3(p.x, h, p.y))
 	for z in range(GRID_CELLS):
@@ -114,8 +115,8 @@ func _build_terrain() -> void:
 	var collision := CollisionShape3D.new()
 	collision.name = "TerrainHeightMapShape"
 	collision.shape = height_shape
-	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
-	collision.scale = Vector3(cell_size, 1.0, cell_size)
+	# GodotPhysics3D requires uniform shape scaling. Heights are pre-scaled above.
+	collision.scale = Vector3.ONE * cell_size
 	body.add_child(collision)
 	add_child(body)
 

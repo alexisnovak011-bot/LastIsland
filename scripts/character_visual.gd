@@ -12,6 +12,8 @@ var reload_duration: float = 2.15
 var reload_blend: float = 0.0
 var crouch_blend: float = 0.0
 var sprint_blend: float = 0.0
+var idle_breath_phase: float = 0.0
+var movement_sway: float = 0.0
 var left_arm: Node3D
 var right_arm: Node3D
 var left_leg: Node3D
@@ -193,7 +195,8 @@ func set_weapon_model(weapon_name: String) -> void:
     weapon_root.position = Vector3.ZERO
 
 func animate(delta: float, horizontal_speed: float, moving: bool, attacking: bool = false, aiming: bool = false, reloading: bool = false, sprinting: bool = false, crouching: bool = false) -> void:
-    phase += delta * (9.5 if sprinting else (8.5 if moving else 1.8))
+    phase += delta * (10.2 if sprinting else (8.2 if moving else 1.8))
+    idle_breath_phase += delta * 1.65
     gait_speed = move_toward(gait_speed, 1.0 if moving else 0.0, delta * 4.5)
     aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 7.0)
     crouch_blend = move_toward(crouch_blend, 1.0 if crouching else 0.0, delta * 5.0)
@@ -206,15 +209,23 @@ func animate(delta: float, horizontal_speed: float, moving: bool, attacking: boo
     reload_blend = move_toward(reload_blend, reload_target, delta * (5.0 if reload_active else 3.0))
     attack_pose = move_toward(attack_pose, 1.0 if attacking else 0.0, delta * 9.0)
 
-    var walk_swing: float = sin(phase) * 0.42 * gait_speed
-    left_leg.rotation.x = walk_swing * (1.0 - crouch_blend * 0.25)
-    right_leg.rotation.x = -walk_swing * (1.0 - crouch_blend * 0.25)
-    left_leg.rotation.z = -0.025 * crouch_blend
-    right_leg.rotation.z = 0.025 * crouch_blend
-    torso.rotation.z = sin(phase) * 0.012 * gait_speed
-    torso.rotation.x = aim_blend * 0.055 + crouch_blend * 0.13 + sprint_blend * 0.035
-    head.rotation.x = sin(phase * 0.5) * 0.012 - aim_blend * 0.025
-    root_visual.position.y = absf(sin(phase * 2.0)) * (0.025 if not sprinting else 0.035) * gait_speed
+    var walk_swing: float = sin(phase) * (0.39 if not sprinting else 0.48) * gait_speed
+    var idle_breath: float = sin(idle_breath_phase) * (1.0 - gait_speed) * (1.0 - crouch_blend)
+    var stride_bounce: float = absf(sin(phase * 2.0)) * gait_speed
+    movement_sway = move_toward(movement_sway, 1.0 if sprinting else 0.0, delta * 3.2)
+
+    left_leg.rotation.x = walk_swing * (1.0 - crouch_blend * 0.38)
+    right_leg.rotation.x = -walk_swing * (1.0 - crouch_blend * 0.38)
+    left_leg.rotation.z = -0.035 * crouch_blend
+    right_leg.rotation.z = 0.035 * crouch_blend
+
+    # The upper body counter-rotates against the hips for a less mechanical gait.
+    torso.rotation.z = sin(phase) * 0.022 * gait_speed
+    torso.rotation.x = aim_blend * 0.055 + crouch_blend * 0.13 + movement_sway * 0.075
+    torso.position.y = 1.13 + idle_breath * 0.009 + stride_bounce * (0.012 + movement_sway * 0.012)
+    head.rotation.x = sin(phase * 0.5) * 0.016 * gait_speed - aim_blend * 0.025 + idle_breath * 0.012
+    head.rotation.y = sin(idle_breath_phase * 0.42) * 0.018 * (1.0 - gait_speed) + sin(phase * 0.5) * 0.012 * gait_speed
+    root_visual.position.y = stride_bounce * (0.018 if not sprinting else 0.029) * (1.0 - crouch_blend * 0.5)
 
     # Weapon remains shouldered while walking; sprint lowers the muzzle slightly.
     var reload_curve: float = sin(clampf(reload_progress, 0.0, 1.0) * PI)
@@ -230,9 +241,9 @@ func animate(delta: float, horizontal_speed: float, moving: bool, attacking: boo
             sprint_blend * 0.10
         )
     # Shoulder pivots create a visible transition into aiming and reload handling.
-    left_arm.rotation.x = -aim_blend * 0.045 - sprint_blend * 0.34 - reload_blend * (0.16 + reload_curve * 0.08) + walk_swing * 0.035
+    left_arm.rotation.x = -aim_blend * 0.045 - sprint_blend * 0.34 - reload_blend * (0.16 + reload_curve * 0.08) + walk_swing * 0.025 + sin(phase * 2.0) * 0.012 * gait_speed
     left_arm.rotation.z = aim_blend * 0.025 + sprint_blend * 0.16
-    right_arm.rotation.x = -aim_blend * 0.055 - sprint_blend * 0.22 + reload_blend * (0.48 + reload_curve * 0.30) + fire_kick * 0.10
+    right_arm.rotation.x = -aim_blend * 0.055 - sprint_blend * 0.22 + reload_blend * (0.48 + reload_curve * 0.30) + fire_kick * 0.10 - sin(phase * 2.0) * 0.009 * gait_speed
     right_arm.rotation.z = -aim_blend * 0.035 - sprint_blend * 0.12 - reload_blend * 0.12
 
 func _material(tint: Color, roughness_value: float) -> StandardMaterial3D:

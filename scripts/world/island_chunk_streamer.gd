@@ -659,6 +659,34 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         fern_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(fern_instance)
 
+    # Wetland reed clumps create a distinct marsh-floor silhouette. Reuse the
+    # low-poly frond mesh and one MultiMesh per chunk to keep draw calls bounded.
+    var reed_multimesh := MultiMesh.new()
+    reed_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    reed_multimesh.mesh = _build_fern_mesh()
+    var reed_transforms: Array[Transform3D] = []
+    var reed_attempts := 7 if quality_tier == 0 else (11 if quality_tier == 1 else 15)
+    for reed_index in range(reed_attempts):
+        var rx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var rz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var rwx := root.position.x + rx
+        var rwz := root.position.z + rz
+        var rh := height_at(rwx, rwz)
+        var reed_biome := BiomeCatalogScript.biome_at(rwx, rwz, rh, Vector2(rwx, rwz).length())
+        if reed_biome == "swamp" and rh < 22.0:
+            var reed_scale := Vector3(rng.randf_range(0.65, 0.95), rng.randf_range(1.05, 1.65), rng.randf_range(0.65, 0.95))
+            reed_transforms.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(reed_scale), Vector3(rx, rh, rz)))
+    reed_multimesh.instance_count = reed_transforms.size()
+    for reed_index in range(reed_transforms.size()):
+        reed_multimesh.set_instance_transform(reed_index, reed_transforms[reed_index])
+    if reed_multimesh.instance_count > 0:
+        var reed_instance := MultiMeshInstance3D.new()
+        reed_instance.name = "MarshReeds"
+        reed_instance.multimesh = reed_multimesh
+        reed_instance.visibility_range_end = 72.0 if quality_tier == 0 else 96.0
+        reed_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(reed_instance)
+
     # Small wildflowers add scale and color to open meadows without filling the whole screen.
     if chunk_season != "winter":
         var flower_mesh := _build_wildflower_mesh(chunk_season)

@@ -337,6 +337,15 @@ func _physics_process(delta: float) -> void:
         footstep_interval = 0.31 if moving_fast else (0.58 if crouching else 0.46)
         if footstep_clock <= 0.0:
             var surface: String = "grass"
+            var biome_id := str(world.get("current_biome_id")) if is_instance_valid(world) else "meadow"
+            match biome_id:
+                "coast", "swamp":
+                    surface = "sand"
+                "industrial":
+                    surface = "concrete"
+                _:
+                    surface = "grass"
+            # Roads and paved compounds override the underlying biome material.
             if absf(global_position.z - 11.0) < 2.2 and absf(global_position.x) < 19.0:
                 surface = "concrete"
             elif world.av_director != null and int(world.av_director.get("weather_index")) == 2:

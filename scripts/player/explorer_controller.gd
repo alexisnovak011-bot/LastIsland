@@ -106,67 +106,183 @@ func _add_sphere(parent: Node3D, node_name: String, radius: float, pos: Vector3,
 	parent.add_child(item)
 	return item
 
+func _add_ellipsoid(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, roughness: float = 0.82) -> MeshInstance3D:
+	var item := MeshInstance3D.new()
+	item.name = node_name
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 24
+	mesh.rings = 16
+	item.mesh = mesh
+	item.scale = size * 0.5
+	item.position = pos
+	item.material_override = _material(color, roughness)
+	parent.add_child(item)
+	return item
+
+func _add_detail_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, bevel: float = 0.0) -> MeshInstance3D:
+	var item := MeshInstance3D.new()
+	item.name = node_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	item.mesh = mesh
+	item.position = pos
+	item.material_override = _material(color, 0.76)
+	parent.add_child(item)
+	return item
+
 func _build_human_figure() -> void:
+	# High-detail stylised-realistic heroine. Geometry is deliberately separated
+	# into garment panels and facial features so it can later be replaced by a
+	# skinned production GLB without changing the player controller.
 	figure = Node3D.new()
-	figure.name = "Blonde_Female_Soldier_Model"
+	figure.name = "Heroine_Reference_Inspired_Model"
 	add_child(figure)
 
-	var uniform := Color(0.20, 0.25, 0.17)
-	var uniform_light := Color(0.29, 0.33, 0.22)
-	var vest_color := Color(0.12, 0.16, 0.12)
-	var webbing := Color(0.36, 0.34, 0.23)
-	var pants := Color(0.19, 0.23, 0.16)
-	var boots := Color(0.075, 0.068, 0.052)
-	var skin := Color(0.88, 0.68, 0.55)
-	var blonde := Color(0.83, 0.62, 0.32)
-	var blonde_light := Color(0.96, 0.78, 0.48)
+	var jacket := Color(0.255, 0.275, 0.185)
+	var jacket_light := Color(0.34, 0.35, 0.245)
+	var jacket_shadow := Color(0.145, 0.17, 0.115)
+	var shirt := Color(0.105, 0.145, 0.105)
+	var pants := Color(0.235, 0.255, 0.17)
+	var pants_light := Color(0.31, 0.32, 0.22)
+	var webbing := Color(0.30, 0.285, 0.19)
+	var black := Color(0.045, 0.052, 0.047)
+	var skin := Color(0.88, 0.68, 0.56)
+	var skin_light := Color(0.96, 0.77, 0.66)
+	var skin_shadow := Color(0.62, 0.39, 0.31)
+	var hair := Color(0.78, 0.61, 0.36)
+	var hair_light := Color(0.96, 0.79, 0.53)
+	var hair_shadow := Color(0.43, 0.30, 0.17)
+	var eye_white := Color(0.91, 0.89, 0.82)
+	var iris := Color(0.31, 0.49, 0.53)
+	var lip := Color(0.56, 0.30, 0.31)
+	var metal := Color(0.48, 0.47, 0.38)
 
-	# Fitted uniform silhouette, waist and hips.
-	_add_capsule(figure, "Combat_Shirt", 0.265, 0.72, Vector3(0.0, 1.22, 0.0), uniform)
-	_add_sphere(figure, "Waist", 0.235, Vector3(0.0, 0.91, 0.0), uniform)
-	_add_capsule(figure, "Tactical_Trousers_Hips", 0.285, 0.38, Vector3(0.0, 0.82, 0.0), pants)
-	_add_capsule(figure, "Neck", 0.095, 0.18, Vector3(0.0, 1.68, 0.0), skin)
-	_add_sphere(figure, "Face", 0.205, Vector3(0.0, 1.91, 0.0), skin)
+	# Body silhouette and fitted base layers.
+	_add_ellipsoid(figure, "Torso_Base", Vector3(0.54, 0.76, 0.31), Vector3(0.0, 1.28, 0.0), shirt)
+	_add_ellipsoid(figure, "Ribcage", Vector3(0.49, 0.42, 0.30), Vector3(0.0, 1.39, 0.0), shirt)
+	_add_ellipsoid(figure, "Waist", Vector3(0.39, 0.30, 0.27), Vector3(0.0, 0.99, 0.0), shirt)
+	_add_ellipsoid(figure, "Pelvis", Vector3(0.58, 0.36, 0.34), Vector3(0.0, 0.82, 0.0), pants)
+	_add_ellipsoid(figure, "Neck", Vector3(0.17, 0.24, 0.17), Vector3(0.0, 1.76, 0.0), skin)
+	_add_ellipsoid(figure, "Neck_Shadow", Vector3(0.18, 0.075, 0.18), Vector3(0.0, 1.69, -0.005), skin_shadow)
 
-	# Blonde hair cap, long side locks and rear hair.
-	_add_sphere(figure, "Blonde_Hair_Cap", 0.218, Vector3(0.0, 2.035, 0.025), blonde)
-	_add_capsule(figure, "Hair_Back", 0.145, 0.58, Vector3(0.0, 1.78, 0.105), blonde)
-	var hair_left := _add_capsule(figure, "Hair_Left_Long_Lock", 0.075, 0.68, Vector3(-0.19, 1.78, -0.015), blonde_light)
-	hair_left.rotation.z = deg_to_rad(-9.0)
-	var hair_right := _add_capsule(figure, "Hair_Right_Long_Lock", 0.075, 0.68, Vector3(0.19, 1.78, -0.015), blonde_light)
-	hair_right.rotation.z = deg_to_rad(9.0)
-	_add_capsule(figure, "Hair_Front_Left", 0.055, 0.42, Vector3(-0.13, 1.91, -0.16), blonde)
-	_add_capsule(figure, "Hair_Front_Right", 0.055, 0.42, Vector3(0.13, 1.91, -0.16), blonde)
-	_add_sphere(figure, "Eye_Left", 0.025, Vector3(-0.075, 1.93, -0.188), Color(0.20, 0.48, 0.62))
-	_add_sphere(figure, "Eye_Right", 0.025, Vector3(0.075, 1.93, -0.188), Color(0.20, 0.48, 0.62))
-	_add_capsule(figure, "Eyebrow_Left", 0.018, 0.09, Vector3(-0.075, 1.98, -0.19), Color(0.40, 0.27, 0.14))
-	_add_capsule(figure, "Eyebrow_Right", 0.018, 0.09, Vector3(0.075, 1.98, -0.19), Color(0.40, 0.27, 0.14))
+	# Face: soft jaw, cheeks, chin, nose bridge, nose tip, lips and ears.
+	_add_ellipsoid(figure, "Face_Skull", Vector3(0.355, 0.455, 0.315), Vector3(0.0, 1.99, -0.015), skin)
+	_add_ellipsoid(figure, "Jawline", Vector3(0.285, 0.205, 0.275), Vector3(0.0, 1.835, -0.005), skin)
+	_add_ellipsoid(figure, "Chin", Vector3(0.16, 0.075, 0.11), Vector3(0.0, 1.805, -0.115), skin_light)
+	_add_ellipsoid(figure, "Cheek_Left", Vector3(0.105, 0.105, 0.065), Vector3(-0.135, 1.94, -0.125), skin_light)
+	_add_ellipsoid(figure, "Cheek_Right", Vector3(0.105, 0.105, 0.065), Vector3(0.135, 1.94, -0.125), skin_light)
+	_add_ellipsoid(figure, "Nose_Bridge", Vector3(0.052, 0.135, 0.07), Vector3(0.0, 1.965, -0.17), skin_light)
+	_add_ellipsoid(figure, "Nose_Tip", Vector3(0.065, 0.052, 0.065), Vector3(0.0, 1.905, -0.215), skin)
+	_add_ellipsoid(figure, "Nostril_Left", Vector3(0.022, 0.014, 0.012), Vector3(-0.035, 1.894, -0.245), skin_shadow)
+	_add_ellipsoid(figure, "Nostril_Right", Vector3(0.022, 0.014, 0.012), Vector3(0.035, 1.894, -0.245), skin_shadow)
+	_add_ellipsoid(figure, "Upper_Lip", Vector3(0.085, 0.025, 0.025), Vector3(0.0, 1.865, -0.222), lip)
+	_add_ellipsoid(figure, "Lower_Lip", Vector3(0.075, 0.022, 0.024), Vector3(0.0, 1.844, -0.222), Color(0.69, 0.39, 0.39))
+	_add_ellipsoid(figure, "Ear_Left", Vector3(0.055, 0.095, 0.045), Vector3(-0.181, 1.965, -0.005), skin)
+	_add_ellipsoid(figure, "Ear_Right", Vector3(0.055, 0.095, 0.045), Vector3(0.181, 1.965, -0.005), skin)
 
-	# Tactical vest, shoulder straps, belt and utility pouches.
-	_add_capsule(figure, "Tactical_Vest", 0.285, 0.58, Vector3(0.0, 1.29, -0.025), vest_color)
-	_add_box(figure, "Vest_Front_Panel", Vector3(0.34, 0.43, 0.055), Vector3(0.0, 1.31, -0.27), uniform_light)
-	_add_box(figure, "Vest_Pouch_Left", Vector3(0.12, 0.15, 0.09), Vector3(-0.17, 1.19, -0.29), webbing)
-	_add_box(figure, "Vest_Pouch_Right", Vector3(0.12, 0.15, 0.09), Vector3(0.17, 1.19, -0.29), webbing)
-	_add_box(figure, "Utility_Belt", Vector3(0.53, 0.09, 0.38), Vector3(0.0, 0.98, 0.0), webbing)
-	_add_box(figure, "Belt_Buckle", Vector3(0.09, 0.07, 0.035), Vector3(0.0, 0.98, -0.205), Color(0.55, 0.49, 0.31))
-	_add_box(figure, "Left_Hip_Pouch", Vector3(0.13, 0.18, 0.12), Vector3(-0.30, 0.88, 0.0), vest_color)
-	_add_box(figure, "Right_Hip_Pouch", Vector3(0.13, 0.18, 0.12), Vector3(0.30, 0.88, 0.0), vest_color)
+	# Eyes are layered rather than represented by two blue dots.
+	for side in [-1.0, 1.0]:
+		var eye_x: float = side * 0.078
+		_add_ellipsoid(figure, "EyeSocket_%s" % str(side), Vector3(0.105, 0.068, 0.035), Vector3(eye_x, 2.015, -0.158), skin_shadow)
+		_add_ellipsoid(figure, "EyeWhite_%s" % str(side), Vector3(0.083, 0.047, 0.026), Vector3(eye_x, 2.016, -0.181), eye_white)
+		_add_ellipsoid(figure, "Iris_%s" % str(side), Vector3(0.038, 0.041, 0.018), Vector3(eye_x, 2.016, -0.202), iris)
+		_add_ellipsoid(figure, "Pupil_%s" % str(side), Vector3(0.018, 0.027, 0.012), Vector3(eye_x, 2.016, -0.214), Color(0.035, 0.045, 0.045))
+		_add_ellipsoid(figure, "Eye_Glint_%s" % str(side), Vector3(0.012, 0.012, 0.008), Vector3(eye_x - 0.009, 2.03, -0.222), Color.WHITE)
+		var brow := _add_ellipsoid(figure, "Eyebrow_%s" % str(side), Vector3(0.115, 0.025, 0.026), Vector3(eye_x, 2.075, -0.17), Color(0.36, 0.25, 0.17))
+		brow.rotation.z = deg_to_rad(-side * 7.0)
+		var lash := _add_ellipsoid(figure, "Upper_Lash_%s" % str(side), Vector3(0.09, 0.012, 0.012), Vector3(eye_x, 2.04, -0.198), black)
+		lash.rotation.z = deg_to_rad(-side * 4.0)
 
-	left_leg = _add_capsule(figure, "Left_Leg", 0.125, 0.78, Vector3(-0.155, 0.47, 0.0), pants)
-	right_leg = _add_capsule(figure, "Right_Leg", 0.125, 0.78, Vector3(0.155, 0.47, 0.0), pants)
-	_add_box(figure, "Left_Knee_Pad", Vector3(0.17, 0.16, 0.08), Vector3(-0.155, 0.43, -0.11), vest_color)
-	_add_box(figure, "Right_Knee_Pad", Vector3(0.17, 0.16, 0.08), Vector3(0.155, 0.43, -0.11), vest_color)
-	_add_capsule(figure, "Left_Combat_Boot", 0.12, 0.29, Vector3(-0.155, 0.13, -0.055), boots)
-	_add_capsule(figure, "Right_Combat_Boot", 0.12, 0.29, Vector3(0.155, 0.13, -0.055), boots)
+	# Blonde hairstyle: swept crown, deep side part, rear volume and layered locks.
+	_add_ellipsoid(figure, "Hair_Crown", Vector3(0.405, 0.245, 0.36), Vector3(0.0, 2.18, 0.035), hair)
+	_add_ellipsoid(figure, "Hair_Back_Volume", Vector3(0.39, 0.52, 0.24), Vector3(0.0, 1.91, 0.145), hair_shadow)
+	_add_ellipsoid(figure, "Hair_Back_Layer", Vector3(0.37, 0.49, 0.235), Vector3(0.0, 1.94, 0.155), hair)
+	# Long locks framing the face and falling over the shoulders.
+	for i in range(5):
+		var t: float = float(i) / 4.0
+		var x: float = lerpf(-0.27, -0.12, t)
+		var y: float = lerpf(1.91, 1.63, t)
+		var lock := _add_ellipsoid(figure, "Hair_Left_Layer_%02d" % i, Vector3(0.105, 0.47 - t * 0.07, 0.105), Vector3(x, y, -0.015 + t * 0.025), hair_light if i % 2 == 0 else hair)
+		lock.rotation.z = deg_to_rad(-12.0 - t * 13.0)
+	for i in range(5):
+		var t: float = float(i) / 4.0
+		var x: float = lerpf(0.24, 0.30, t)
+		var y: float = lerpf(1.94, 1.72, t)
+		var lock := _add_ellipsoid(figure, "Hair_Right_Layer_%02d" % i, Vector3(0.085, 0.40 - t * 0.04, 0.095), Vector3(x, y, 0.015), hair if i % 2 == 0 else hair_light)
+		lock.rotation.z = deg_to_rad(9.0 + t * 8.0)
+	# Swept fringe across forehead, with layered highlights.
+	for i in range(6):
+		var t: float = float(i) / 5.0
+		var fringe := _add_ellipsoid(figure, "Swept_Fringe_%02d" % i, Vector3(0.22, 0.075, 0.095), Vector3(lerpf(-0.12, 0.12, t), 2.135 - 0.045 * sin(t * PI), -0.125), hair_light if i % 2 == 0 else hair)
+		fringe.rotation.z = deg_to_rad(lerpf(24.0, -20.0, t))
+	# Individual long highlight strands.
+	for i in range(7):
+		var t: float = float(i) / 6.0
+		var strand := _add_ellipsoid(figure, "Hair_Highlight_%02d" % i, Vector3(0.025, 0.36, 0.025), Vector3(-0.25 + t * 0.18, 1.91 - t * 0.12, -0.09), hair_light, 0.48)
+		strand.rotation.z = deg_to_rad(-18.0 + t * 12.0)
 
-	left_arm = _add_capsule(figure, "Left_Sleeve", 0.095, 0.66, Vector3(-0.36, 1.25, 0.0), uniform)
-	left_arm.rotation.z = deg_to_rad(-12.0)
-	right_arm = _add_capsule(figure, "Right_Sleeve", 0.095, 0.66, Vector3(0.36, 1.25, 0.0), uniform)
-	right_arm.rotation.z = deg_to_rad(12.0)
-	_add_sphere(figure, "Left_Glove", 0.085, Vector3(-0.40, 0.88, -0.01), boots)
-	_add_sphere(figure, "Right_Glove", 0.085, Vector3(0.40, 0.88, -0.01), boots)
-	_add_box(figure, "Left_Arm_Patch", Vector3(0.10, 0.10, 0.025), Vector3(-0.45, 1.34, -0.07), webbing)
-	_add_box(figure, "Right_Arm_Patch", Vector3(0.10, 0.10, 0.025), Vector3(0.45, 1.34, -0.07), webbing)
+	# Open olive field jacket with distinct front panels, lapels and raised collar.
+	_add_ellipsoid(figure, "Jacket_Back", Vector3(0.59, 0.69, 0.34), Vector3(0.0, 1.30, 0.015), jacket)
+	_add_ellipsoid(figure, "Jacket_Left_Front", Vector3(0.255, 0.64, 0.12), Vector3(-0.145, 1.30, -0.155), jacket_light)
+	_add_ellipsoid(figure, "Jacket_Right_Front", Vector3(0.255, 0.64, 0.12), Vector3(0.145, 1.30, -0.155), jacket)
+	_add_ellipsoid(figure, "Inner_Tank_Top", Vector3(0.225, 0.47, 0.095), Vector3(0.0, 1.30, -0.19), shirt)
+	_add_ellipsoid(figure, "Tank_Neckline", Vector3(0.19, 0.10, 0.025), Vector3(0.0, 1.55, -0.25), black)
+	# Collar band and two folded collar points.
+	_add_ellipsoid(figure, "Raised_Collar", Vector3(0.37, 0.13, 0.29), Vector3(0.0, 1.68, 0.0), jacket_shadow)
+	var collar_l := _add_detail_box(figure, "Collar_Left_Flap", Vector3(0.15, 0.22, 0.055), Vector3(-0.16, 1.59, -0.19), jacket_light)
+	collar_l.rotation.z = deg_to_rad(-18.0)
+	var collar_r := _add_detail_box(figure, "Collar_Right_Flap", Vector3(0.15, 0.22, 0.055), Vector3(0.16, 1.59, -0.19), jacket)
+	collar_r.rotation.z = deg_to_rad(18.0)
+	# Jacket seams, zipper edge and buttons.
+	_add_detail_box(figure, "Jacket_Center_Zipper", Vector3(0.018, 0.48, 0.018), Vector3(0.0, 1.28, -0.268), metal)
+	for i in range(6):
+		_add_ellipsoid(figure, "Jacket_Button_%02d" % i, Vector3(0.025, 0.025, 0.012), Vector3(0.035, 1.12 + i * 0.075, -0.27), black)
+	# Chest pockets with flaps and button studs.
+	for side in [-1.0, 1.0]:
+		var px: float = side * 0.17
+		_add_detail_box(figure, "Chest_Pocket_%s" % str(side), Vector3(0.19, 0.16, 0.035), Vector3(px, 1.39, -0.263), jacket_shadow)
+		_add_detail_box(figure, "Chest_Pocket_Flap_%s" % str(side), Vector3(0.205, 0.052, 0.045), Vector3(px, 1.48, -0.283), jacket_light)
+		_add_ellipsoid(figure, "Pocket_Button_%s" % str(side), Vector3(0.018, 0.018, 0.012), Vector3(px, 1.475, -0.311), metal)
+	# Shoulder epaulettes and arm patches.
+	for side in [-1.0, 1.0]:
+		var ep := _add_detail_box(figure, "Shoulder_Epaulette_%s" % str(side), Vector3(0.17, 0.045, 0.20), Vector3(side * 0.30, 1.58, 0.0), jacket_shadow)
+		ep.rotation.z = deg_to_rad(-side * 8.0)
+		var patch := _add_detail_box(figure, "Sleeve_Patch_%s" % str(side), Vector3(0.12, 0.14, 0.025), Vector3(side * 0.405, 1.34, -0.075), webbing)
+		patch.rotation.z = deg_to_rad(-side * 8.0)
+		_add_detail_box(figure, "Patch_Insignia_%s" % str(side), Vector3(0.045, 0.075, 0.012), Vector3(side * 0.405, 1.34, -0.092), metal)
+	# Rolled cuffs, sleeve folds and arms.
+	left_arm = _add_capsule(figure, "Left_Jacket_Sleeve", 0.105, 0.64, Vector3(-0.36, 1.26, 0.005), jacket)
+	left_arm.rotation.z = deg_to_rad(-13.0)
+	right_arm = _add_capsule(figure, "Right_Jacket_Sleeve", 0.105, 0.64, Vector3(0.36, 1.26, 0.005), jacket)
+	right_arm.rotation.z = deg_to_rad(13.0)
+	for side in [-1.0, 1.0]:
+		_add_ellipsoid(figure, "Rolled_Cuff_%s" % str(side), Vector3(0.205, 0.09, 0.19), Vector3(side * 0.405, 0.99, 0.0), jacket_light)
+		_add_ellipsoid(figure, "Forearm_%s" % str(side), Vector3(0.12, 0.30, 0.115), Vector3(side * 0.405, 0.84, 0.0), skin)
+		_add_ellipsoid(figure, "Glove_%s" % str(side), Vector3(0.16, 0.18, 0.15), Vector3(side * 0.41, 0.64, -0.015), black)
+		_add_detail_box(figure, "Glove_Cuff_%s" % str(side), Vector3(0.16, 0.045, 0.15), Vector3(side * 0.41, 0.72, -0.01), jacket_shadow)
+
+	# Belt, metal buckle, belt loops and compact utility pouches.
+	_add_ellipsoid(figure, "Duty_Belt", Vector3(0.62, 0.105, 0.39), Vector3(0.0, 0.98, 0.0), black)
+	_add_detail_box(figure, "Belt_Buckle", Vector3(0.13, 0.085, 0.035), Vector3(0.0, 0.98, -0.205), metal)
+	for side in [-1.0, 1.0]:
+		_add_detail_box(figure, "Belt_Pouch_%s" % str(side), Vector3(0.13, 0.16, 0.12), Vector3(side * 0.29, 0.91, -0.015), webbing)
+		_add_detail_box(figure, "Belt_Loop_%s" % str(side), Vector3(0.035, 0.12, 0.04), Vector3(side * 0.19, 0.98, -0.20), jacket_light)
+
+	# Cargo trousers with articulated thighs, knee panels, cargo pockets and boots.
+	left_leg = _add_capsule(figure, "Left_Cargo_Trouser", 0.145, 0.78, Vector3(-0.16, 0.47, 0.0), pants)
+	right_leg = _add_capsule(figure, "Right_Cargo_Trouser", 0.145, 0.78, Vector3(0.16, 0.47, 0.0), pants)
+	for side in [-1.0, 1.0]:
+		_add_ellipsoid(figure, "Cargo_Thigh_Panel_%s" % str(side), Vector3(0.20, 0.28, 0.055), Vector3(side * 0.19, 0.55, -0.105), pants_light)
+		_add_detail_box(figure, "Cargo_Pocket_%s" % str(side), Vector3(0.17, 0.20, 0.09), Vector3(side * 0.20, 0.51, -0.13), pants)
+		_add_detail_box(figure, "Cargo_Flap_%s" % str(side), Vector3(0.18, 0.045, 0.10), Vector3(side * 0.20, 0.62, -0.15), pants_light)
+		_add_ellipsoid(figure, "Knee_Pad_%s" % str(side), Vector3(0.18, 0.15, 0.075), Vector3(side * 0.16, 0.34, -0.10), jacket_shadow)
+		_add_ellipsoid(figure, "Boot_%s" % str(side), Vector3(0.23, 0.25, 0.34), Vector3(side * 0.16, 0.12, -0.075), black)
+		_add_detail_box(figure, "Boot_Sole_%s" % str(side), Vector3(0.23, 0.035, 0.34), Vector3(side * 0.16, 0.025, -0.075), jacket_shadow)
+		_add_detail_box(figure, "Boot_Tongue_%s" % str(side), Vector3(0.09, 0.12, 0.025), Vector3(side * 0.16, 0.16, -0.22), webbing)
+	# Trouser seams and knee stitching.
+	_add_detail_box(figure, "Trouser_Center_Seam", Vector3(0.012, 0.50, 0.012), Vector3(0.0, 0.55, -0.155), jacket_shadow)
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()

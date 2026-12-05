@@ -260,6 +260,13 @@ func _physics_process(delta: float) -> void:
     else:
         stamina = minf(100.0, stamina + delta * (9.0 if input_dir.length() > 0.1 else 15.0))
     var move_speed: float = crouch_speed if crouching else (sprint_speed if moving_fast else speed)
+    # A heavily loaded survivor accelerates and moves more slowly. Equipped
+    # clothing still contributes to carried weight, but does not occupy slots.
+    var load_factor := 1.0
+    if is_instance_valid(world) and is_instance_valid(world.inventory_system):
+        var carried_weight := float(world.inventory_system.call("get_weight"))
+        load_factor = lerpf(1.0, 0.78, clampf(carried_weight / 55.0, 0.0, 1.0))
+    move_speed *= load_factor
 
     if crouching != was_crouching:
         body_capsule.height = 1.25 if crouching else 1.8
@@ -283,7 +290,7 @@ func _physics_process(delta: float) -> void:
         velocity.y -= gravity * delta
     else:
         velocity.y = -0.2
-    var acceleration: float = 18.0 if input_dir.length() > 0.05 else 22.0
+    var acceleration: float = (18.0 if input_dir.length() > 0.05 else 22.0) * load_factor
     velocity.x = move_toward(velocity.x, dir.x * move_speed, acceleration * delta)
     velocity.z = move_toward(velocity.z, dir.z * move_speed, acceleration * delta)
 

@@ -32,6 +32,7 @@ var chunks: Dictionary = {}
 var _wanted_chunks: Dictionary = {}
 var _pending_chunk_keys: Array[Vector2i] = []
 var update_clock := 0.0
+var chunk_build_clock := 0.0
 var last_center := Vector2i(999999, 999999)
 var seed_value: int = 8262026
 var season_id: String = "spring"
@@ -146,8 +147,12 @@ func _process(delta: float) -> void:
         var center := Vector2i(floori(target.global_position.x / CHUNK_SIZE), floori(target.global_position.z / CHUNK_SIZE))
         if center != last_center:
             _refresh_chunks(false)
-    # Stream at most two new chunks per frame while the safety floor remains underneath.
-    _process_pending_chunks(2)
+    # Chunk construction is CPU-heavy on mobile. Spread it out instead of
+    # generating multiple complete terrain/foliage chunks in the same frame.
+    chunk_build_clock += delta
+    if chunk_build_clock >= 0.22 and not _pending_chunk_keys.is_empty():
+        chunk_build_clock = 0.0
+        _process_pending_chunks(1)
 
 func _refresh_chunks(force: bool) -> void:
     if not is_instance_valid(target):
@@ -193,7 +198,9 @@ func _retire_unwanted_chunks() -> void:
 
 func set_quality_tier(tier: int) -> void:
     var next_tier := clampi(tier, 0, 2)
-    var next_radius := 1 if next_tier <= 1 else 2
+    # Keep a 3x3 streaming window on Android; a 5x5 window multiplies
+    # vegetation, collision and terrain work with little benefit on a phone.
+    var next_radius := 1
     var tier_changed := next_tier != quality_tier
     var radius_changed := next_radius != view_radius
     quality_tier = next_tier
@@ -386,7 +393,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     var oak_positions: Array[Vector3] = []
     # Forest density scales with the selected Android quality tier.
     # MultiMesh keeps foliage draw calls batched while trunk colliders remain per tree.
-    var tree_sample_count := 48 if quality_tier == 0 else (72 if quality_tier == 1 else 96)
+    var tree_sample_count := 32 if quality_tier == 0 else (48 if quality_tier == 1 else 64)
     for i in range(tree_sample_count):
         var lx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var lz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
@@ -475,7 +482,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.use_custom_data = true
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    var grass_sample_count := 520 if quality_tier == 0 else (760 if quality_tier == 1 else 1000)
+    var grass_sample_count := 280 if quality_tier == 0 else (420 if quality_tier == 1 else 560)
     for i in range(grass_sample_count):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)

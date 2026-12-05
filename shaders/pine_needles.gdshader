@@ -44,7 +44,8 @@ void fragment() {
 	variation *= mix(0.88, 1.10, fine);
 	variation *= mix(0.93, 1.08, needle_ridges);
 	variation *= mix(0.94, 1.07, flecks);
-	ALBEDO = mix(tex_color, COLOR.rgb, 0.32) * variation;
+	ALBEDO = mix(tex_color, COLOR.rgb, 0.72) * variation;
+	SPECULAR = 0.12;
 	NORMAL_MAP = texture(foliage_normal, leaf_uv).rgb;
 	NORMAL_MAP_DEPTH = 0.22;
 	ROUGHNESS = texture(foliage_roughness, leaf_uv).r;

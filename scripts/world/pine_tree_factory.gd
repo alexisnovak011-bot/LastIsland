@@ -39,47 +39,77 @@ static func build_mesh(seed_value: int = 1) -> ArrayMesh:
 		var root_end := direction * rng.randf_range(0.72, 1.02) + Vector3(0.0, -0.06, 0.0)
 		_add_tapered_segment(bark, Vector3(0.0, 0.22, 0.0), root_end, 0.19, 0.035, 5, dark_bark, dark_bark.darkened(0.12))
 
-	# Branch whorls are irregular, not perfect stacked cones. The lower trunk
-	# stays visible; the mature crown is broad and softly rounded.
-	var whorl_heights := [5.2, 7.0, 8.8, 10.55, 12.2, 13.65]
-	var whorl_lengths := [3.05, 3.35, 3.05, 2.65, 2.05, 1.35]
+	# Dense, irregular branch whorls create a real crown silhouette.
+	# The previous version used only a few hair-thin needle rods per branch;
+	# from a normal gameplay distance it read as bare sticks. Each bough now
+	# carries layered, broad needle sprays with overlapping foliage volume.
+	var whorl_heights := [4.6, 6.35, 8.15, 9.95, 11.65, 13.15, 14.25]
+	var whorl_lengths := [3.15, 3.35, 3.15, 2.85, 2.35, 1.75, 1.05]
 	var foliage := SurfaceTool.new()
 	foliage.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var needle_colors := [
-		Color(0.075, 0.205, 0.115),
-		Color(0.105, 0.265, 0.145),
-		Color(0.15, 0.31, 0.17),
-		Color(0.19, 0.34, 0.19)
+		Color(0.045, 0.145, 0.075),
+		Color(0.065, 0.205, 0.105),
+		Color(0.085, 0.245, 0.125),
+		Color(0.12, 0.285, 0.145),
+		Color(0.16, 0.31, 0.16)
 	]
 	for level in range(whorl_heights.size()):
-		var branch_count := 5 if level < 5 else 4
+		var branch_count := 6 if level < 6 else 5
 		for branch_index in range(branch_count):
 			var angle := TAU * float(branch_index) / float(branch_count)
-			angle += float(level) * 0.71 + rng.randf_range(-0.22, 0.22)
+			angle += float(level) * 0.57 + rng.randf_range(-0.25, 0.25)
 			var radial := Vector3(cos(angle), 0.0, sin(angle))
 			var start := Vector3(0.0, whorl_heights[level], 0.0)
-			var length: float = whorl_lengths[level] * rng.randf_range(0.82, 1.12)
-			var rise := 0.35 if level < 2 else 0.12
+			var length: float = whorl_lengths[level] * rng.randf_range(0.86, 1.10)
+			var rise := 0.42 if level < 2 else 0.18
 			var finish: Vector3 = radial * length + Vector3(0.0, whorl_heights[level] + rise, 0.0)
-			var branch_radius := lerpf(0.105, 0.045, float(level) / 6.0)
-			_add_tapered_segment(bark, start, finish, branch_radius, 0.025, 5, orange_bark, dark_bark.lerp(orange_bark, 0.55))
+			var branch_radius := lerpf(0.11, 0.035, float(level) / 7.0)
+			_add_tapered_segment(bark, start, finish, branch_radius, 0.018, 6, orange_bark, dark_bark.lerp(orange_bark, 0.55))
 
 			var branch_axis: Vector3 = (finish - start).normalized()
 			var side: Vector3 = branch_axis.cross(Vector3.UP).normalized()
 			if side.length_squared() < 0.01:
 				side = Vector3.RIGHT
 			var up_axis: Vector3 = side.cross(branch_axis).normalized()
-			for cluster in range(3):
-				var along := 0.42 + float(cluster) * 0.25
+
+			# Five overlapping foliage pads per bough, each built from a fan
+			# of thick tapered sprays rather than isolated needle-like lines.
+			for cluster in range(5):
+				var along := 0.24 + float(cluster) * 0.17
 				var center := start.lerp(finish, along)
-				for needle in range(3):
-					var spread := float(needle) * TAU / 3.0 + rng.randf_range(-0.45, 0.45)
-					var outward: Vector3 = (radial * 0.7 + side * cos(spread) * 0.45 + up_axis * (0.32 + sin(spread) * 0.25)).normalized()
-					var needle_length := rng.randf_range(0.34, 0.58) * (1.0 - float(level) * 0.045)
-					var needle_tip: Vector3 = center + outward * needle_length
+				var pad_scale := 1.0 - float(level) * 0.055
+				for spray in range(5):
+					var fan_angle := TAU * float(spray) / 5.0 + rng.randf_range(-0.22, 0.22)
+					var fan_dir := (radial * 0.55 + side * cos(fan_angle) * 0.72 + up_axis * (0.25 + sin(fan_angle) * 0.62)).normalized()
+					var spray_length := rng.randf_range(0.52, 0.86) * pad_scale
+					var spray_tip := center + fan_dir * spray_length
 					var color_index := rng.randi_range(0, needle_colors.size() - 1)
 					var needle_color: Color = needle_colors[color_index]
-					_add_tapered_segment(foliage, center, needle_tip, 0.036, 0.004, 3, needle_color.darkened(0.08), needle_color)
+					var spray_radius := rng.randf_range(0.105, 0.155) * pad_scale
+					_add_tapered_segment(
+						foliage,
+						center,
+						spray_tip,
+						spray_radius,
+						0.008,
+						5,
+						needle_color.darkened(0.12),
+						needle_color.lightened(0.04)
+					)
+				# A second, slightly lower fan fills the gaps between boughs.
+				var under_dir := (radial * 0.72 - up_axis * 0.48 + side * rng.randf_range(-0.3, 0.3)).normalized()
+				var under_tip := center + under_dir * rng.randf_range(0.42, 0.68) * pad_scale
+				var under_color: Color = needle_colors[rng.randi_range(0, needle_colors.size() - 1)]
+				_add_tapered_segment(foliage, center, under_tip, 0.13 * pad_scale, 0.01, 5, under_color.darkened(0.16), under_color)
+
+			# Fine needle tips remain visible around the outside of each bough.
+			for tip_index in range(4):
+				var tip_along := 0.72 + float(tip_index) * 0.055
+				var tip_center := start.lerp(finish, tip_along)
+				var tip_dir := (radial + side * rng.randf_range(-0.55, 0.55) + up_axis * rng.randf_range(-0.2, 0.65)).normalized()
+				var tip_color: Color = needle_colors[rng.randi_range(1, needle_colors.size() - 1)]
+				_add_tapered_segment(foliage, tip_center, tip_center + tip_dir * rng.randf_range(0.28, 0.46), 0.055, 0.003, 4, tip_color.darkened(0.08), tip_color)
 
 	# A narrow central leader keeps the characteristic pointed young-to-middle-aged top.
 	_add_tapered_segment(bark, Vector3(0.0, 13.0, 0.0), Vector3(0.0, TREE_HEIGHT, 0.0), 0.075, 0.012, 6, orange_bark, orange_bark)

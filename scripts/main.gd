@@ -1157,7 +1157,6 @@ func _update_day_night() -> void:
 		sky_material.ground_horizon_color = Color(0.015, 0.024, 0.026).lerp(Color(0.34, 0.39, 0.36), daylight)
 	if environment_node and environment_node.environment:
 		var environment := environment_node.environment
-		environment.ambient_light_energy = (0.10 + daylight * 0.62) * weather_energy_multiplier
 		environment.ambient_light_energy = (0.10 + daylight * 0.62) * weather_energy_multiplier * (1.0 - cloud_cover * 0.18)
 
 	for road_light in road_lights:

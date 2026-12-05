@@ -211,42 +211,42 @@ func _make_world() -> void:
 
 
 func _make_island_boundary_ring() -> void:
-    # Collision wall follows the same irregular shoreline as the terrain.
-    var segments: int = 128
-    for i in range(segments):
-        var angle: float = TAU * float(i) / float(segments)
-        var next_angle: float = TAU * float(i + 1) / float(segments)
-        var radius: float = _boundary_radius(angle)
-        var next_radius: float = _boundary_radius(next_angle)
-        var point: Vector2 = Vector2(cos(angle) * radius, sin(angle) * radius)
-        var next_point: Vector2 = Vector2(cos(next_angle) * next_radius, sin(next_angle) * next_radius)
-        var tangent: Vector2 = next_point - point
-        var boundary: StaticBody3D = StaticBody3D.new()
-        boundary.name = "Invisible Island Boundary"
-        boundary.position = Vector3((point.x + next_point.x) * 0.5, 2.0, (point.y + next_point.y) * 0.5)
-        boundary.rotation.y = atan2(tangent.x, tangent.y)
-        var collision: CollisionShape3D = CollisionShape3D.new()
-        var shape: BoxShape3D = BoxShape3D.new()
-        shape.size = Vector3(2.5, 9.0, tangent.length() + 2.0)
-        collision.shape = shape
-        boundary.add_child(collision)
-        add_child(boundary)
+	# Collision wall follows the same irregular shoreline as the terrain.
+	var segments: int = 128
+	for i in range(segments):
+		var angle: float = TAU * float(i) / float(segments)
+		var next_angle: float = TAU * float(i + 1) / float(segments)
+		var radius: float = _boundary_radius(angle)
+		var next_radius: float = _boundary_radius(next_angle)
+		var point: Vector2 = Vector2(cos(angle) * radius, sin(angle) * radius)
+		var next_point: Vector2 = Vector2(cos(next_angle) * next_radius, sin(next_angle) * next_radius)
+		var tangent: Vector2 = next_point - point
+		var boundary: StaticBody3D = StaticBody3D.new()
+		boundary.name = "Invisible Island Boundary"
+		boundary.position = Vector3((point.x + next_point.x) * 0.5, 2.0, (point.y + next_point.y) * 0.5)
+		boundary.rotation.y = atan2(tangent.x, tangent.y)
+		var collision: CollisionShape3D = CollisionShape3D.new()
+		var shape: BoxShape3D = BoxShape3D.new()
+		shape.size = Vector3(2.5, 9.0, tangent.length() + 2.0)
+		collision.shape = shape
+		boundary.add_child(collision)
+		add_child(boundary)
 
 
 func _boundary_radius(angle: float) -> float:
-    var radius: float = 855.0
-    radius += 48.0 * sin(2.0 * angle + 0.55)
-    radius += 32.0 * sin(3.0 * angle - 1.05)
-    radius += 18.0 * cos(5.0 * angle + 0.35)
-    var west_angle: float = absf(wrapf(angle - PI, -PI, PI))
-    var south_angle: float = absf(wrapf(angle - PI * 0.5, -PI, PI))
-    var north_angle: float = absf(wrapf(angle + PI * 0.5, -PI, PI))
-    var east_angle: float = absf(wrapf(angle, -PI, PI))
-    radius += 76.0 * exp(-pow(west_angle / 0.34, 2.0))
-    radius += 55.0 * exp(-pow(south_angle / 0.30, 2.0))
-    radius -= 66.0 * exp(-pow(north_angle / 0.32, 2.0))
-    radius -= 32.0 * exp(-pow(east_angle / 0.28, 2.0))
-    return clampf(radius, 735.0, 1000.0) + 18.0
+	var radius: float = 855.0
+	radius += 48.0 * sin(2.0 * angle + 0.55)
+	radius += 32.0 * sin(3.0 * angle - 1.05)
+	radius += 18.0 * cos(5.0 * angle + 0.35)
+	var west_angle: float = absf(wrapf(angle - PI, -PI, PI))
+	var south_angle: float = absf(wrapf(angle - PI * 0.5, -PI, PI))
+	var north_angle: float = absf(wrapf(angle + PI * 0.5, -PI, PI))
+	var east_angle: float = absf(wrapf(angle, -PI, PI))
+	radius += 76.0 * exp(-pow(west_angle / 0.34, 2.0))
+	radius += 55.0 * exp(-pow(south_angle / 0.30, 2.0))
+	radius -= 66.0 * exp(-pow(north_angle / 0.32, 2.0))
+	radius -= 32.0 * exp(-pow(east_angle / 0.28, 2.0))
+	return clampf(radius, 735.0, 1000.0) + 18.0
 
 
 func _terrain_height(x: float, z: float) -> float:

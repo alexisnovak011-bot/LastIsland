@@ -459,6 +459,8 @@ func _input(event: InputEvent) -> void:
 			_toggle_dev_flight()
 		elif key.keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif key.keycode == KEY_SPACE:
+			jump_requested = true
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -535,8 +537,6 @@ func _process_walking(delta: float) -> void:
 	elif jump_buffer_time > 0.0:
 		jump_buffer_time = maxf(jump_buffer_time - delta, 0.0)
 
-	if Input.is_key_just_pressed(KEY_SPACE):
-		jump_buffer_time = JUMP_BUFFER_DURATION
 
 	# A buffered jump is accepted only while standing. Coyote time makes
 	# ledge jumps forgiving without allowing jumps from crouched/prone poses.

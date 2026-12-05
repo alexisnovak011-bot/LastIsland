@@ -163,8 +163,8 @@ func _add_survivor_equipment(model_instance: Node3D) -> void:
     var glove_material := StandardMaterial3D.new()
     glove_material.albedo_color = Color(0.075, 0.085, 0.075)
     glove_material.roughness = 1.0
-    for side in ["L", "R"]:
-        var bone_name := "LowerArm." + side
+    for side: String in ["L", "R"]:
+        var bone_name: String = "LowerArm." + side
         if skeleton.find_bone(bone_name) < 0:
             continue
         var hand_attachment := BoneAttachment3D.new()

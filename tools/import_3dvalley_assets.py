@@ -33,6 +33,10 @@ PLAN = [
     ("wildlife_wolf", "realistic grey wolf", True),
     # Player and weapons.
     ("player_survivor", "realistic modern survivor soldier character", True),
+    ("zombie_standard", "realistic infected zombie human character", True),
+    ("zombie_brute", "realistic bloated mutated zombie character", True),
+    ("zombie_crawler", "realistic crawling zombie character", True),
+    ("zombie_runner", "realistic fast infected zombie character", True),
     ("weapon_rifle", "realistic modern assault rifle game ready", False),
     ("weapon_pistol", "realistic modern handgun game ready", False),
     ("weapon_shotgun", "realistic pump action shotgun game ready", False),

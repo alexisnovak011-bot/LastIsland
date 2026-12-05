@@ -1,7 +1,6 @@
 extends Node3D
 
 const PlayerScript = preload("res://scripts/player.gd")
-const ZombieScript = preload("res://scripts/zombie.gd")
 const HUDScript = preload("res://scripts/mobile_hud.gd")
 const BuildingScript = preload("res://scripts/building_piece.gd")
 const AVDirectorScript = preload("res://scripts/av_director.gd")
@@ -12,7 +11,6 @@ const SurvivalSystemScript = preload("res://scripts/survival/survival_system.gd"
 const InventorySystemScript = preload("res://scripts/inventory/inventory_system.gd")
 const CraftingSystemScript = preload("res://scripts/crafting/crafting_system.gd")
 const ProgressionSystemScript = preload("res://scripts/progression/progression_system.gd")
-const WildlifeAgentScript = preload("res://scripts/animals/wildlife_agent.gd")
 const PerformanceManagerScript = preload("res://scripts/performance/mobile_performance_manager.gd")
 const BiomeCatalogScript = preload("res://scripts/world/biome_catalog.gd")
 const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
@@ -26,7 +24,6 @@ var built_count: int = 0
 var day_time: float = 0.0
 var game_over: bool = false
 var resource_nodes: Array[Node3D] = []
-var zombies: Array = []
 var loot_containers: Array[Node3D] = []
 var network_session: Node
 var weapon_definitions: Dictionary = {
@@ -42,10 +39,6 @@ var is_reloading: bool = false
 var weapon_fire_cooldown: float = 0.0
 var build_rotation: float = 0.0
 var hud_update_clock: float = 0.0
-var zombie_spawn_serial: int = 0
-var zombie_wave_clock: float = 0.0
-var zombie_wave_index: int = 0
-const MAX_ACTIVE_ZOMBIES: int = 5
 var world_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var status_label: Label
 var sun_light: DirectionalLight3D
@@ -59,6 +52,11 @@ var weather_energy_target: float = 1.0
 var world_map: Control
 var _material_cache: Dictionary = {}
 var _architecture_material_cache: Dictionary = {}
+var sky_material: ProceduralSkyMaterial
+var road_lights: Array[OmniLight3D] = []
+var road_segments: Array[Dictionary] = []
+const DAY_LENGTH_SECONDS := 3600.0
+const MAX_ROAD_LIGHTS := 64
 var _pine_tree_mesh: ArrayMesh
 var chunk_streamer: Node3D
 var season_manager: Node
@@ -67,11 +65,9 @@ var inventory_system: Node
 var crafting_system: Node
 var progression_system: Node
 var performance_manager: Node
-var wildlife_agents: Array[Node3D] = []
 var campfires: Array[Node3D] = []
 var current_biome_id: String = "meadow"
 var weather_is_raining: bool = false
-var wildlife_spawn_clock: float = 0.0
 
 func _ready() -> void:
 	# Fixed world seed keeps POI/resource placement consistent across LAN clients in this prototype.
@@ -88,8 +84,6 @@ func _ready() -> void:
 	add_child(network_session)
 	network_session.call("setup", self, player)
 	_spawn_resources()
-	_spawn_wildlife()
-	_spawn_zombies()
 	_update_hud()
 
 func _process(delta: float) -> void:
@@ -103,13 +97,6 @@ func _process(delta: float) -> void:
 	if is_instance_valid(crafting_system) and is_instance_valid(inventory_system):
 		crafting_system.call("tick", delta, inventory_system)
 		_sync_legacy_resources_from_inventory()
-	_update_wildlife_spawns(delta)
-	if zombies.is_empty():
-		zombie_wave_clock += delta
-		if zombie_wave_clock >= 10.0:
-			_spawn_zombie_wave(true)
-	else:
-		zombie_wave_clock = 0.0
 	weapon_fire_cooldown = maxf(0.0, weapon_fire_cooldown - delta)
 	if is_reloading:
 		reload_timer = maxf(0.0, reload_timer - delta)
@@ -130,7 +117,7 @@ func _process(delta: float) -> void:
 	hud_update_clock += delta
 	if hud and hud_update_clock >= 0.12:
 		hud_update_clock = 0.0
-		hud.set_stats(player.health, player.hunger, player.thirst, resources, int(day_time / 120.0) + 1, magazine_ammo, int(weapon_definitions[current_weapon]["magazine"]), current_weapon, int(resources.get(str(weapon_definitions[current_weapon]["reserve_key"]), 0)), player.stamina)
+		hud.set_stats(player.health, player.hunger, player.thirst, resources, int(day_time / DAY_LENGTH_SECONDS) + 1, magazine_ammo, int(weapon_definitions[current_weapon]["magazine"]), current_weapon, int(resources.get(str(weapon_definitions[current_weapon]["reserve_key"]), 0)), player.stamina)
 		if hud.has_method("set_environment_status") and is_instance_valid(survival_system):
 			hud.call("set_environment_status", str(GameState.current_season_id), current_biome_id, survival_system.call("get_status"), float(inventory_system.call("get_weight")) if is_instance_valid(inventory_system) else 0.0, int(progression_system.get("level")) if is_instance_valid(progression_system) else 1)
 
@@ -140,7 +127,7 @@ func _make_world() -> void:
 	var environment: Environment = Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
+	sky_material = ProceduralSkyMaterial.new()
 	# Desaturated natural sky palette: deeper zenith, pale atmospheric horizon.
 	sky_material.sky_top_color = Color(0.055, 0.115, 0.205)
 	sky_material.sky_horizon_color = Color(0.49, 0.58, 0.63)
@@ -221,6 +208,7 @@ func _make_world() -> void:
 	_spawn_world_assets()
 	_spawn_island_pois()
 	_spawn_major_infrastructure()
+	_create_road_lamps()
 	_make_grass_cover()
 
 
@@ -416,6 +404,9 @@ func _spawn_island_pois() -> void:
 
 func _add_road_strip(surface: SurfaceTool, start: Vector2, finish: Vector2) -> void:
 	var direction := (finish - start).normalized()
+	var segment_distance := start.distance_to(finish)
+	if segment_distance > 1.0:
+		road_segments.append({"start": start, "finish": finish})
 	var side := Vector2(-direction.y, direction.x) * 2.4
 	var distance := start.distance_to(finish)
 	var segments := maxi(2, ceili(distance / 12.0))
@@ -870,50 +861,6 @@ func _is_player_sheltered() -> bool:
 			return true
 	return false
 
-func _spawn_wildlife() -> void:
-	for i in range(8):
-		_spawn_one_wildlife(i)
-
-func _spawn_one_wildlife(serial: int) -> void:
-	var animal := CharacterBody3D.new()
-	animal.set_script(WildlifeAgentScript)
-	var wildlife_species: Array[String] = ["deer", "boar", "fox", "wolf", "dog", "duck", "bat"]
-	animal.set("species", wildlife_species[posmod(serial, wildlife_species.size())])
-	var animal_angle := world_rng.randf_range(0.0, TAU)
-	var animal_radius := world_rng.randf_range(55.0, 115.0)
-	var animal_x: float = player.global_position.x + cos(animal_angle) * animal_radius
-	var animal_z: float = player.global_position.z + sin(animal_angle) * animal_radius
-	var animal_y := float(chunk_streamer.call("height_at", animal_x, animal_z)) + 0.08
-	animal.position = Vector3(animal_x, animal_y, animal_z)
-	animal.set("target", player)
-	animal.connect("died", _on_wildlife_died)
-	add_child(animal)
-	wildlife_agents.append(animal)
-
-func _update_wildlife_spawns(delta: float) -> void:
-	wildlife_spawn_clock += delta
-	if wildlife_spawn_clock < 5.0:
-		return
-	wildlife_spawn_clock = 0.0
-	for i in range(wildlife_agents.size() - 1, -1, -1):
-		var animal: Node3D = wildlife_agents[i]
-		if not is_instance_valid(animal) or animal.global_position.distance_to(player.global_position) > 145.0:
-			if is_instance_valid(animal):
-				animal.queue_free()
-			wildlife_agents.remove_at(i)
-	while wildlife_agents.size() < 8:
-		_spawn_one_wildlife(wildlife_agents.size() + zombie_wave_index)
-
-func _on_wildlife_died(species_id: String, world_position: Vector3) -> void:
-	var meat_amount := 2 if species_id == "deer" or species_id == "wolf" else 1
-	resources["meat"] = int(resources.get("meat", 0)) + meat_amount
-	resources["hide"] = int(resources.get("hide", 0)) + 1
-	if is_instance_valid(inventory_system):
-		inventory_system.call("add_item", "meat", meat_amount)
-		inventory_system.call("add_item", "hide", 1)
-	if is_instance_valid(progression_system): progression_system.call("award", 18, "hunting")
-	EventBus.resource_gathered.emit("meat", meat_amount, world_position)
-
 func _terrain_add_vertex(surface: SurfaceTool, vertex: Vector3, uv: Vector2) -> void:
 	var tint := Color(0.72, 0.82, 0.62)
 	var edge := clampf((50.0 - maxf(absf(vertex.x), absf(vertex.z))) / 8.0, 0.0, 1.0)
@@ -1059,30 +1006,101 @@ func _make_island_roads_and_landmarks() -> void:
 		var marker_color := Color(0.12, 0.30, 0.22) if landmark.x < 0.0 else Color(0.35, 0.24, 0.12)
 		_box(self, Vector3(landmark.x, ground_y + 0.5, landmark.z), Vector3(0.55, 1.0, 0.55), marker_color, false, "Roadside Landmark")
 
+func _create_road_lamps() -> void:
+	var lamp_emission := StandardMaterial3D.new()
+	lamp_emission.albedo_color = Color(1.0, 0.72, 0.40)
+	lamp_emission.emission_enabled = true
+	lamp_emission.emission = Color(1.0, 0.48, 0.16)
+	lamp_emission.emission_energy_multiplier = 1.7
+	lamp_emission.roughness = 0.35
+	var lamp_count := 0
+	for road_segment in road_segments:
+		if lamp_count >= MAX_ROAD_LIGHTS:
+			break
+		var start: Vector2 = road_segment["start"]
+		var finish: Vector2 = road_segment["finish"]
+		var direction := finish - start
+		var distance := direction.length()
+		if distance < 28.0:
+			continue
+		direction = direction.normalized()
+		var side := Vector2(-direction.y, direction.x)
+		var count := maxi(1, ceili(distance / 58.0))
+		for index in range(count):
+			if lamp_count >= MAX_ROAD_LIGHTS:
+				break
+			var t := (float(index) + 0.5) / float(count)
+			var sign_side := 1.0 if (lamp_count % 2 == 0) else -1.0
+			var lamp_xz := start.lerp(finish, t) + side * 4.1 * sign_side
+			var ground_y := float(chunk_streamer.call("height_at", lamp_xz.x, lamp_xz.y))
+			var lamp_root := Node3D.new()
+			lamp_root.name = "Roadside Street Lamp %02d" % (lamp_count + 1)
+			lamp_root.position = Vector3(lamp_xz.x, ground_y, lamp_xz.y)
+			lamp_root.rotation.y = atan2(direction.x, direction.y)
+			add_child(lamp_root)
+			_box(lamp_root, Vector3(0.0, 2.85, 0.0), Vector3(0.16, 5.7, 0.16), Color(0.15, 0.17, 0.16), false, "Street lamp steel pole")
+			_box(lamp_root, Vector3(-0.42, 5.45, 0.0), Vector3(0.95, 0.12, 0.12), Color(0.17, 0.18, 0.16), false, "Street lamp arm")
+			_box(lamp_root, Vector3(-0.90, 5.30, 0.0), Vector3(0.72, 0.18, 0.46), Color(0.12, 0.13, 0.12), false, "Street lamp housing")
+			var bulb := MeshInstance3D.new()
+			var bulb_mesh := BoxMesh.new()
+			bulb_mesh.size = Vector3(0.48, 0.045, 0.28)
+			bulb.mesh = bulb_mesh
+			bulb.material_override = lamp_emission
+			bulb.position = Vector3(-0.90, 5.19, 0.0)
+			lamp_root.add_child(bulb)
+			var light := OmniLight3D.new()
+			light.name = "Warm road light"
+			light.position = Vector3(-0.90, 5.12, 0.0)
+			light.light_color = Color(1.0, 0.72, 0.43)
+			light.light_energy = 0.0
+			light.omni_range = 28.0
+			light.omni_attenuation = 1.45
+			light.shadow_enabled = false
+			light.visible = false
+			lamp_root.add_child(light)
+			road_lights.append(light)
+			lamp_count += 1
+	print("[WorldLighting] Created %d road lamps for automatic night lighting" % lamp_count)
+
+
 func _update_day_night() -> void:
 	if not is_instance_valid(sun_light):
 		return
-	var cycle: float = fmod(day_time, 240.0) / 240.0
-	var daylight: float = clampf(0.5 + 0.5 * sin(cycle * TAU - PI * 0.5), 0.12, 1.0)
-	sun_light.rotation_degrees = Vector3(-15.0 - daylight * 55.0, -32.0 + cycle * 360.0, 0.0)
-	sun_light.light_energy = (0.12 + daylight * 1.05) * weather_energy_multiplier
+	# Full day/night cycle: 30 minutes of daylight and 30 minutes of night.
+	var cycle: float = fposmod(day_time, DAY_LENGTH_SECONDS) / DAY_LENGTH_SECONDS
+	var sun_height := sin(cycle * TAU)
+	var daylight := smoothstep(-0.08, 0.24, sun_height)
+	var night_strength := 1.0 - daylight
+	sun_light.rotation_degrees = Vector3(-maxf(0.0, sun_height) * 78.0, -32.0 + cycle * 360.0, 0.0)
+	sun_light.light_energy = (0.015 + daylight * 1.22) * weather_energy_multiplier
 	var seasonal_tint := Color(0.96, 1.0, 0.92)
 	match str(GameState.current_season_id):
 		"summer": seasonal_tint = Color(1.0, 1.02, 0.94)
 		"autumn": seasonal_tint = Color(1.0, 0.82, 0.66)
 		"winter": seasonal_tint = Color(0.82, 0.90, 1.08)
 	sun_light.light_color = Color(0.48, 0.56, 0.78).lerp(Color(1.0, 0.86, 0.68), daylight) * weather_tint * seasonal_tint
+	if sky_material != null:
+		sky_material.sky_top_color = Color(0.006, 0.012, 0.030).lerp(Color(0.055, 0.115, 0.205), daylight)
+		sky_material.sky_horizon_color = Color(0.025, 0.040, 0.065).lerp(Color(0.49, 0.58, 0.63), daylight)
+		sky_material.ground_bottom_color = Color(0.004, 0.006, 0.010).lerp(Color(0.075, 0.085, 0.075), daylight)
+		sky_material.ground_horizon_color = Color(0.015, 0.024, 0.026).lerp(Color(0.34, 0.39, 0.36), daylight)
 	if environment_node and environment_node.environment:
-		environment_node.environment.ambient_light_energy = 0.24 + daylight * 0.48
+		var environment := environment_node.environment
+		environment.ambient_light_energy = 0.10 + daylight * 0.62
+		environment.fog_light_color = Color(0.025, 0.035, 0.052).lerp(Color(0.43, 0.49, 0.48), daylight)
 		var weather_mode: int = 0
 		if is_instance_valid(av_director):
 			weather_mode = int(av_director.get("weather_index"))
 		if weather_mode == 1:
-			environment_node.environment.fog_density = 0.0038 - daylight * 0.00065
+			environment.fog_density = 0.0038 - daylight * 0.00065
 		elif weather_mode == 2:
-			environment_node.environment.fog_density = 0.009
+			environment.fog_density = 0.009
 		else:
-			environment_node.environment.fog_density = 0.0025 - daylight * 0.00075
+			environment.fog_density = 0.0025 - daylight * 0.00075
+	for road_light in road_lights:
+		if is_instance_valid(road_light):
+			road_light.visible = night_strength > 0.06
+			road_light.light_energy = night_strength * 1.85 * weather_energy_multiplier
 
 
 func _make_ruin_details() -> void:
@@ -1109,7 +1127,6 @@ func _make_ruin_details() -> void:
 		var drum_pos := Vector3(drum_x, float(chunk_streamer.call("height_at", drum_x, drum_z)) + 0.65, drum_z)
 		_cylinder(self, drum_pos, 0.42, 1.3, Color(0.36, 0.19, 0.12), true, "Rusty barrel")
 	_make_helicopter_wreck(Vector3(-25.0, float(chunk_streamer.call("height_at", -25.0, -23.0)), -23.0))
-	_make_blood_stains()
 	# A collapsed fence line around the old military position.
 	for i in range(6):
 		var fence_x := 18.0 + float(i) * 1.7
@@ -1172,14 +1189,6 @@ func _make_helicopter_wreck(pos: Vector3) -> void:
 	for skid_side: float in [-0.62, 0.62]:
 		var skid: Node3D = _cylinder(self, pos + Vector3(-0.25, 0.32, skid_side), 0.055, 3.6, Color(0.17, 0.17, 0.15), false)
 		skid.rotation.z = PI * 0.5
-
-func _make_blood_stains() -> void:
-	for i in range(6):
-		var stain_x := 8.0 + world_rng.randf_range(-4.5, 4.5)
-		var stain_z := -9.0 + world_rng.randf_range(-3.0, 3.0)
-		var stain_pos := Vector3(stain_x, float(chunk_streamer.call("height_at", stain_x, stain_z)) + 0.015, stain_z)
-		var stain: Node3D = _sphere(self, stain_pos, Vector3(world_rng.randf_range(0.18, 0.55), 0.012, world_rng.randf_range(0.14, 0.42)), Color(0.19, 0.035, 0.025), false)
-		stain.name = "Dried blood stain"
 
 func _make_tree(pos: Vector3) -> void:
 	var dead_tree: bool = world_rng.randf() < 0.34
@@ -1386,45 +1395,6 @@ func _spawn_resources() -> void:
 				_box(node, Vector3(0, 0.45, 0), Vector3(0.75, 0.9, 0.65), Color(0.40, 0.25, 0.15), false, "Scrap resource")
 		_set_asset_visibility_range(node, 180.0)
 		resource_nodes.append(node)
-
-func _spawn_zombies() -> void:
-	_spawn_zombie_wave(false)
-
-func _spawn_zombie_wave(show_message: bool = true) -> void:
-	zombie_wave_index += 1
-	zombie_wave_clock = 0.0
-	for i in range(MAX_ACTIVE_ZOMBIES):
-		var z: CharacterBody3D = CharacterBody3D.new()
-		z.set_script(ZombieScript)
-		var angle: float = TAU * float(i) / float(MAX_ACTIVE_ZOMBIES) + float(zombie_wave_index - 1) * 0.37
-		var spawn_radius := world_rng.randf_range(22.0, 38.0)
-		var spawn_x: float = player.global_position.x + cos(angle) * spawn_radius
-		var spawn_z: float = player.global_position.z + sin(angle) * spawn_radius
-		var spawn_y := float(chunk_streamer.call("height_at", spawn_x, spawn_z)) + 1.0
-		z.position = Vector3(spawn_x, spawn_y, spawn_z)
-		add_child(z)
-		var model_variant: int = zombie_spawn_serial % 12
-		zombie_spawn_serial += 1
-		var archetype: String = _zombie_archetype_for_model(model_variant, i)
-		z.setup(self, player, archetype)
-		zombies.append(z)
-	if show_message and is_instance_valid(hud):
-		hud.toast("Новая волна заражённых · " + str(zombie_wave_index))
-
-func _zombie_archetype_for_model(model_index: int, fallback_index: int) -> String:
-	match model_index:
-		2:
-			return "runner"
-		3:
-			return "crawler"
-		4:
-			return "brute"
-		9:
-			return "ravager"
-		10:
-			return "toxic"
-		_:
-			return "walker"
 
 func _spawn_world_assets() -> void:
 	# Original local architecture replaces the former generic imported houses/factory.
@@ -1999,41 +1969,22 @@ func loot_nearest_container(container: Node3D) -> void:
 	hud.toast("Найдено: " + summary)
 	_update_hud()
 
-func notify_noise(noise_position: Vector3, radius: float) -> void:
-	for zombie in zombies:
-		if is_instance_valid(zombie) and zombie.has_method("hear_noise"):
-			zombie.call("hear_noise", noise_position, radius)
+func notify_noise(_noise_position: Vector3, _radius: float) -> void:
+	# No hostile agents are active in this world-building phase.
+	pass
 
 func attack() -> void:
+	# Melee combat will be reintroduced with the new enemy system later.
 	SoundManager.play_sfx("impact", -5.0, randf_range(0.9, 1.12))
 	if is_instance_valid(player) and player.has_method("play_melee_attack"):
 		player.play_melee_attack()
-	var target: Variant = null
-	var nearest: float = 2.8
-	for z in zombies:
-		if is_instance_valid(z):
-			var d: float = player.global_position.distance_to(z.global_position)
-			if d < nearest:
-				nearest = d
-				target = z
-	if target:
-		var health_before := float(target.get("health")) if target.get("health") != null else 1.0
-		target.take_damage(35)
-		var health_after := float(target.get("health")) if target.get("health") != null else health_before
-		if health_before > 0.0 and health_after <= 0.0 and not target.get_meta("xp_awarded", false):
-			target.set_meta("xp_awarded", true)
-			if is_instance_valid(progression_system): progression_system.call("award", 25, "melee")
-		if is_instance_valid(av_director):
-			av_director.call("play_world_sound", load("res://assets/audio/impact_thud.wav"), target.global_position, -2.0)
-		hud.toast("Удар по заражённому")
-	else:
-		gather_nearest()
+	gather_nearest()
 
 func _sync_legacy_resources_from_inventory() -> void:
 	if not is_instance_valid(inventory_system):
 		return
 	var inventory_items: Dictionary = inventory_system.get("items")
-	for item_id in ["wood", "stone", "berries", "water", "medkit", "scrap", "cloth", "herbs", "bandage", "stone_axe", "campfire", "reinforced_wall", "warm_jacket", "rifle_ammo", "pistol_ammo", "shells", "meat", "hide"]:
+	for item_id in ["wood", "stone", "berries", "water", "medkit", "scrap", "cloth", "herbs", "bandage", "stone_axe", "campfire", "reinforced_wall", "warm_jacket", "rifle_ammo", "pistol_ammo", "shells"]:
 		resources[item_id] = int(inventory_items.get(item_id, 0))
 
 func craft(item: String) -> void:
@@ -2211,16 +2162,6 @@ func place_reinforced_wall() -> void:
 		built_pieces.back().set("max_health", 420.0)
 		built_pieces.back().call("set_health", 420.0)
 	_update_hud()
-
-func consume_meat() -> void:
-	if int(resources.get("meat", 0)) <= 0 or player.hunger >= 98.0:
-		hud.toast("Нет мяса или вы не голодны")
-		return
-	resources["meat"] = int(resources.get("meat", 0)) - 1
-	if is_instance_valid(inventory_system): inventory_system.call("remove_item", "meat", 1)
-	player.hunger = minf(100.0, player.hunger + 30.0)
-	_update_hud()
-	hud.toast("Съедено сырое мясо")
 
 func consume_berries() -> void:
 	if int(resources.get("berries", 0)) <= 0:

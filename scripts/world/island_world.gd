@@ -386,7 +386,7 @@ func _spawn_explorer() -> void:
 	var spawn_x: float = -2300.0
 	var spawn_z: float = 700.0
 	# Spawn well above the sampled terrain; the CharacterBody settles onto the
-	# trimesh on its first physics frames instead of starting intersecting it.
+	# heightfield collider on its first physics frames instead of starting intersecting it.
 	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 6.0, spawn_z)
 	add_child(player)
 

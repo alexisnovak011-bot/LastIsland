@@ -46,6 +46,14 @@ static func build_mesh(seed_value: int, kind: String, season: String = "summer")
         var center := Vector3(cos(angle) * spread, rng.randf_range(8.2, 10.5), sin(angle) * spread)
         var radius := Vector3(rng.randf_range(0.75, 1.15), rng.randf_range(1.1, 1.65), rng.randf_range(0.75, 1.15)) if kind == "birch" else Vector3(rng.randf_range(1.35, 1.9), rng.randf_range(1.0, 1.55), rng.randf_range(1.3, 1.85))
         _add_ellipsoid(foliage, center, radius, leaf_color.lightened(rng.randf_range(-0.08, 0.10)))
+        # Smaller overlapping leaf masses break the smooth ball silhouette into
+        # irregular foliage clusters that catch light from several directions.
+        var detail_count := 3 if kind == "birch" else 4
+        for detail in range(detail_count):
+            var detail_angle := angle + TAU * float(detail) / float(detail_count) + rng.randf_range(-0.24, 0.24)
+            var detail_center := center + Vector3(cos(detail_angle) * radius.x * 0.48, rng.randf_range(-0.38, 0.38), sin(detail_angle) * radius.z * 0.48)
+            var detail_radius := Vector3(radius.x * 0.48, radius.y * 0.42, radius.z * 0.48)
+            _add_ellipsoid(foliage, detail_center, detail_radius, leaf_color.lightened(rng.randf_range(-0.12, 0.14)))
     _add_ellipsoid(foliage, Vector3(0.0, 10.6 if kind == "birch" else 10.1, 0.0), Vector3(1.0, 1.6, 1.0) if kind == "birch" else Vector3(1.8, 1.65, 1.8), leaf_color)
     trunk.generate_normals()
     foliage.generate_normals()

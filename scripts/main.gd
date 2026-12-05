@@ -322,7 +322,7 @@ func _spawn_island_pois() -> void:
 	var poi_positions: Array[Vector3] = []
 	for i in range(8):
 		var angle := TAU * float(i) / 8.0 + 0.22
-		var radius := 135.0 + float((i * 73) % 195)
+		var radius := 410.0 if i == 5 else 135.0 + float((i * 73) % 195)
 		var px := 260.0 if i == 7 else cos(angle) * radius
 		var pz := 130.0 if i == 7 else sin(angle) * radius
 		var ground_y := float(chunk_streamer.call("height_at", px, pz))
@@ -388,18 +388,30 @@ func _spawn_island_pois() -> void:
 		# Stop outside the large site footprints; the access yards remain clear.
 		var road_end := poi_direction * maxf(0.0, Vector2(poi_position.x, poi_position.z).length() - 48.0)
 		_add_road_strip(road_surface, Vector2.ZERO, road_end)
-	# A perimeter connector links the main settlements instead of leaving isolated spokes.
+	# A bypass loop links settlements while staying outside their building footprints.
 	for road_index in range(7):
 		var road_a := Vector2(poi_positions[road_index].x, poi_positions[road_index].z)
 		var road_b := Vector2(poi_positions[(road_index + 1) % 7].x, poi_positions[(road_index + 1) % 7].z)
 		var road_direction := (road_b - road_a).normalized()
-		_add_road_strip(road_surface, road_a + road_direction * 48.0, road_b - road_direction * 48.0)
+		var road_a_gate := road_a + road_direction * 48.0
+		var road_b_gate := road_b - road_direction * 48.0
+		_add_road_strip(road_surface, road_a_gate, road_b_gate)
+		# Short access links join each settlement's radial road to the bypass loop.
+		var a_radial := road_a.normalized()
+		var b_radial := road_b.normalized()
+		_add_road_strip(road_surface, road_a - a_radial * 48.0, road_a_gate)
+		_add_road_strip(road_surface, road_b - b_radial * 48.0, road_b_gate)
 	# The eastern industrial complex joins the loop through two bypass connectors.
 	var east_point := Vector2(poi_positions[7].x, poi_positions[7].z)
+	var east_radial := east_point.normalized()
 	for connected_index in [0, 1]:
 		var connected_point := Vector2(poi_positions[connected_index].x, poi_positions[connected_index].z)
 		var connector_direction := (connected_point - east_point).normalized()
-		_add_road_strip(road_surface, east_point + connector_direction * 48.0, connected_point - connector_direction * 48.0)
+		var east_gate := east_point + connector_direction * 48.0
+		var connected_gate := connected_point - connector_direction * 48.0
+		_add_road_strip(road_surface, east_gate, connected_gate)
+		_add_road_strip(road_surface, east_point - east_radial * 48.0, east_gate)
+		_add_road_strip(road_surface, connected_point - connected_point.normalized() * 48.0, connected_gate)
 	road_surface.generate_normals()
 	road_surface.generate_tangents()
 	var road_mesh := road_surface.commit()
@@ -492,7 +504,7 @@ func _spawn_major_infrastructure() -> void:
 	var locations: Array[Vector3] = []
 	for poi_index in [0, 2, 3, 5, 7]:
 		var angle := TAU * float(poi_index) / 8.0 + 0.22
-		var radius := 135.0 + float((poi_index * 73) % 195)
+		var radius := 410.0 if poi_index == 5 else 135.0 + float((poi_index * 73) % 195)
 		var px := 260.0 if poi_index == 7 else cos(angle) * radius
 		var pz := 130.0 if poi_index == 7 else sin(angle) * radius
 		var py := float(chunk_streamer.call("height_at", px, pz))
@@ -651,7 +663,14 @@ func _build_harbor_logistics_port(base: Vector3) -> void:
 	add_child(site)
 	_make_site_sign(site, Vector3(0.0, 10.0, -28.0), "ГРЕЙХЕЙВЕН  •  ПОРТ")
 	_make_site_hall(site, Vector3(-10.0, 0.0, -8.0), Vector3(24.0, 6.0, 16.0), Color(0.39, 0.40, 0.37), Color(0.17, 0.19, 0.18), "ПОРТОВЫЙ СКЛАД")
-	_box(site, Vector3(0.0, 0.22, 27.0), Vector3(58.0, 0.44, 26.0), Color(0.35, 0.31, 0.24), true, "Harbor loading pier")
+	# Stepped timber pier descends toward the southern shoreline, following terrain height.
+	for pier_index in range(3):
+		var pier_z := -15.0 - float(pier_index) * 10.0
+		var pier_world_x := base.x
+		var pier_world_z := base.z + pier_z
+		var pier_ground := float(chunk_streamer.call("height_at", pier_world_x, pier_world_z))
+		var pier_y := pier_ground - base.y + 0.28
+		_box(site, Vector3(0.0, pier_y, pier_z), Vector3(30.0, 0.56, 10.5), Color(0.35, 0.31, 0.24), true, "Harbor loading pier section")
 	for row in range(2):
 		for column in range(3):
 			var container_pos := Vector3(12.0 + float(column) * 8.0, 1.5, 17.0 + float(row) * 7.0)

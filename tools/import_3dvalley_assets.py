@@ -105,6 +105,46 @@ def search_assets(query: str, animal: bool) -> list[dict]:
     return eligible
 
 
+# A broad text-search hit is not proof that a model matches its intended role.
+# At least one role-specific term must occur in the model's searchable metadata.
+ROLE_TERMS = {
+    "wildlife_deer": ("deer", "stag", "doe"),
+    "wildlife_boar": ("boar",),
+    "wildlife_fox": ("fox",),
+    "wildlife_wolf": ("wolf",),
+    "player_survivor": ("survivor", "soldier", "character", "human"),
+    "zombie_standard": ("zombie", "infected"),
+    "zombie_brute": ("zombie", "infected", "mutant"),
+    "zombie_crawler": ("zombie", "infected", "crawler"),
+    "zombie_runner": ("zombie", "infected", "runner"),
+    "weapon_rifle": ("rifle",),
+    "weapon_pistol": ("pistol", "handgun"),
+    "weapon_shotgun": ("shotgun",),
+    "world_house": ("house", "building", "cottage"),
+    "world_factory": ("factory", "warehouse", "industrial building"),
+    "world_suv": ("suv", "off-road vehicle", "4x4 vehicle"),
+    "world_ambulance": ("ambulance",),
+    "world_barrel": ("barrel",),
+    "world_crate": ("crate",),
+    "world_chest": ("chest",),
+    "world_campfire": ("campfire", "fire pit"),
+    "tree_oak": ("oak tree", "oak"),
+    "tree_pine": ("pine tree", "pine"),
+    "grass": ("grass",),
+    "fern": ("fern",),
+    "shrub": ("shrub", "bush"),
+    "mossy_rock": ("rock", "boulder"),
+}
+
+
+def matches_role(filename: str, asset: dict) -> bool:
+    terms = ROLE_TERMS.get(filename, ())
+    metadata = " ".join(str(asset.get(key, "")) for key in (
+        "name", "description", "category", "tags", "keywords"
+    )).lower()
+    return any(term in metadata for term in terms)
+
+
 def main() -> int:
     if not AUTH.is_file():
         print(f"Не найден файл авторизации: {AUTH}", file=sys.stderr)
@@ -128,18 +168,20 @@ def main() -> int:
             skipped += 1
             continue
 
+        candidates = [item for item in candidates if matches_role(filename, item)]
         if not candidates:
-            print(f"Нет подходящей CC0-модели: {query}")
+            print(f"Нет подходящей CC0-модели нужного типа: {query}")
             skipped += 1
             continue
 
         asset = candidates[0]
         destination = DEST / f"{filename}.glb"
         if not destination.exists() or destination.stat().st_size <= 1024:
+            temporary = destination.with_suffix(".download.glb")
             try:
                 curl([
                     "--location", "--retry", "2",
-                    "--output", str(destination), asset["download"],
+                    "--output", str(temporary), asset["download"],
                 ])
             except subprocess.CalledProcessError as error:
                 print(f"Не удалось скачать {asset.get('name', query)}: {error}")
@@ -147,16 +189,17 @@ def main() -> int:
                 skipped += 1
                 continue
 
-            with destination.open("rb") as file:
+            with temporary.open("rb") as file:
                 if file.read(4) != b"glTF":
-                    destination.unlink(missing_ok=True)
+                    temporary.unlink(missing_ok=True)
                     print(f"Файл {asset.get('name', query)} не прошёл проверку GLB")
                     skipped += 1
                     continue
+            temporary.replace(destination)
             downloaded += 1
             print(f"Скачано: {asset.get('name', query)} → {destination.name}")
         else:
-            print(f"Уже есть: {destination.name}")
+            print(f"Уже есть: {destination.name} (старый файл не перезаписывался)")
 
         manifest["assets"].append({
             "file": destination.name,

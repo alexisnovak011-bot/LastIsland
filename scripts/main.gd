@@ -336,7 +336,7 @@ func _spawn_island_pois() -> void:
 				landmark_model = "res://assets/models/world/factory_building.glb"
 		var building: Node3D
 		if not landmark_model.is_empty():
-			building = _spawn_world_asset(landmark_model, base, 1.0, world_rng.randf_range(-0.18, 0.18), Vector3.ONE)
+			building = _spawn_world_asset(landmark_model, Vector3(px, 0.0, pz), 1.0, world_rng.randf_range(-0.18, 0.18), Vector3.ONE)
 			if is_instance_valid(building):
 				building.name = landmark_name
 				building.set_meta("poi_id", "poi_%02d" % i)
@@ -366,7 +366,7 @@ func _spawn_island_pois() -> void:
 		if i == 0:
 			# A small rural settlement around the northern landmark.
 			for house_offset in [Vector3(-13.0, 0.0, 10.0), Vector3(13.0, 0.0, -9.0)]:
-				_spawn_world_asset("res://assets/models/world/house_suburban.glb", base + house_offset, 1.0, world_rng.randf_range(-0.3, 0.3))
+				_spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(base.x + house_offset.x, house_offset.y, base.z + house_offset.z), 1.0, world_rng.randf_range(-0.3, 0.3))
 		if i == 5:
 			# A compact abandoned rail stop with sleepers, steel rails and a platform.
 			var platform_y := float(chunk_streamer.call("height_at", base.x - 5.0, base.z)) + 0.18

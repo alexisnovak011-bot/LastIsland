@@ -171,7 +171,7 @@ func _find_safe_position_after_flight() -> Variant:
     for ring_distance in [0.65, 1.15, 1.75, 2.4]:
         for direction_index in range(8):
             var angle := TAU * float(direction_index) / 8.0
-            var horizontal_offset := Vector3(cos(angle), 0.0, sin(angle)) * ring_distance
+            var horizontal_offset: Vector3 = Vector3(cos(angle), 0.0, sin(angle)) * ring_distance
             offsets.append(horizontal_offset + Vector3.UP * 0.35)
             offsets.append(horizontal_offset + Vector3.UP * 0.85)
             offsets.append(horizontal_offset + Vector3.UP * 1.4)

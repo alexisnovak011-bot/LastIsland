@@ -219,6 +219,7 @@ func _make_world() -> void:
 	_make_island_roads_and_landmarks()
 	_spawn_world_assets()
 	_spawn_island_pois()
+	_spawn_major_infrastructure()
 	_make_grass_cover()
 
 
@@ -386,6 +387,14 @@ func _spawn_island_pois() -> void:
 		var poi_direction := Vector2(poi_position.x, poi_position.z).normalized()
 		var road_end := poi_direction * maxf(0.0, Vector2(poi_position.x, poi_position.z).length() - 12.0)
 		_add_road_strip(road_surface, Vector2.ZERO, road_end)
+	# A perimeter connector links the main settlements instead of leaving isolated spokes.
+	for road_index in range(7):
+		var road_a := poi_positions[road_index]
+		var road_b := poi_positions[(road_index + 1) % 7]
+		_add_road_strip(road_surface, Vector2(road_a.x, road_a.z), Vector2(road_b.x, road_b.z))
+	# The eastern industrial complex joins the loop through two access roads.
+	_add_road_strip(road_surface, Vector2(poi_positions[7].x, poi_positions[7].z), Vector2(poi_positions[0].x, poi_positions[0].z))
+	_add_road_strip(road_surface, Vector2(poi_positions[7].x, poi_positions[7].z), Vector2(poi_positions[1].x, poi_positions[1].z))
 	road_surface.generate_normals()
 	road_surface.generate_tangents()
 	var road_mesh := road_surface.commit()
@@ -469,6 +478,208 @@ func _add_road_strip(surface: SurfaceTool, start: Vector2, finish: Vector2) -> v
 		surface.set_color(edge_tint)
 		surface.set_uv(Vector2(t1 * distance / 8.0, 1.0))
 		surface.add_vertex(d)
+
+
+func _spawn_major_infrastructure() -> void:
+	# Five large survival locations inspired by the functional POI structure of LDRS.
+	# Positions reuse the existing landmark ring so the new campuses sit inside the
+	# current playable island instead of stretching terrain or breaking spawn logic.
+	var locations: Array[Vector3] = []
+	for poi_index in [0, 2, 3, 5, 7]:
+		var angle := TAU * float(poi_index) / 8.0 + 0.22
+		var radius := 135.0 + float((poi_index * 73) % 195)
+		var px := 260.0 if poi_index == 7 else cos(angle) * radius
+		var pz := 130.0 if poi_index == 7 else sin(angle) * radius
+		var py := float(chunk_streamer.call("height_at", px, pz))
+		locations.append(Vector3(px, py, pz))
+
+	_build_coastal_city(locations[0])
+	_build_military_checkpoint(locations[1])
+	_build_bio_research_campus(locations[2])
+	_build_harbor_logistics_port(locations[3])
+	_build_oil_refinery(locations[4])
+	print("[WorldInfrastructure] Five major locations, road network, shops and service areas created")
+
+
+func _make_site_sign(parent: Node, local_position: Vector3, sign_text: String, sign_color: Color = Color(0.86, 0.82, 0.68)) -> void:
+	var sign := Label3D.new()
+	sign.text = sign_text
+	sign.font_size = 48
+	sign.pixel_size = 0.012
+	sign.modulate = sign_color
+	sign.outline_size = 8
+	sign.outline_modulate = Color(0.055, 0.065, 0.06, 1.0)
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	sign.position = local_position
+	parent.add_child(sign)
+
+
+func _make_site_hall(parent: Node, center: Vector3, size: Vector3, wall_color: Color, roof_color: Color, hall_name: String) -> void:
+	var width := size.x
+	var height := size.y
+	var depth := size.z
+	_box(parent, center + Vector3(0.0, 0.12, 0.0), Vector3(width, 0.24, depth), Color(0.30, 0.31, 0.29), true, hall_name + " foundation")
+	_box(parent, center + Vector3(-width * 0.5 + 0.18, height * 0.5, 0.0), Vector3(0.36, height, depth), wall_color, true, hall_name + " left wall")
+	_box(parent, center + Vector3(width * 0.5 - 0.18, height * 0.5, 0.0), Vector3(0.36, height, depth), wall_color, true, hall_name + " right wall")
+	_box(parent, center + Vector3(0.0, height * 0.5, -depth * 0.5 + 0.18), Vector3(width, height, 0.36), wall_color, true, hall_name + " rear wall")
+	var front_z := center.z + depth * 0.5 - 0.18
+	var side_width := maxf(1.0, (width - 4.0) * 0.5)
+	_box(parent, center + Vector3(-width * 0.5 + side_width * 0.5, height * 0.5, depth * 0.5 - 0.18), Vector3(side_width, height, 0.36), wall_color, true, hall_name + " front left")
+	_box(parent, center + Vector3(width * 0.5 - side_width * 0.5, height * 0.5, depth * 0.5 - 0.18), Vector3(side_width, height, 0.36), wall_color, true, hall_name + " front right")
+	_box(parent, Vector3(center.x, center.y + height - 0.45, front_z), Vector3(4.0, 0.9, 0.36), wall_color.darkened(0.08), true, hall_name + " entrance lintel")
+	_box(parent, center + Vector3(0.0, height + 0.18, 0.0), Vector3(width + 0.8, 0.36, depth + 0.8), roof_color, false, hall_name + " roof")
+	for window_x in [-width * 0.25, width * 0.25]:
+		_box(parent, center + Vector3(window_x, height * 0.62, depth * 0.5 + 0.015), Vector3(2.0, 1.15, 0.06), Color(0.075, 0.13, 0.14), false, hall_name + " front window")
+		_box(parent, center + Vector3(-width * 0.5 - 0.015, height * 0.62, window_x), Vector3(0.06, 1.15, 2.0), Color(0.075, 0.13, 0.14), false, hall_name + " side window")
+	_make_site_sign(parent, center + Vector3(0.0, height + 1.25, depth * 0.5 + 0.35), hall_name)
+
+
+func _make_site_fence(parent: Node, center: Vector3, half_width: float, half_depth: float, fence_color: Color = Color(0.24, 0.27, 0.25)) -> void:
+	for side in [-1.0, 1.0]:
+		for post_index in range(9):
+			var t := float(post_index) / 8.0
+			var x := lerpf(-half_width, half_width, t)
+			_box(parent, center + Vector3(x, 1.0, side * half_depth), Vector3(0.18, 2.0, 0.18), fence_color, true, "Perimeter fence post")
+			if post_index < 8:
+				_box(parent, center + Vector3(x + half_width / 8.0, 0.55, side * half_depth), Vector3(half_width / 4.0, 0.12, 0.12), fence_color, false, "Perimeter fence rail")
+				_box(parent, center + Vector3(x + half_width / 8.0, 1.45, side * half_depth), Vector3(half_width / 4.0, 0.12, 0.12), fence_color, false, "Perimeter fence rail")
+	for side in [-1.0, 1.0]:
+		for post_index in range(7):
+			var t := float(post_index) / 6.0
+			var z := lerpf(-half_depth, half_depth, t)
+			_box(parent, center + Vector3(side * half_width, 1.0, z), Vector3(0.18, 2.0, 0.18), fence_color, true, "Perimeter fence post")
+			if post_index < 6:
+				_box(parent, center + Vector3(side * half_width, 0.55, z + half_depth / 6.0), Vector3(0.12, 0.12, half_depth / 3.0), fence_color, false, "Perimeter fence rail")
+				_box(parent, center + Vector3(side * half_width, 1.45, z + half_depth / 6.0), Vector3(0.12, 0.12, half_depth / 3.0), fence_color, false, "Perimeter fence rail")
+
+
+func _spawn_facility_loot(site_position: Vector3, facility_id: String, offsets: Array[Vector3]) -> void:
+	for index in range(offsets.size()):
+		var offset: Vector3 = offsets[index]
+		var crate := _make_supply_crate(site_position + offset + Vector3(0.0, 0.65, 0.0))
+		crate.name = facility_id + " searchable supply cache " + str(index + 1)
+		crate.set_meta("facility_id", facility_id)
+		crate.set_meta("facility_service", "scavenge")
+
+
+func _build_coastal_city(base: Vector3) -> void:
+	var city := Node3D.new()
+	city.name = "Pribrezhny City - Main Settlement"
+	city.position = base
+	add_child(city)
+	_make_site_sign(city, Vector3(0.0, 8.0, -25.0), "ПРИБРЕЖНЫЙ  •  ЦЕНТР")
+	var house_offsets: Array[Vector3] = [
+		Vector3(-27.0, 0.0, -16.0), Vector3(-12.0, 0.0, -23.0),
+		Vector3(13.0, 0.0, -21.0), Vector3(28.0, 0.0, -7.0),
+		Vector3(-24.0, 0.0, 17.0), Vector3(19.0, 0.0, 20.0)
+	]
+	for house_index in range(house_offsets.size()):
+		var offset: Vector3 = house_offsets[house_index]
+		var house := _spawn_world_asset("res://assets/models/world/house_suburban.glb", Vector3(base.x + offset.x, 0.0, base.z + offset.z), 1.0, float(house_index) * 0.37, Vector3.ONE)
+		if is_instance_valid(house):
+			house.name = "Pribrezhny residential house " + str(house_index + 1)
+	_make_site_hall(city, Vector3(0.0, 0.0, 8.0), Vector3(16.0, 5.2, 11.0), Color(0.43, 0.40, 0.34), Color(0.18, 0.20, 0.19), "ПРОДУКТЫ • МАГАЗИН")
+	_make_site_hall(city, Vector3(-17.0, 0.0, 27.0), Vector3(14.0, 5.0, 10.0), Color(0.48, 0.46, 0.40), Color(0.22, 0.22, 0.20), "АПТЕКА • МЕДПУНКТ")
+	# A separate service station with a canopy, four collision-safe pumps and a forecourt.
+	_box(city, Vector3(22.0, 0.18, 28.0), Vector3(22.0, 0.36, 16.0), Color(0.27, 0.28, 0.26), true, "Gas station forecourt")
+	for column_x in [-8.0, 8.0]:
+		for column_z in [-5.0, 5.0]:
+			_box(city, Vector3(22.0 + column_x, 2.2, 28.0 + column_z), Vector3(0.42, 4.4, 0.42), Color(0.52, 0.53, 0.48), true, "Gas station canopy column")
+	_box(city, Vector3(22.0, 4.55, 28.0), Vector3(19.0, 0.55, 13.0), Color(0.72, 0.70, 0.62), true, "Gas station canopy roof")
+	for pump_index in range(4):
+		var pump_x := 16.0 + float(pump_index % 2) * 12.0
+		var pump_z := 25.0 + float(pump_index / 2) * 6.0
+		_box(city, Vector3(pump_x, 0.85, pump_z), Vector3(1.15, 1.7, 0.85), Color(0.72, 0.18, 0.10), true, "Fuel dispenser")
+		_box(city, Vector3(pump_x, 1.55, pump_z), Vector3(0.72, 0.48, 0.12), Color(0.08, 0.10, 0.10), false, "Fuel dispenser display")
+	_make_site_sign(city, Vector3(22.0, 6.0, 36.0), "АЗС  •  24/7", Color(0.88, 0.72, 0.38))
+	_cylinder(city, Vector3(-30.0, 2.4, 31.0), 2.2, 4.8, Color(0.35, 0.34, 0.29), true, "City water tank")
+	_spawn_facility_loot(Vector3(base.x, base.y, base.z), "pribrezhny_city", [Vector3(4.0, 0.0, 13.0), Vector3(-15.0, 0.0, 31.0), Vector3(28.0, 0.0, 40.0)])
+
+
+func _build_military_checkpoint(base: Vector3) -> void:
+	var site := Node3D.new()
+	site.name = "Fort Sever-7 Military Base"
+	site.position = base
+	add_child(site)
+	_make_site_sign(site, Vector3(0.0, 10.0, -28.0), "СЕВЕР-7  •  ВОЕННЫЙ ОБЪЕКТ", Color(0.72, 0.76, 0.65))
+	_make_site_fence(site, Vector3(0.0, 0.0, 0.0), 30.0, 24.0)
+	_make_site_hall(site, Vector3(-10.0, 0.0, -8.0), Vector3(18.0, 5.0, 12.0), Color(0.31, 0.35, 0.29), Color(0.16, 0.19, 0.16), "ШТАБ • СЕВЕР-7")
+	_make_site_hall(site, Vector3(12.0, 0.0, 9.0), Vector3(20.0, 4.5, 10.0), Color(0.34, 0.37, 0.31), Color(0.18, 0.20, 0.17), "КАЗАРМА")
+	for tower_x in [-27.0, 27.0]:
+		for tower_z in [-21.0, 21.0]:
+			_box(site, Vector3(tower_x, 4.0, tower_z), Vector3(0.55, 8.0, 0.55), Color(0.20, 0.23, 0.20), true, "Military watchtower")
+			_box(site, Vector3(tower_x, 8.2, tower_z), Vector3(4.0, 0.35, 4.0), Color(0.24, 0.27, 0.23), true, "Watchtower platform")
+			_box(site, Vector3(tower_x, 9.4, tower_z), Vector3(4.4, 0.25, 4.4), Color(0.17, 0.20, 0.17), false, "Watchtower roof")
+	_box(site, Vector3(0.0, 1.2, 24.0), Vector3(9.0, 2.4, 0.4), Color(0.34, 0.35, 0.30), true, "Military entrance barrier")
+	var military_vehicle := _spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(base.x + 19.0, 0.0, base.z - 13.0), 1.0, 0.8, Vector3.ONE)
+	if is_instance_valid(military_vehicle):
+		military_vehicle.name = "Abandoned military patrol SUV"
+	_spawn_facility_loot(base, "fort_sever7", [Vector3(-17.0, 0.0, -10.0), Vector3(16.0, 0.0, 12.0), Vector3(2.0, 0.0, -19.0)])
+
+
+func _build_bio_research_campus(base: Vector3) -> void:
+	var site := Node3D.new()
+	site.name = "Bio Research Center"
+	site.position = base
+	add_child(site)
+	_make_site_sign(site, Vector3(0.0, 9.0, -25.0), "БИОЦЕНТР  •  ЗОНА КАРАНТИНА", Color(0.64, 0.82, 0.70))
+	_make_site_fence(site, Vector3(0.0, 0.0, 0.0), 28.0, 22.0, Color(0.29, 0.34, 0.31))
+	_make_site_hall(site, Vector3(-9.0, 0.0, -7.0), Vector3(19.0, 6.0, 13.0), Color(0.52, 0.53, 0.48), Color(0.18, 0.22, 0.21), "ЛАБОРАТОРИЯ")
+	_make_site_hall(site, Vector3(13.0, 0.0, 9.0), Vector3(17.0, 4.8, 11.0), Color(0.40, 0.44, 0.41), Color(0.17, 0.20, 0.19), "ТЕХНИЧЕСКИЙ БЛОК")
+	for tank_index in range(3):
+		var tank_x := -22.0 + float(tank_index) * 8.0
+		var tank := _cylinder(site, Vector3(tank_x, 3.1, 17.0), 2.2, 6.2, Color(0.56, 0.59, 0.52), true, "Bio facility chemical tank")
+		tank.set_meta("facility_service", "chemical_storage")
+		_cylinder(site, Vector3(tank_x, 6.25, 17.0), 2.25, 0.22, Color(0.31, 0.35, 0.31), false, "Chemical tank cap")
+	_box(site, Vector3(24.0, 1.3, -15.0), Vector3(5.0, 2.6, 4.0), Color(0.22, 0.25, 0.23), true, "Research generator")
+	_spawn_facility_loot(base, "bio_research", [Vector3(-15.0, 0.0, -8.0), Vector3(15.0, 0.0, 10.0), Vector3(-21.0, 0.0, 18.0)])
+
+
+func _build_harbor_logistics_port(base: Vector3) -> void:
+	var site := Node3D.new()
+	site.name = "Greyhaven Harbor Logistics"
+	site.position = base
+	add_child(site)
+	_make_site_sign(site, Vector3(0.0, 10.0, -28.0), "ГРЕЙХЕЙВЕН  •  ПОРТ")
+	_make_site_hall(site, Vector3(-10.0, 0.0, -8.0), Vector3(24.0, 6.0, 16.0), Color(0.39, 0.40, 0.37), Color(0.17, 0.19, 0.18), "ПОРТОВЫЙ СКЛАД")
+	_box(site, Vector3(0.0, 0.22, 27.0), Vector3(58.0, 0.44, 26.0), Color(0.35, 0.31, 0.24), true, "Harbor loading pier")
+	for row in range(2):
+		for column in range(3):
+			var container_pos := Vector3(12.0 + float(column) * 8.0, 1.5, 17.0 + float(row) * 7.0)
+			var container_color := Color(0.34, 0.22, 0.17) if (row + column) % 2 == 0 else Color(0.18, 0.30, 0.31)
+			_box(site, container_pos, Vector3(7.4, 3.0, 6.4), container_color, true, "Cargo shipping container")
+			for rib in range(7):
+				_box(site, container_pos + Vector3(-3.2 + float(rib) * 1.05, 0.0, 3.24), Vector3(0.08, 2.8, 0.08), container_color.lightened(0.18), false, "Container corrugation")
+	# Simple low-poly gantry crane with a suspended loading beam.
+	_box(site, Vector3(-25.0, 7.0, 24.0), Vector3(0.8, 14.0, 0.8), Color(0.65, 0.39, 0.12), true, "Harbor crane tower")
+	_box(site, Vector3(-12.0, 7.0, 24.0), Vector3(0.8, 14.0, 0.8), Color(0.65, 0.39, 0.12), true, "Harbor crane tower")
+	_box(site, Vector3(-18.5, 14.0, 24.0), Vector3(14.0, 0.7, 0.8), Color(0.70, 0.43, 0.13), true, "Harbor crane beam")
+	_box(site, Vector3(-18.5, 8.0, 24.0), Vector3(0.35, 10.0, 0.35), Color(0.24, 0.25, 0.23), false, "Crane hoist cable")
+	_spawn_facility_loot(base, "greyhaven_harbor", [Vector3(-12.0, 0.0, -10.0), Vector3(17.0, 0.0, 18.0), Vector3(25.0, 0.0, 29.0)])
+
+
+func _build_oil_refinery(base: Vector3) -> void:
+	var site := Node3D.new()
+	site.name = "Eastpoint Oil Refinery"
+	site.position = base
+	add_child(site)
+	_make_site_sign(site, Vector3(0.0, 11.0, -29.0), "ВОСТОЧНЫЙ НПЗ  •  ОПАСНО")
+	_make_site_fence(site, Vector3(0.0, 0.0, 0.0), 32.0, 25.0, Color(0.31, 0.29, 0.23))
+	_make_site_hall(site, Vector3(-13.0, 0.0, -9.0), Vector3(22.0, 6.0, 15.0), Color(0.38, 0.39, 0.36), Color(0.17, 0.18, 0.17), "ЦЕХ ПЕРЕРАБОТКИ")
+	for tank_index in range(3):
+		var tank_x := -18.0 + float(tank_index) * 15.0
+		var tank := _cylinder(site, Vector3(tank_x, 4.7, 15.0), 4.4, 9.4, Color(0.43, 0.39, 0.31), true, "Oil storage tank")
+		tank.set_meta("facility_service", "oil_storage")
+		_cylinder(site, Vector3(tank_x, 9.45, 15.0), 4.45, 0.25, Color(0.25, 0.26, 0.24), false, "Oil tank roof")
+	for pipe_index in range(3):
+		var pipe := _cylinder(site, Vector3(-12.0 + float(pipe_index) * 12.0, 1.7, 23.0), 0.34, 12.0, Color(0.35, 0.38, 0.35), true, "Refinery pipeline")
+		pipe.rotation.z = PI * 0.5
+	_box(site, Vector3(22.0, 2.3, -12.0), Vector3(10.0, 4.6, 8.0), Color(0.37, 0.39, 0.36), true, "Refinery pump house")
+	# A second service island for fuel drums and vehicle maintenance.
+	_box(site, Vector3(22.0, 0.16, 27.0), Vector3(18.0, 0.32, 12.0), Color(0.27, 0.28, 0.25), true, "Refinery fuel service pad")
+	for pump_index in range(3):
+		_box(site, Vector3(16.0 + float(pump_index) * 6.0, 1.0, 27.0), Vector3(1.0, 2.0, 0.9), Color(0.66, 0.18, 0.10), true, "Industrial fuel dispenser")
+	_spawn_facility_loot(base, "eastpoint_refinery", [Vector3(-14.0, 0.0, -11.0), Vector3(19.0, 0.0, -12.0), Vector3(24.0, 0.0, 29.0), Vector3(-22.0, 0.0, 17.0)])
 
 func _is_player_sheltered() -> bool:
 	for piece in built_pieces:

@@ -1228,6 +1228,7 @@ func _spawn_world_asset(path: String, world_position: Vector3, _legacy_model_sca
 				collision.shape = building_box
 				# Imported models are shifted so their local bounds start at zero.
 				# Their collision boxes must therefore be centered at half-size.
+				collision.position = target_size * 0.5
 			"vehicle":
 				var vehicle_box := BoxShape3D.new()
 				vehicle_box.size = target_size * Vector3(0.88, 0.72, 0.90)

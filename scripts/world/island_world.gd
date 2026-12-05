@@ -125,12 +125,40 @@ func _grid_point(x: int, z: int) -> Vector2:
 	var step := WORLD_SIZE / float(GRID_CELLS)
 	return Vector2(-HALF_WORLD + float(x) * step, -HALF_WORLD + float(z) * step)
 
+func _angle_distance(a: float, b: float) -> float:
+	return abs(atan2(sin(a - b), cos(a - b)))
+
+func _coast_lobe(angle: float, center: float, width: float) -> float:
+	var d := _angle_distance(angle, center) / width
+	return exp(-0.5 * d * d)
+
 func _island_edge(nx: float, nz: float) -> float:
+	# Hand-shaped radial coastline: broad west/south peninsulas, a broken
+	# northern alpine rim, eastern coves and several deep natural bays.
 	var angle := atan2(nz, nx)
-	var distortion := 0.055 * sin(angle * 5.0 + 0.7) + 0.035 * sin(angle * 9.0 - 1.2) + 0.018 * sin(angle * 15.0)
-	var x_scale := 0.94 + 0.035 * sin(angle * 3.0)
-	var z_scale := 0.84 + 0.04 * cos(angle * 4.0)
-	return sqrt(pow(nx / x_scale, 2.0) + pow(nz / z_scale, 2.0)) - distortion
+	var radius := 0.865
+	radius += 0.035 * sin(angle * 3.0 + 0.45)
+	radius += 0.024 * sin(angle * 5.0 - 1.15)
+	radius += 0.014 * sin(angle * 11.0 + 0.8)
+
+	# Promontories and long fingers of land visible in the reference silhouette.
+	radius += 0.105 * _coast_lobe(angle, 2.75, 0.22) # west-south cape
+	radius += 0.095 * _coast_lobe(angle, -2.72, 0.20) # northwest headland
+	radius += 0.085 * _coast_lobe(angle, 0.78, 0.24) # southeast peninsula
+	radius += 0.065 * _coast_lobe(angle, 1.52, 0.20) # southern cape
+	radius += 0.055 * _coast_lobe(angle, -1.72, 0.24) # northern shoulder
+
+	# Deep bays carve the coastline into coves instead of a smooth oval.
+	radius -= 0.105 * _coast_lobe(angle, 3.12, 0.16) # west inlet
+	radius -= 0.090 * _coast_lobe(angle, -0.12, 0.18) # east inlet
+	radius -= 0.085 * _coast_lobe(angle, 1.95, 0.15) # south-east inlet
+	radius -= 0.075 * _coast_lobe(angle, -1.18, 0.16) # northeast inlet
+	radius -= 0.055 * _coast_lobe(angle, 2.18, 0.12) # south-west inlet
+
+	var x_scale := 1.0 + 0.025 * sin(angle * 2.0 - 0.4)
+	var z_scale := 0.91 + 0.025 * cos(angle * 3.0 + 0.6)
+	var radial_distance := sqrt(pow(nx / x_scale, 2.0) + pow(nz / z_scale, 2.0))
+	return radial_distance - radius
 
 func _height_at(x: float, z: float) -> float:
 	var nx := x / HALF_WORLD
@@ -165,7 +193,8 @@ func _height_at(x: float, z: float) -> float:
 func _terrain_color(x: float, z: float, height: float) -> Color:
 	var nx := x / HALF_WORLD
 	var nz := z / HALF_WORLD
-	var snow_zone := _smooth01((-nz - 0.22) * 2.5)
+	var snow_zone := _smooth01((-nz - 0.08) * 2.9)
+	var alpine_core := _smooth01((0.58 - abs(nx * 0.72 + nz * 0.18)) * 1.1) * _smooth01((-nz + 0.02) * 2.2)
 	var desert_zone := _smooth01((nx + nz * 0.35 - 0.52) * 2.0)
 	var forest_zone := _smooth01((-nx + 0.18) * 2.0) * (1.0 - desert_zone) * (1.0 - snow_zone * 0.8)
 
@@ -175,7 +204,8 @@ func _terrain_color(x: float, z: float, height: float) -> Color:
 	var desert := Color(0.48, 0.36, 0.23)
 	var base := Color(0.24, 0.29, 0.18).lerp(forest, forest_zone)
 	base = base.lerp(rock, clamp((height - 260.0) / 300.0, 0.0, 0.78))
-	base = base.lerp(snow, snow_zone * clamp((height - 220.0) / 260.0 + 0.35, 0.0, 1.0))
+	base = base.lerp(rock, alpine_core * clamp((height - 130.0) / 260.0, 0.0, 0.82))
+	base = base.lerp(snow, snow_zone * clamp((height - 170.0) / 240.0 + 0.42, 0.0, 1.0))
 	base = base.lerp(desert, desert_zone)
 	if height < 12.0:
 		base = base.lerp(Color(0.56, 0.48, 0.34), _smooth01((12.0 - height) / 12.0))
@@ -293,7 +323,7 @@ func _build_forest_sample() -> void:
 	var positions: Array[Vector3] = []
 	var scales: Array[float] = []
 	var attempts := 0
-	while positions.size() < 360 and attempts < 1800:
+	while positions.size() < 1100 and attempts < 5200:
 		attempts += 1
 		var x := rng.randf_range(-3750.0, -650.0)
 		var z := rng.randf_range(-1750.0, 2450.0)

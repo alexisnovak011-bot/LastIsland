@@ -663,6 +663,66 @@ func _make_custom_building(parent: Node, center: Vector3, size: Vector3, style: 
 	return root
 
 
+
+func _make_site_hall(parent: Node, center: Vector3, size: Vector3, wall_color: Color, trim_color: Color, sign_text: String) -> Node3D:
+	# Purpose-built solid facility hall: separate wall colliders preserve a usable entrance.
+	var width: float = maxf(size.x, 6.0)
+	var height: float = maxf(size.y, 3.8)
+	var depth: float = maxf(size.z, 6.0)
+	var root := Node3D.new()
+	root.name = "FacilityHall_" + sign_text.replace(" ", "_")
+	root.position = center
+	parent.add_child(root)
+
+	var wall_material := StandardMaterial3D.new()
+	wall_material.albedo_color = wall_color
+	wall_material.roughness = 0.88
+	var trim_material := StandardMaterial3D.new()
+	trim_material.albedo_color = trim_color
+	trim_material.roughness = 0.82
+	var glass_material := StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.055, 0.105, 0.12)
+	glass_material.roughness = 0.22
+	glass_material.metallic = 0.18
+
+	var thickness: float = 0.30
+	var door_width: float = minf(2.2, width * 0.24)
+	var side_width: float = (width - door_width) * 0.5
+	_architecture_box(root, Vector3(0.0, 0.14, 0.0), Vector3(width + 0.5, 0.28, depth + 0.5), trim_material, true, "Hall concrete foundation")
+	_architecture_box(root, Vector3(-width * 0.5 + thickness * 0.5, height * 0.5, 0.0), Vector3(thickness, height, depth), wall_material, true, "Hall left wall")
+	_architecture_box(root, Vector3(width * 0.5 - thickness * 0.5, height * 0.5, 0.0), Vector3(thickness, height, depth), wall_material, true, "Hall right wall")
+	_architecture_box(root, Vector3(0.0, height * 0.5, -depth * 0.5 + thickness * 0.5), Vector3(width, height, thickness), wall_material, true, "Hall rear wall")
+
+	var front_z: float = depth * 0.5 - thickness * 0.5
+	_architecture_box(root, Vector3(-width * 0.5 + side_width * 0.5, height * 0.5, front_z), Vector3(side_width, height, thickness), wall_material, true, "Hall front left wall")
+	_architecture_box(root, Vector3(width * 0.5 - side_width * 0.5, height * 0.5, front_z), Vector3(side_width, height, thickness), wall_material, true, "Hall front right wall")
+	_architecture_box(root, Vector3(0.0, height - 0.38, front_z), Vector3(door_width, 0.76, thickness), wall_material, true, "Hall entrance lintel")
+
+	_architecture_box(root, Vector3(0.0, 1.15, depth * 0.5 + 0.015), Vector3(door_width * 0.72, 2.3, 0.08), trim_material, false, "Hall entrance door")
+	_architecture_box(root, Vector3(-door_width * 0.5, 1.2, depth * 0.5 + 0.08), Vector3(0.12, 2.5, 0.16), trim_material, false, "Hall door frame left")
+	_architecture_box(root, Vector3(door_width * 0.5, 1.2, depth * 0.5 + 0.08), Vector3(0.12, 2.5, 0.16), trim_material, false, "Hall door frame right")
+	_architecture_box(root, Vector3(0.0, 0.08, depth * 0.5 + 0.18), Vector3(door_width + 0.5, 0.16, 0.55), trim_material, false, "Hall entrance step")
+
+	for window_x in [-width * 0.28, width * 0.28]:
+		_architecture_box(root, Vector3(window_x, height * 0.62, depth * 0.5 + 0.035), Vector3(2.15, 1.35, 0.12), trim_material, false, "Hall window frame")
+		_architecture_box(root, Vector3(window_x, height * 0.62, depth * 0.5 + 0.105), Vector3(1.88, 1.08, 0.035), glass_material, false, "Hall window glass")
+
+	_architecture_box(root, Vector3(0.0, height + 0.18, 0.0), Vector3(width + 0.8, 0.42, depth + 0.8), trim_material, true, "Hall reinforced flat roof")
+	for roof_x in [-width * 0.5, width * 0.5]:
+		_architecture_box(root, Vector3(roof_x, height + 0.52, 0.0), Vector3(0.28, 0.55, depth + 0.65), wall_material, true, "Hall roof parapet")
+
+	var sign := Label3D.new()
+	sign.text = sign_text
+	sign.font_size = 30
+	sign.pixel_size = 0.009
+	sign.modulate = Color(0.9, 0.86, 0.72)
+	sign.outline_size = 6
+	sign.outline_modulate = Color(0.04, 0.05, 0.045)
+	sign.position = Vector3(0.0, height + 0.82, depth * 0.5 + 0.24)
+	root.add_child(sign)
+	return root
+
+
 func _make_site_fence(parent: Node, center: Vector3, half_width: float, half_depth: float, fence_color: Color = Color(0.24, 0.27, 0.25)) -> void:
 	# A compact fence uses a small number of long rails; the front has a real gate gap.
 	for side in [-1.0, 1.0]:

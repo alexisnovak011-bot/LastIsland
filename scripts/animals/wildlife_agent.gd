@@ -196,7 +196,7 @@ func _apply_animal_surface_detail(root: Node) -> void:
                 detail_material.set_shader_parameter("has_metallic_texture", metallic_map != null)
                 detail_material.set_shader_parameter("metallic_value", metallic_value)
                 detail_material.set_shader_parameter("roughness_value", surface_roughness)
-                detail_material.set_shader_parameter("detail_strength", 0.55)
+                detail_material.set_shader_parameter("detail_strength", 0.82)
                 mesh_instance.set_surface_override_material(surface_index, detail_material)
     for child: Node in root.get_children():
         _apply_animal_surface_detail(child)

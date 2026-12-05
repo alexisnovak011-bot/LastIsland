@@ -429,8 +429,8 @@ func _add_road_strip(surface: SurfaceTool, start: Vector2, finish: Vector2) -> v
 		var m0 := Vector3(middle0.x, middle_y0, middle0.y)
 		var m1 := Vector3(middle1.x, middle_y1, middle1.y)
 		# Dusty shoulders fade into darker, wheel-worn asphalt in the middle.
-		var edge_tint := Color(0.78, 0.76, 0.68)
-		var center_tint := Color(0.88, 0.89, 0.87)
+		var edge_tint := Color(0.94, 0.88, 0.74)
+		var center_tint := Color(0.76, 0.79, 0.77)
 		# Left shoulder to road center.
 		surface.set_color(edge_tint)
 		surface.set_uv(Vector2(t0 * distance / 8.0, 0.0))

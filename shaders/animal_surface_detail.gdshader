@@ -51,10 +51,11 @@ void fragment() {
 		texel = texture(albedo_texture, UV);
 	}
 	float broad = noise3(local_position * vec3(5.0, 12.0, 5.0));
-	float fine = noise3(local_position * vec3(38.0, 24.0, 38.0));
-	float fur_lines = 0.5 + 0.5 * sin(UV.y * 310.0 + UV.x * 23.0 + fine * 5.0);
-	float detail = mix(0.90, 1.08, broad) * mix(0.96, 1.04, fine);
-	detail *= mix(0.985, 1.015, fur_lines);
+	float fine = noise3(local_position * vec3(46.0, 68.0, 46.0));
+	float fur_lines = 0.5 + 0.5 * sin(UV.y * 540.0 + UV.x * 38.0 + fine * 8.0);
+	float mottling = noise3(local_position * vec3(18.0, 31.0, 18.0));
+	float detail = mix(0.68, 1.20, broad) * mix(0.84, 1.16, fine);
+	detail *= mix(0.88, 1.10, fur_lines) * mix(0.90, 1.12, mottling);
 	detail = mix(1.0, detail, detail_strength);
 	ALBEDO = base_color.rgb * texel.rgb * detail;
 	if (has_normal_texture) {

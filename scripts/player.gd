@@ -263,9 +263,9 @@ func _physics_process(delta: float) -> void:
     # Smooth body and camera response while keeping movement aligned to the intended heading.
     rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * 15.0))
     camera_pivot.rotation.x = lerp_angle(camera_pivot.rotation.x, pitch, minf(1.0, delta * 13.0))
-    var target_fov: float = 48.0 if aiming and first_person_rig.visible else (60.0 if aiming else (72.0 if first_person_rig.visible else 76.0))
-    camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 9.0))
-    var target_arm_length: float = 0.0 if first_person_rig.visible else (2.65 if aiming else 4.6)
+    var target_fov: float = 48.0 if aiming and first_person_rig.visible else (60.0 if aiming else (72.0 if first_person_rig.visible else (78.0 if moving_fast else 76.0)))
+    camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * (7.0 if moving_fast else 9.0)))
+    var target_arm_length: float = 0.0 if first_person_rig.visible else (2.65 if aiming else (4.85 if moving_fast else 4.6))
     var target_arm_offset: float = 0.0 if first_person_rig.visible else (0.30 if aiming else 0.48)
     camera_arm.spring_length = lerpf(camera_arm.spring_length, target_arm_length, minf(1.0, delta * 9.0))
     camera_arm.position.x = lerpf(camera_arm.position.x, target_arm_offset, minf(1.0, delta * 9.0))

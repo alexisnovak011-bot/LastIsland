@@ -58,7 +58,8 @@ func _draw() -> void:
     map_draw_radius = map_diameter * 0.5
     map_world_scale = map_draw_radius / 500.0 * zoom
     map_center = panel_position + Vector2(24.0 + map_diameter * 0.5, panel_size.y * 0.54)
-    var map_rect := Rect2(map_center - Vector2(map_draw_radius, map_draw_radius) + pan_offset, Vector2.ONE * map_draw_radius * 2.0)
+    var map_texture_size := Vector2.ONE * MAP_WORLD_RADIUS * 2.0 * map_world_scale
+    var map_rect := Rect2(map_center + pan_offset - map_texture_size * 0.5, map_texture_size)
     if _terrain_map_texture != null:
         draw_texture_rect(_terrain_map_texture, map_rect, false)
     else:

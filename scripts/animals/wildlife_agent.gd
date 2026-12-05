@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name WildlifeAgent
 
 const ScaleStandards = preload("res://scripts/world/model_scale_standards.gd")
+const ANIMAL_DETAIL_SHADER = preload("res://shaders/animal_surface_detail.gdshader")
 
 signal died(species_id: String, world_position: Vector3)
 enum State { WANDER, FLEE, REST }
@@ -135,6 +136,7 @@ func _build_placeholder_model() -> void:
                 _model_instance.name = "WildlifeModel_" + species
                 _model_instance.rotation.y = PI
                 add_child(_model_instance)
+                _apply_animal_surface_detail(_model_instance)
                 # Imported 3D Valley wildlife dimensions are known from the asset manifest.
                 # Avoid measuring animated/skeletal AABBs at runtime: some rigs report a
                 # tiny bind-pose bound, which creates an enormous scale multiplier.
@@ -159,6 +161,30 @@ func _build_placeholder_model() -> void:
                 return
 
     _build_animated_fallback()
+
+
+func _apply_animal_surface_detail(root: Node) -> void:
+    if root is MeshInstance3D:
+        var mesh_instance := root as MeshInstance3D
+        if mesh_instance.mesh != null:
+            for surface_index in range(mesh_instance.mesh.get_surface_count()):
+                var source_material: Material = mesh_instance.get_active_material(surface_index)
+                if source_material is ShaderMaterial:
+                    continue
+                var base_material := source_material as BaseMaterial3D
+                var base_color: Color = base_material.albedo_color if base_material != null else Color.WHITE
+                var source_texture: Texture2D = base_material.albedo_texture if base_material != null else null
+                var surface_roughness: float = base_material.roughness if base_material != null else 0.88
+                var detail_material := ShaderMaterial.new()
+                detail_material.shader = ANIMAL_DETAIL_SHADER
+                detail_material.set_shader_parameter("base_color", base_color)
+                detail_material.set_shader_parameter("albedo_texture", source_texture)
+                detail_material.set_shader_parameter("has_albedo_texture", source_texture != null)
+                detail_material.set_shader_parameter("roughness_value", surface_roughness)
+                detail_material.set_shader_parameter("detail_strength", 0.55)
+                mesh_instance.set_surface_override_material(surface_index, detail_material)
+    for child: Node in root.get_children():
+        _apply_animal_surface_detail(child)
 
 func _build_animated_fallback() -> void:
     var dimensions := _body_dimensions()

@@ -168,15 +168,23 @@ static func _add_tapered_segment(surface: SurfaceTool, start: Vector3, finish: V
         var p01 := start + radial1 * start_radius
         var p10 := finish + radial0 * end_radius
         var p11 := finish + radial1 * end_radius
+        var u0 := float(side_index) / float(sides)
+        var u1 := float(side_index + 1) / float(sides)
         surface.set_color(start_color)
+        surface.set_uv(Vector2(u0, 0.0))
         surface.add_vertex(p00)
         surface.set_color(end_color)
+        surface.set_uv(Vector2(u0, 1.0))
         surface.add_vertex(p10)
         surface.set_color(end_color)
+        surface.set_uv(Vector2(u1, 1.0))
         surface.add_vertex(p11)
         surface.set_color(start_color)
+        surface.set_uv(Vector2(u0, 0.0))
         surface.add_vertex(p00)
         surface.set_color(end_color)
+        surface.set_uv(Vector2(u1, 1.0))
         surface.add_vertex(p11)
         surface.set_color(start_color)
+        surface.set_uv(Vector2(u1, 0.0))
         surface.add_vertex(p01)

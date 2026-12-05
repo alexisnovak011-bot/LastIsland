@@ -12,6 +12,7 @@ var steering_rate: float = 1.15
 var gravity_strength: float = 22.0
 var _driver_collision_layer: int = 1
 var _driver_collision_mask: int = 1
+var _impact_cooldown: float = 0.0
 
 func configure(world_node: Node) -> void:
     world = world_node
@@ -112,6 +113,8 @@ func _find_safe_exit_position(exiting_player: CharacterBody3D) -> Variant:
     return null
 
 func _physics_process(delta: float) -> void:
+    _impact_cooldown = maxf(0.0, _impact_cooldown - delta)
+    var velocity_before_move := velocity
     var throttle := 0.0
     var steering := 0.0
     if is_instance_valid(driver):
@@ -129,15 +132,23 @@ func _physics_process(delta: float) -> void:
         throttle = -input_vector.y
         steering = input_vector.x
         if fuel > 0.0 and engine_health > 0.0:
-            fuel = maxf(0.0, fuel - absf(throttle) * delta * 0.012)
+            fuel = maxf(0.0, fuel - (0.0025 + absf(throttle) * 0.012) * delta)
             var direction := -global_transform.basis.z
-            var target_speed := throttle * (max_speed if throttle >= 0.0 else reverse_speed)
+            var damage_factor := lerpf(0.55, 1.0, engine_health / 100.0)
+            var target_speed := throttle * (max_speed if throttle >= 0.0 else reverse_speed) * damage_factor
             var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
-            horizontal_velocity = horizontal_velocity.move_toward(direction * target_speed, acceleration * delta)
+            var wet_grip := 0.78 if is_instance_valid(world) and bool(world.get("weather_is_raining")) else 1.0
+            var drive_acceleration := acceleration * wet_grip
+            if absf(throttle) > 0.05:
+                horizontal_velocity = horizontal_velocity.move_toward(direction * target_speed, drive_acceleration * delta)
+            else:
+                horizontal_velocity = horizontal_velocity.move_toward(Vector3.ZERO, acceleration * 0.42 * delta)
             velocity.x = horizontal_velocity.x
             velocity.z = horizontal_velocity.z
-            if absf(throttle) > 0.05:
-                rotation.y -= steering * steering_rate * delta * signf(throttle) * clampf(horizontal_velocity.length() / 3.0, 0.25, 1.0)
+            if absf(steering) > 0.05:
+                var speed_factor := clampf(horizontal_velocity.length() / 2.5, 0.0, 1.0)
+                var steering_grip := wet_grip * clampf(engine_health / 100.0, 0.45, 1.0)
+                rotation.y -= steering * steering_rate * steering_grip * delta * signf(throttle if absf(throttle) > 0.05 else 1.0) * speed_factor
         else:
             velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
             velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
@@ -146,10 +157,27 @@ func _physics_process(delta: float) -> void:
         velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
 
     if is_on_floor():
-        velocity.y = -0.3
+        var floor_normal := get_floor_normal()
+        var gravity_along_slope := Vector3.DOWN - floor_normal * Vector3.DOWN.dot(floor_normal)
+        velocity += gravity_along_slope * gravity_strength * delta * 0.32
+        velocity.y = minf(velocity.y, -0.3)
     else:
         velocity.y -= gravity_strength * delta
     move_and_slide()
+
+    # Low-speed contact is harmless; hard impacts damage the engine and can
+    # injure the driver. Cooldown avoids applying damage on every contact frame.
+    if _impact_cooldown <= 0.0 and get_slide_collision_count() > 0:
+        for collision_index in range(get_slide_collision_count()):
+            var collision := get_slide_collision(collision_index)
+            var impact_speed := -velocity_before_move.dot(collision.get_normal())
+            if impact_speed >= 5.5:
+                var impact_damage := (impact_speed - 4.5) * 1.15
+                take_damage(impact_damage)
+                if is_instance_valid(driver) and driver.has_method("take_damage"):
+                    driver.call("take_damage", impact_damage * 0.35)
+                _impact_cooldown = 0.65
+                break
 
 func take_damage(amount: float) -> void:
     if amount <= 0.0:

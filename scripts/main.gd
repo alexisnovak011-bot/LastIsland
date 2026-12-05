@@ -390,12 +390,16 @@ func _spawn_island_pois() -> void:
 		_add_road_strip(road_surface, Vector2.ZERO, road_end)
 	# A perimeter connector links the main settlements instead of leaving isolated spokes.
 	for road_index in range(7):
-		var road_a := poi_positions[road_index]
-		var road_b := poi_positions[(road_index + 1) % 7]
-		_add_road_strip(road_surface, Vector2(road_a.x, road_a.z), Vector2(road_b.x, road_b.z))
-	# The eastern industrial complex joins the loop through two access roads.
-	_add_road_strip(road_surface, Vector2(poi_positions[7].x, poi_positions[7].z), Vector2(poi_positions[0].x, poi_positions[0].z))
-	_add_road_strip(road_surface, Vector2(poi_positions[7].x, poi_positions[7].z), Vector2(poi_positions[1].x, poi_positions[1].z))
+		var road_a := Vector2(poi_positions[road_index].x, poi_positions[road_index].z)
+		var road_b := Vector2(poi_positions[(road_index + 1) % 7].x, poi_positions[(road_index + 1) % 7].z)
+		var road_direction := (road_b - road_a).normalized()
+		_add_road_strip(road_surface, road_a + road_direction * 48.0, road_b - road_direction * 48.0)
+	# The eastern industrial complex joins the loop through two bypass connectors.
+	var east_point := Vector2(poi_positions[7].x, poi_positions[7].z)
+	for connected_index in [0, 1]:
+		var connected_point := Vector2(poi_positions[connected_index].x, poi_positions[connected_index].z)
+		var connector_direction := (connected_point - east_point).normalized()
+		_add_road_strip(road_surface, east_point + connector_direction * 48.0, connected_point - connector_direction * 48.0)
 	road_surface.generate_normals()
 	road_surface.generate_tangents()
 	var road_mesh := road_surface.commit()
@@ -615,7 +619,7 @@ func _build_military_checkpoint(base: Vector3) -> void:
 			_box(site, Vector3(tower_x, 4.0, tower_z), Vector3(0.55, 8.0, 0.55), Color(0.20, 0.23, 0.20), true, "Military watchtower")
 			_box(site, Vector3(tower_x, 8.2, tower_z), Vector3(4.0, 0.35, 4.0), Color(0.24, 0.27, 0.23), true, "Watchtower platform")
 			_box(site, Vector3(tower_x, 9.4, tower_z), Vector3(4.4, 0.25, 4.4), Color(0.17, 0.20, 0.17), false, "Watchtower roof")
-	_box(site, Vector3(0.0, 1.2, 24.0), Vector3(9.0, 2.4, 0.4), Color(0.34, 0.35, 0.30), true, "Military entrance barrier")
+	_box(site, Vector3(0.0, 1.2, 24.0), Vector3(9.0, 2.4, 0.4), Color(0.34, 0.35, 0.30), false, "Military entrance barrier")
 	var military_vehicle := _spawn_world_asset("res://assets/models/world/car_suv.glb", Vector3(base.x + 19.0, 0.0, base.z - 13.0), 1.0, 0.8, Vector3.ONE)
 	if is_instance_valid(military_vehicle):
 		military_vehicle.name = "Abandoned military patrol SUV"

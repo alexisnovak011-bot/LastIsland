@@ -40,7 +40,7 @@ void fragment() {
 	variation *= mix(0.84, 1.13, fine_grain);
 	variation *= mix(0.92, 1.08, broad_grain);
 	variation *= mix(0.94, 1.06, flecks);
-	ALBEDO = COLOR.rgb * tex_color * variation;
+	ALBEDO = mix(tex_color, COLOR.rgb, 0.42) * variation;
 	NORMAL_MAP = texture(bark_normal, bark_uv).rgb;
 	NORMAL_MAP_DEPTH = 0.34;
 	ROUGHNESS = texture(bark_roughness, bark_uv).r;

@@ -146,14 +146,59 @@ func _retire_unwanted_chunks() -> void:
             chunks.erase(key)
 
 func set_quality_tier(tier: int) -> void:
-    var next_radius := 1 if tier <= 1 else 2
-    if next_radius == view_radius:
+    var next_tier := clampi(tier, 0, 2)
+    var next_radius := 1 if next_tier <= 1 else 2
+    var tier_changed := next_tier != quality_tier
+    var radius_changed := next_radius != view_radius
+    quality_tier = next_tier
+    if tier_changed:
+        _apply_quality_to_loaded_chunks()
+    if not radius_changed:
         return
     view_radius = next_radius
     # Keep currently registered ground bodies alive. Refresh only adds missing
     # chunks and removes chunks outside the new radius; it never tears down the
     # collision directly beneath a stationary player.
     _refresh_chunks(false)
+
+func _apply_quality_to_loaded_chunks() -> void:
+    for chunk_variant in chunks.values():
+        var chunk := chunk_variant as Node3D
+        if is_instance_valid(chunk):
+            _apply_quality_to_chunk(chunk)
+
+func _apply_quality_to_chunk(chunk: Node3D) -> void:
+    var grass_distance := 58.0
+    var bush_distance := 95.0
+    var rock_distance := 125.0
+    var tree_distance := 180.0
+    match quality_tier:
+        0:
+            grass_distance = 36.0
+            bush_distance = 60.0
+            rock_distance = 82.0
+            tree_distance = 118.0
+        2:
+            grass_distance = 82.0
+            bush_distance = 132.0
+            rock_distance = 168.0
+            tree_distance = 235.0
+    for child in chunk.get_children():
+        if not child is GeometryInstance3D:
+            continue
+        var geometry := child as GeometryInstance3D
+        match geometry.name:
+            "Grass":
+                geometry.visibility_range_end = grass_distance
+            "Bushes":
+                geometry.visibility_range_end = bush_distance
+            "Rocks":
+                geometry.visibility_range_end = rock_distance
+            "TreeTrunks":
+                geometry.visibility_range_end = tree_distance
+            _:
+                if String(geometry.name).begins_with("TreeCanopy"):
+                    geometry.visibility_range_end = tree_distance
 
 func set_season(value: String) -> void:
     if value == season_id:
@@ -249,6 +294,7 @@ func _create_chunk(key: Vector2i) -> Node3D:
         body.add_child(support)
     root.add_child(body)
     _populate_chunk(root, key)
+    _apply_quality_to_chunk(root)
     return root
 
 func _vertex(surface: SurfaceTool, p: Vector3, chunk_origin: Vector3) -> void:
@@ -330,13 +376,15 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
             crown_multimeshes[tier].set_instance_transform(i, Transform3D(tier_basis, tier_position))
     if tree_positions.size() > 0:
         var trunk_instance := MultiMeshInstance3D.new()
+        trunk_instance.name = "TreeTrunks"
         trunk_instance.multimesh = trunks
         trunk_instance.visibility_range_end = 180.0
         trunk_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(trunk_instance)
-        for crown_multi in crown_multimeshes:
+        for crown_index in range(crown_multimeshes.size()):
             var crown_instance := MultiMeshInstance3D.new()
-            crown_instance.multimesh = crown_multi
+            crown_instance.name = "TreeCanopy_%d" % crown_index
+            crown_instance.multimesh = crown_multimeshes[crown_index]
             crown_instance.visibility_range_end = 180.0
             crown_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(crown_instance)
@@ -404,6 +452,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         bushes.set_instance_transform(i, bush_transforms[i])
     if bushes.instance_count > 0:
         var bush_instance := MultiMeshInstance3D.new()
+        bush_instance.name = "Bushes"
         bush_instance.multimesh = bushes
         bush_instance.visibility_range_end = 95.0
         bush_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -438,6 +487,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         rocks.set_instance_transform(i, rock_transforms[i])
     if rocks.instance_count > 0:
         var rock_instance := MultiMeshInstance3D.new()
+        rock_instance.name = "Rocks"
         rock_instance.multimesh = rocks
         rock_instance.visibility_range_end = 125.0
         rock_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -445,6 +495,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
 
     if grass.instance_count > 0:
         var grass_instance := MultiMeshInstance3D.new()
+        grass_instance.name = "Grass"
         grass_instance.multimesh = grass
         grass_instance.visibility_range_end = 58.0
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

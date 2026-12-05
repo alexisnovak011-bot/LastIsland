@@ -8,12 +8,33 @@ uniform sampler2D highlands_texture : source_color, filter_linear_mipmap, repeat
 uniform sampler2D swamp_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D industrial_texture : source_color, filter_linear_mipmap, repeat_enable;
 
+uniform float detail_strength : hint_range(0.0, 1.0) = 0.8;
+
 varying float biome_value;
 varying float season_value;
+varying vec3 world_normal;
+
+float hash_noise(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float value_noise(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 local = fract(p);
+    local = local * local * (3.0 - 2.0 * local);
+    float a = hash_noise(cell);
+    float b = hash_noise(cell + vec2(1.0, 0.0));
+    float c = hash_noise(cell + vec2(0.0, 1.0));
+    float d = hash_noise(cell + vec2(1.0, 1.0));
+    return mix(mix(a, b, local.x), mix(c, d, local.x), local.y);
+}
 
 void vertex() {
     biome_value = COLOR.r * 5.0;
     season_value = COLOR.g * 3.0;
+    world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 vec3 sample_biome(float biome, vec2 uv) {
@@ -56,6 +77,18 @@ void fragment() {
     } else {
         seasonal_tint = vec3(1.12, 0.88, 0.68);
     }
+    // Two inexpensive procedural noise scales break up the flat, repeated look
+    // without adding texture samplers or changing the terrain mesh/collision.
+    float broad_detail = value_noise(UV * 26.0);
+    float fine_detail = value_noise(UV * 180.0);
+    float surface_variation = (broad_detail - 0.5) * 0.11 + (fine_detail - 0.5) * 0.045;
+    terrain_color *= 1.0 + surface_variation * detail_strength;
+
+    // Gently darken steep faces so hills read more clearly under diffuse light.
+    float slope = 1.0 - clamp(world_normal.y, 0.0, 1.0);
+    float slope_mask = smoothstep(0.24, 0.82, slope) * 0.10;
+    terrain_color *= 1.0 - slope_mask;
+
     ALBEDO = terrain_color * seasonal_tint;
     ROUGHNESS = 0.96;
     METALLIC = 0.0;

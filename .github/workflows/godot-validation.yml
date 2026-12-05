@@ -20,6 +20,9 @@ jobs:
       - name: Checkout project
         uses: actions/checkout@v4
 
+      - name: Validate asset importer syntax
+        run: python3 -m py_compile tools/import_3dvalley_assets.py
+
       - name: Install Godot 4.7 stable
         shell: bash
         run: |

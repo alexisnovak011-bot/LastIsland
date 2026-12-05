@@ -622,12 +622,12 @@ func _make_island_roads_and_landmarks() -> void:
 
 	# Small roadside landmarks are placed from the same height function.
 	for landmark: Vector3 in [
-	    Vector3(-29.0, 0.0, -13.0),
-	    Vector3(29.0, 0.0, 19.0)
+		Vector3(-29.0, 0.0, -13.0),
+		Vector3(29.0, 0.0, 19.0)
 	]:
-	    var ground_y := float(chunk_streamer.call("height_at", landmark.x, landmark.z))
-	    var marker_color := Color(0.12, 0.30, 0.22) if landmark.x < 0.0 else Color(0.35, 0.24, 0.12)
-	    _box(self, Vector3(landmark.x, ground_y + 0.5, landmark.z), Vector3(0.55, 1.0, 0.55), marker_color, false, "Roadside Landmark")
+		var ground_y := float(chunk_streamer.call("height_at", landmark.x, landmark.z))
+		var marker_color := Color(0.12, 0.30, 0.22) if landmark.x < 0.0 else Color(0.35, 0.24, 0.12)
+		_box(self, Vector3(landmark.x, ground_y + 0.5, landmark.z), Vector3(0.55, 1.0, 0.55), marker_color, false, "Roadside Landmark")
 
 func _update_day_night() -> void:
 	if not is_instance_valid(sun_light):

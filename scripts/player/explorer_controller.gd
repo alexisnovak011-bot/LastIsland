@@ -8,7 +8,10 @@ const MOUSE_SENSITIVITY: float = 0.0025
 const TOUCH_SENSITIVITY: float = 0.004
 const FLY_SPEED: float = 20.0
 const FLY_BOOST: float = 48.0
-const JOYSTICK_RADIUS: float = 82.0
+const JOYSTICK_RADIUS: float = 76.0
+const STANCE_STAND: int = 0
+const STANCE_CROUCH: int = 1
+const STANCE_PRONE: int = 2
 
 var is_dev_flying: bool = false
 var camera_yaw: float = 0.0
@@ -24,6 +27,13 @@ var joystick_finger: int = -1
 var camera_finger: int = -1
 var camera_last_position: Vector2 = Vector2.ZERO
 var joystick_origin: Vector2 = Vector2.ZERO
+var dev_vertical: float = 0.0
+var current_stance: int = STANCE_STAND
+var player_collision: CollisionShape3D
+var joystick_base: ColorRect
+var joystick_knob: ColorRect
+var joystick_center: Vector2 = Vector2.ZERO
+var touch_root: Control
 var figure: Node3D
 var left_leg: MeshInstance3D
 var right_leg: MeshInstance3D
@@ -45,10 +55,10 @@ func _build_collision() -> void:
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.34
 	capsule.height = 1.8
-	var collision := CollisionShape3D.new()
-	collision.shape = capsule
-	collision.position.y = 0.9
-	add_child(collision)
+	player_collision = CollisionShape3D.new()
+	player_collision.shape = capsule
+	player_collision.position.y = 0.9
+	add_child(player_collision)
 
 func _material(color: Color, roughness: float = 0.84, metallic: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -184,53 +194,83 @@ func _make_button(parent: Control, label_text: String, size: Vector2, position: 
 
 func _build_mobile_hud() -> void:
 	var layer := CanvasLayer.new()
-	layer.name = "Mobile_Explorer_HUD"
+	layer.name = "PUBG_Mobile_HUD"
 	add_child(layer)
-	var root := Control.new()
-	root.name = "TouchControls"
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_PASS
-	layer.add_child(root)
+	touch_root = Control.new()
+	touch_root.name = "TouchControls"
+	touch_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	touch_root.mouse_filter = Control.MOUSE_FILTER_PASS
+	layer.add_child(touch_root)
+	var screen := get_viewport().get_visible_rect().size
 
-	var panel := PanelContainer.new()
-	panel.position = Vector2(16.0, 16.0)
-	panel.custom_minimum_size = Vector2(205.0, 0.0)
-	root.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
-	panel.add_child(column)
+	var top_panel := PanelContainer.new()
+	top_panel.position = Vector2(14.0, 12.0)
+	top_panel.custom_minimum_size = Vector2(190.0, 0.0)
+	touch_root.add_child(top_panel)
+	var top_col := VBoxContainer.new()
+	top_panel.add_child(top_col)
 	status_label = Label.new()
-	status_label.text = "ИССЛЕДОВАНИЕ"
-	column.add_child(status_label)
+	top_col.add_child(status_label)
 	fly_button = Button.new()
-	fly_button.text = "ПОЛЁТ DEV"
-	fly_button.custom_minimum_size = Vector2(185.0, 42.0)
+	fly_button.text = "DEV-ПОЛЁТ"
+	fly_button.custom_minimum_size = Vector2(180.0, 42.0)
 	fly_button.pressed.connect(_toggle_dev_flight)
-	column.add_child(fly_button)
-	var help := Label.new()
-	help.text = "Слева — движение\nСправа — обзор камеры"
-	column.add_child(help)
+	top_col.add_child(fly_button)
 
-	var viewport_size := get_viewport().get_visible_rect().size
-	var jump_button := _make_button(root, "ПРЫЖОК", Vector2(112.0, 58.0), Vector2(viewport_size.x - 142.0, viewport_size.y - 88.0))
-	jump_button.pressed.connect(_request_jump)
-	var sprint_button := _make_button(root, "БЕГ: ВЫКЛ", Vector2(112.0, 52.0), Vector2(viewport_size.x - 142.0, viewport_size.y - 154.0))
+	# Large translucent virtual joystick in the lower-left corner.
+	joystick_base = ColorRect.new()
+	joystick_base.color = Color(0.08, 0.10, 0.12, 0.48)
+	joystick_base.size = Vector2(150.0, 150.0)
+	joystick_base.position = Vector2(34.0, screen.y - 184.0)
+	joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_root.add_child(joystick_base)
+	joystick_knob = ColorRect.new()
+	joystick_knob.color = Color(0.72, 0.78, 0.75, 0.78)
+	joystick_knob.size = Vector2(66.0, 66.0)
+	joystick_knob.position = joystick_base.position + Vector2(42.0, 42.0)
+	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_root.add_child(joystick_knob)
+	joystick_center = joystick_base.position + joystick_base.size * 0.5
+
+	# Right-side action cluster, similar to a mobile battle royale layout.
+	_add_action_button("ПРЫЖОК", Vector2(104.0, 62.0), Vector2(screen.x - 132.0, screen.y - 92.0), _request_jump)
+	_add_action_button("ПРИСЕСТЬ", Vector2(104.0, 54.0), Vector2(screen.x - 248.0, screen.y - 74.0), _toggle_crouch)
+	_add_action_button("ЛЁЖА", Vector2(86.0, 48.0), Vector2(screen.x - 250.0, screen.y - 132.0), _toggle_prone)
+	var sprint_button := _make_button(touch_root, "БЕГ", Vector2(88.0, 48.0), Vector2(48.0, screen.y - 238.0))
 	sprint_button.pressed.connect(func() -> void:
 		sprint_enabled = not sprint_enabled
-		sprint_button.text = "БЕГ: ВКЛ" if sprint_enabled else "БЕГ: ВЫКЛ"
+		sprint_button.text = "БЕГ: ВКЛ" if sprint_enabled else "БЕГ"
 	)
-	var joystick_hint := Label.new()
-	joystick_hint.text = "◉"
-	joystick_hint.add_theme_font_size_override("font_size", 46)
-	joystick_hint.position = Vector2(52.0, viewport_size.y - 150.0)
-	joystick_hint.modulate = Color(1.0, 1.0, 1.0, 0.45)
-	root.add_child(joystick_hint)
+
+	# Dedicated vertical flight controls: visible only while DEV flight is active.
+	var up_button := _make_button(touch_root, "ВВЕРХ ▲", Vector2(104.0, 54.0), Vector2(screen.x - 132.0, screen.y - 224.0))
+	up_button.button_down.connect(func() -> void: dev_vertical = 1.0)
+	up_button.button_up.connect(func() -> void: dev_vertical = 0.0)
+	var down_button := _make_button(touch_root, "ВНИЗ ▼", Vector2(104.0, 54.0), Vector2(screen.x - 132.0, screen.y - 164.0))
+	down_button.button_down.connect(func() -> void: dev_vertical = -1.0)
+	down_button.button_up.connect(func() -> void: dev_vertical = 0.0)
+	up_button.visible = false
+	down_button.visible = false
+	up_button.name = "DevUpButton"
+	down_button.name = "DevDownButton"
+
+func _add_action_button(label_text: String, size: Vector2, position: Vector2, callback: Callable) -> Button:
+	var button := _make_button(touch_root, label_text, size, position)
+	button.pressed.connect(callback)
+	return button
 
 func _refresh_hud() -> void:
 	if status_label:
 		status_label.text = "DEV-ПОЛЁТ" if is_dev_flying else "ИССЛЕДОВАНИЕ ОСТРОВА"
 	if fly_button:
-		fly_button.text = "ВЫЙТИ ИЗ DEV-ПОЛЁТА" if is_dev_flying else "ПОЛЁТ DEV"
+		fly_button.text = "ВЫЙТИ ИЗ DEV-ПОЛЁТА" if is_dev_flying else "DEV-ПОЛЁТ"
+	if touch_root:
+		var up := touch_root.get_node_or_null("DevUpButton") as Control
+		var down := touch_root.get_node_or_null("DevDownButton") as Control
+		if up:
+			up.visible = is_dev_flying
+		if down:
+			down.visible = is_dev_flying
 
 func _request_jump() -> void:
 	jump_requested = true
@@ -259,6 +299,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				joystick_finger = touch.index
 				joystick_origin = touch.position
 				joystick_vector = Vector2.ZERO
+				_update_joystick_visual()
 			elif camera_finger == -1:
 				camera_finger = touch.index
 				camera_last_position = touch.position
@@ -266,6 +307,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if touch.index == joystick_finger:
 				joystick_finger = -1
 				joystick_vector = Vector2.ZERO
+				_update_joystick_visual()
 			if touch.index == camera_finger:
 				camera_finger = -1
 	elif event is InputEventScreenDrag:
@@ -273,10 +315,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if drag.index == joystick_finger:
 			var offset := drag.position - joystick_origin
 			joystick_vector = (offset / JOYSTICK_RADIUS).limit_length(1.0)
+			_update_joystick_visual()
 		elif drag.index == camera_finger:
 			var delta_touch := drag.position - camera_last_position
 			camera_last_position = drag.position
 			_rotate_camera(delta_touch * TOUCH_SENSITIVITY)
+
+func _update_joystick_visual() -> void:
+	if joystick_knob and joystick_base:
+		var knob_offset := joystick_vector * JOYSTICK_RADIUS
+		joystick_knob.position = joystick_center - joystick_knob.size * 0.5 + knob_offset
 
 func _rotate_camera(pointer_delta: Vector2) -> void:
 	camera_yaw -= pointer_delta.x
@@ -310,6 +358,10 @@ func _process_walking(delta: float) -> void:
 	var right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
 	var direction := (right * input_vector.x + forward * -input_vector.y).normalized()
 	var speed: float = RUN_SPEED if sprint_enabled or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
+	if current_stance == STANCE_CROUCH:
+		speed *= 0.55
+	elif current_stance == STANCE_PRONE:
+		speed *= 0.25
 	if direction.length() > 0.01:
 		velocity.x = direction.x * speed
 		velocity.z = direction.z * speed
@@ -323,7 +375,7 @@ func _process_flight(delta: float) -> void:
 	var input_vector := _movement_input()
 	var forward := -camera_pivot.global_transform.basis.z
 	var right := camera_pivot.global_transform.basis.x
-	var vertical: float = (1.0 if Input.is_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_key_pressed(KEY_Q) else 0.0)
+	var vertical: float = dev_vertical + (1.0 if Input.is_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_key_pressed(KEY_Q) else 0.0)
 	var direction := (right * input_vector.x + forward * -input_vector.y + Vector3.UP * vertical).normalized()
 	var speed: float = FLY_BOOST if sprint_enabled or Input.is_key_pressed(KEY_SHIFT) else FLY_SPEED
 	velocity = direction * speed
@@ -341,8 +393,33 @@ func _animate_figure() -> void:
 	left_arm.rotation.x = -swing * 0.7
 	right_arm.rotation.x = swing * 0.7
 
+
+func _toggle_crouch() -> void:
+	current_stance = STANCE_STAND if current_stance == STANCE_CROUCH else STANCE_CROUCH
+	_apply_stance()
+
+func _toggle_prone() -> void:
+	current_stance = STANCE_STAND if current_stance == STANCE_PRONE else STANCE_PRONE
+	_apply_stance()
+
+func _apply_stance() -> void:
+	var capsule := player_collision.shape as CapsuleShape3D
+	if current_stance == STANCE_STAND:
+		capsule.height = 1.8
+		player_collision.position.y = 0.9
+		figure.position.y = 0.0
+	elif current_stance == STANCE_CROUCH:
+		capsule.height = 1.25
+		player_collision.position.y = 0.625
+		figure.position.y = -0.35
+	else:
+		capsule.height = 0.65
+		player_collision.position.y = 0.325
+		figure.position.y = -0.85
+
 func _toggle_dev_flight() -> void:
 	is_dev_flying = not is_dev_flying
+	dev_vertical = 0.0
 	velocity = Vector3.ZERO
 	set_collision_layer(0 if is_dev_flying else 2)
 	set_collision_mask(0 if is_dev_flying else 1)

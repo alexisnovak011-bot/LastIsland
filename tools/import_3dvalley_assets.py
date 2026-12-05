@@ -153,6 +153,16 @@ def main() -> int:
         return 2
 
     DEST.mkdir(parents=True, exist_ok=True)
+    manifest_path = DEST / "ASSET_MANIFEST.json"
+    try:
+        previous_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous_manifest = {}
+    previous_assets = {
+        item.get("file"): item
+        for item in previous_manifest.get("assets", [])
+        if isinstance(item, dict)
+    }
     manifest = {
         "provider": "3D Valley",
         "license_policy": "CC0-1.0 only",
@@ -177,7 +187,9 @@ def main() -> int:
 
         asset = candidates[0]
         destination = DEST / f"{filename}.glb"
-        if not destination.exists() or destination.stat().st_size <= 1024:
+        existing_entry = previous_assets.get(destination.name, {})
+        existing_is_valid = destination.exists() and matches_role(filename, existing_entry)
+        if not existing_is_valid or destination.stat().st_size <= 1024:
             temporary = destination.with_suffix(".download.glb")
             try:
                 curl([
@@ -200,7 +212,7 @@ def main() -> int:
             downloaded += 1
             print(f"Скачано: {asset.get('name', query)} → {destination.name}")
         else:
-            print(f"Уже есть: {destination.name} (старый файл не перезаписывался)")
+            print(f"Уже есть подходящая модель: {destination.name}")
 
         manifest["assets"].append({
             "file": destination.name,
@@ -214,7 +226,6 @@ def main() -> int:
             "source": asset.get("source"),
         })
 
-    manifest_path = DEST / "ASSET_MANIFEST.json"
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",

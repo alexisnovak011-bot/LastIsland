@@ -493,7 +493,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     grass.use_custom_data = true
     grass.mesh = grass_mesh
     var grass_transforms: Array[Transform3D] = []
-    var grass_sample_count := 600 if quality_tier == 0 else (900 if quality_tier == 1 else 1200)
+    var grass_sample_count := 760 if quality_tier == 0 else (1080 if quality_tier == 1 else 1420)
     for i in range(grass_sample_count):
         var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
         var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
@@ -556,7 +556,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     bushes.transform_format = MultiMesh.TRANSFORM_3D
     bushes.mesh = bush_mesh
     var bush_transforms: Array[Transform3D] = []
-    var bush_attempts := 7 if quality_tier == 0 else (10 if quality_tier == 1 else 13)
+    var bush_attempts := 9 if quality_tier == 0 else (13 if quality_tier == 1 else 17)
     for i in range(bush_attempts):
         var bx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var bz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
@@ -585,7 +585,7 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
     ferns.transform_format = MultiMesh.TRANSFORM_3D
     ferns.mesh = fern_mesh
     var fern_transforms: Array[Transform3D] = []
-    var fern_attempts := 10 if quality_tier == 0 else (14 if quality_tier == 1 else 18)
+    var fern_attempts := 12 if quality_tier == 0 else (17 if quality_tier == 1 else 22)
     for i in range(fern_attempts):
         var fx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var fz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
@@ -607,6 +607,36 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         fern_instance.visibility_range_end = 62.0
         fern_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(fern_instance)
+
+    # Small wildflowers add scale and color to open meadows without filling the whole screen.
+    if chunk_season != "winter":
+        var flower_mesh := _build_wildflower_mesh(chunk_season)
+        var flowers := MultiMesh.new()
+        flowers.transform_format = MultiMesh.TRANSFORM_3D
+        flowers.mesh = flower_mesh
+        var flower_transforms: Array[Transform3D] = []
+        var flower_attempts := 6 if quality_tier == 0 else (9 if quality_tier == 1 else 12)
+        for i in range(flower_attempts):
+            var flx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+            var flz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+            var flwx := root.position.x + flx
+            var flwz := root.position.z + flz
+            var flh := height_at(flwx, flwz)
+            var flower_biome := BiomeCatalogScript.biome_at(flwx, flwz, flh, Vector2(flwx, flwz).length())
+            if flower_biome == "meadow":
+                var flower_scale := rng.randf_range(0.72, 1.28)
+                var flower_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * flower_scale)
+                flower_transforms.append(Transform3D(flower_basis, Vector3(flx, flh, flz)))
+        flowers.instance_count = flower_transforms.size()
+        for i in range(flower_transforms.size()):
+            flowers.set_instance_transform(i, flower_transforms[i])
+        if flowers.instance_count > 0:
+            var flower_instance := MultiMeshInstance3D.new()
+            flower_instance.name = "Wildflowers"
+            flower_instance.multimesh = flowers
+            flower_instance.visibility_range_end = 48.0
+            flower_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            root.add_child(flower_instance)
 
     _add_fallen_logs(root, rng)
 
@@ -788,6 +818,46 @@ func _build_fern_mesh() -> ArrayMesh:
         mesh.surface_set_material(0, material)
     return mesh
 
+func _build_wildflower_mesh(tree_season: String) -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var petal_color := Color(0.92, 0.82, 0.68)
+    match tree_season:
+        "spring": petal_color = Color(0.92, 0.72, 0.72)
+        "summer": petal_color = Color(0.88, 0.86, 0.66)
+        "autumn": petal_color = Color(0.82, 0.58, 0.24)
+    var stem_color := Color(0.16, 0.30, 0.10)
+    _add_tapered_segment(surface, Vector3.ZERO, Vector3(0.0, 0.34, 0.0), 0.018, 0.009, 5, stem_color, stem_color.lightened(0.12))
+    var flower_center := Vector3(0.0, 0.34, 0.0)
+    for petal in range(5):
+        var angle := TAU * float(petal) / 5.0
+        var direction := Vector3(cos(angle), 0.0, sin(angle))
+        var side := Vector3(-direction.z, 0.0, direction.x) * 0.075
+        var base := flower_center + direction * 0.025
+        var tip := flower_center + direction * 0.24 + Vector3(0.0, 0.035, 0.0)
+        _add_fern_triangle(surface, base, tip + side, tip - side, petal_color.lightened(float(petal % 2) * 0.06))
+        _add_fern_triangle(surface, base, tip - side, flower_center + direction * 0.11 + Vector3(0.0, 0.055, 0.0), petal_color.darkened(0.035))
+        var leaf_start := Vector3(0.0, 0.13 + float(petal % 2) * 0.06, 0.0)
+        if petal < 2:
+            var leaf_tip := leaf_start + direction * 0.16 + Vector3(0.0, 0.045, 0.0)
+            _add_fern_triangle(surface, leaf_start, leaf_tip, leaf_start + Vector3(-direction.z, 0.0, direction.x) * 0.045, stem_color.lightened(0.12))
+    var center_color := Color(0.88, 0.62, 0.12)
+    for petal in range(5):
+        var angle := TAU * float(petal) / 5.0
+        var p0 := flower_center + Vector3(cos(angle) * 0.055, 0.045, sin(angle) * 0.055)
+        var p1 := flower_center + Vector3(cos(angle + TAU / 5.0) * 0.055, 0.045, sin(angle + TAU / 5.0) * 0.055)
+        _add_fern_triangle(surface, flower_center + Vector3(0.0, 0.055, 0.0), p0, p1, center_color)
+    surface.generate_normals()
+    var material := StandardMaterial3D.new()
+    material.vertex_color_use_as_albedo = true
+    material.roughness = 0.92
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    surface.set_material(material)
+    var mesh := surface.commit()
+    if mesh.get_surface_count() > 0:
+        mesh.surface_set_material(0, material)
+    return mesh
+
 func _add_fern_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
     surface.set_color(color)
     surface.add_vertex(a)
@@ -863,11 +933,12 @@ func _build_bush_cluster_mesh() -> ArrayMesh:
 
 func _bush_ellipsoid_point(center: Vector3, radii: Vector3, latitude: float, longitude: float) -> Vector3:
     var horizontal := cos(latitude)
+    var irregularity := 1.0 + 0.045 * sin(longitude * 3.0 + latitude * 4.0) + 0.03 * cos(longitude * 5.0 - latitude * 2.0)
     return center + Vector3(
         cos(longitude) * horizontal * radii.x,
         sin(latitude) * radii.y,
         sin(longitude) * horizontal * radii.z
-    )
+    ) * irregularity
 
 # Deterministic hand-built boulder mesh: uneven rings create a broken natural silhouette.
 # One shared mesh is instanced by the chunk MultiMesh to keep draw calls low.
@@ -949,21 +1020,22 @@ void fragment() {
     surface.set_material(blade_material)
     var vertices := PackedVector3Array()
     var colors := PackedColorArray()
-    for blade in range(3):
-        var angle := float(blade) * PI / 3.0
+    for blade in range(5):
+        var angle := float(blade) * PI / 5.0
         var side := Vector3(-sin(angle), 0.0, cos(angle))
         var forward := Vector3(cos(angle), 0.0, sin(angle))
         var height := 0.72 + float(blade) * 0.075
-        var base_width := 0.075
-        var middle_width := 0.045
+        var base_width := 0.068 + float(blade % 2) * 0.012
+        var middle_width := 0.042 + float(blade % 3) * 0.004
         var base_left := -side * base_width
         var base_right := side * base_width
         var middle_center := forward * 0.055 + Vector3.UP * height * 0.58
         var middle_left := middle_center - side * middle_width
         var middle_right := middle_center + side * middle_width
         var tip := forward * 0.13 + Vector3.UP * height
-        var dark := base_color.darkened(0.22)
-        var light := base_color.lightened(0.18)
+        var blade_tint := base_color.lightened(float(blade % 3) * 0.035).darkened(float(blade % 2) * 0.025)
+        var dark := blade_tint.darkened(0.22)
+        var light := blade_tint.lightened(0.18)
         var blade_vertices := [
             Vector3(base_left.x, 0.0, base_left.z),
             Vector3(base_right.x, 0.0, base_right.z),
@@ -982,7 +1054,7 @@ void fragment() {
             elif vertex_index == 8:
                 colors.append(light)
             else:
-                colors.append(base_color)
+                colors.append(blade_tint)
     for i in range(vertices.size()):
         var blade_vertex := i % 9
         var blade_uv := Vector2.ZERO

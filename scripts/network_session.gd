@@ -156,7 +156,10 @@ func _validate_remote_state(peer_id: int, pos: Vector3, yaw: float) -> bool:
     if _last_remote_positions.has(peer_id):
         var previous_position: Vector3 = _last_remote_positions[peer_id]
         var previous_ms: int = int(_last_remote_state_ms.get(peer_id, now_ms))
-        var elapsed: float = clampf(float(now_ms - previous_ms) / 1000.0, 0.08, 0.75)
+        var raw_elapsed: float = float(now_ms - previous_ms) / 1000.0
+        if raw_elapsed < 0.025:
+            return false
+        var elapsed: float = clampf(raw_elapsed, 0.08, 0.75)
         # 8 m/s sprint allowance plus latency/dropout tolerance.
         var maximum_distance: float = 1.25 + 8.0 * elapsed
         if previous_position.distance_to(pos) > maximum_distance:

@@ -21,6 +21,8 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 
 	var markings := SurfaceTool.new()
 	markings.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tire_wear := SurfaceTool.new()
+	tire_wear.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shoulders := SurfaceTool.new()
 	shoulders.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var reflector_transforms: Array[Transform3D] = []
@@ -50,6 +52,9 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 			var t1 := float(i + 1) / float(shoulder_count)
 			var c0 := start.lerp(finish, t0)
 			var c1 := start.lerp(finish, t1)
+			# Subtle paired wheel-wear bands break up the perfectly uniform asphalt.
+			_add_marking_strip(tire_wear, terrain, c0, c1, side, -0.92, 0.19, Color(0.61, 0.63, 0.61))
+			_add_marking_strip(tire_wear, terrain, c0, c1, side, 0.92, 0.19, Color(0.61, 0.63, 0.61))
 			var noise_value := sin(float(i) * 1.71 + start.x * 0.13 + finish.y * 0.07)
 			var gravel := Color(0.35, 0.32, 0.26).lerp(Color(0.48, 0.43, 0.34), 0.5 + noise_value * 0.18)
 			_add_surface_strip(shoulders, terrain, c0, c1, side, ROAD_HALF_WIDTH + 0.04, SHOULDER_OUTER, gravel, SURFACE_LIFT - 0.025)
@@ -93,6 +98,7 @@ static func apply(world: Node3D, road_segments: Array[Dictionary], terrain: Node
 				reflector_transforms.append(Transform3D(Basis.IDENTITY, post_position))
 
 	_add_merged_mesh(detail_root, shoulders, "GravelRoadShoulders", Color(0.40, 0.36, 0.29), 0.98, true)
+	_add_merged_mesh(detail_root, tire_wear, "SubtleWheelWear", Color.WHITE, 0.99, true)
 	_add_merged_mesh(detail_root, markings, "WornRoadMarkings", Color.WHITE, 0.94, true)
 	_add_reflectors(detail_root, reflector_transforms)
 	print("[InfrastructureDetailPass] Enhanced road segments: ", valid_segments, "; delineators: ", reflector_transforms.size())

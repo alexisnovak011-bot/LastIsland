@@ -41,22 +41,37 @@ static func build_mesh(seed_value: int, kind: String, season: String = "summer")
         "summer": leaf_color = Color(0.16, 0.36, 0.13)
         "autumn": leaf_color = Color(0.62, 0.38, 0.12) if kind == "oak" else Color(0.76, 0.66, 0.28)
         "winter": leaf_color = Color(0.34, 0.31, 0.22)
-    var lobe_count := 10 if kind == "birch" else 12
-    for lobe in range(lobe_count):
-        var angle := TAU * float(lobe) / float(lobe_count)
-        var spread := rng.randf_range(1.0, 1.8) if kind == "birch" else rng.randf_range(1.4, 2.4)
-        var center := Vector3(cos(angle) * spread, rng.randf_range(8.2, 10.5), sin(angle) * spread)
-        var radius := Vector3(rng.randf_range(0.75, 1.15), rng.randf_range(1.1, 1.65), rng.randf_range(0.75, 1.15)) if kind == "birch" else Vector3(rng.randf_range(1.35, 1.9), rng.randf_range(1.0, 1.55), rng.randf_range(1.3, 1.85))
-        _add_ellipsoid(foliage, center, radius, leaf_color.lightened(rng.randf_range(-0.08, 0.10)))
-        # Smaller overlapping leaf masses break the smooth ball silhouette into
-        # irregular foliage clusters that catch light from several directions.
-        var detail_count := 3 if kind == "birch" else 4
-        for detail in range(detail_count):
-            var detail_angle := angle + TAU * float(detail) / float(detail_count) + rng.randf_range(-0.24, 0.24)
-            var detail_center := center + Vector3(cos(detail_angle) * radius.x * 0.48, rng.randf_range(-0.38, 0.38), sin(detail_angle) * radius.z * 0.48)
-            var detail_radius := Vector3(radius.x * 0.48, radius.y * 0.42, radius.z * 0.48)
-            _add_ellipsoid(foliage, detail_center, detail_radius, leaf_color.lightened(rng.randf_range(-0.12, 0.14)))
-    _add_ellipsoid(foliage, Vector3(0.0, 10.6 if kind == "birch" else 10.1, 0.0), Vector3(1.0, 1.6, 1.0) if kind == "birch" else Vector3(1.8, 1.65, 1.8), leaf_color)
+    var lobe_count := 14 if kind == "birch" else 16
+    if season != "winter":
+        for lobe in range(lobe_count):
+            var angle := TAU * float(lobe) / float(lobe_count)
+            var spread := rng.randf_range(1.0, 1.8) if kind == "birch" else rng.randf_range(1.4, 2.4)
+            var center := Vector3(cos(angle) * spread, rng.randf_range(8.2, 10.5), sin(angle) * spread)
+            var radius := Vector3(rng.randf_range(0.75, 1.15), rng.randf_range(1.1, 1.65), rng.randf_range(0.75, 1.15)) if kind == "birch" else Vector3(rng.randf_range(1.35, 1.9), rng.randf_range(1.0, 1.55), rng.randf_range(1.3, 1.85))
+            _add_ellipsoid(foliage, center, radius, leaf_color.lightened(rng.randf_range(-0.08, 0.10)))
+            # Smaller overlapping leaf masses break the smooth ball silhouette into
+            # irregular foliage clusters that catch light from several directions.
+            var detail_count := 4 if kind == "birch" else 5
+            for detail in range(detail_count):
+                var detail_angle := angle + TAU * float(detail) / float(detail_count) + rng.randf_range(-0.24, 0.24)
+                var detail_center := center + Vector3(cos(detail_angle) * radius.x * 0.48, rng.randf_range(-0.38, 0.38), sin(detail_angle) * radius.z * 0.48)
+                var detail_radius := Vector3(radius.x * 0.48, radius.y * 0.42, radius.z * 0.48)
+                _add_ellipsoid(foliage, detail_center, detail_radius, leaf_color.lightened(rng.randf_range(-0.12, 0.14)))
+        _add_ellipsoid(foliage, Vector3(0.0, 10.6 if kind == "birch" else 10.1, 0.0), Vector3(1.0, 1.6, 1.0) if kind == "birch" else Vector3(1.8, 1.65, 1.8), leaf_color)
+
+    else:
+        # Winter deciduous trees keep their branching silhouette but lose the leaf canopy.
+        for branch in range(14):
+            var angle := TAU * float(branch) / 14.0 + rng.randf_range(-0.18, 0.18)
+            var direction := Vector3(cos(angle), 0.0, sin(angle))
+            var branch_height := rng.randf_range(5.2, 8.4)
+            var branch_length := rng.randf_range(1.7, 2.8) if kind == "birch" else rng.randf_range(2.0, 3.2)
+            var branch_tip := Vector3(direction.x * branch_length, branch_height + rng.randf_range(1.0, 2.4), direction.z * branch_length)
+            for twig in range(3):
+                var twig_start := Vector3.ZERO.lerp(branch_tip, 0.48 + float(twig) * 0.16)
+                var twig_direction := Vector3(cos(angle + rng.randf_range(-0.72, 0.72)), rng.randf_range(0.35, 0.85), sin(angle + rng.randf_range(-0.72, 0.72))).normalized()
+                var twig_finish := twig_start + twig_direction * rng.randf_range(0.55, 1.05)
+                _add_tapered_segment(trunk, twig_start, twig_finish, 0.032, 0.006, 4, bark_light, bark_dark)
     trunk.generate_normals()
     foliage.generate_normals()
     var bark_material := StandardMaterial3D.new()
@@ -67,7 +82,8 @@ static func build_mesh(seed_value: int, kind: String, season: String = "summer")
     trunk.set_material(bark_material)
     foliage.set_material(leaf_material)
     trunk.commit(result)
-    foliage.commit(result)
+    if season != "winter":
+        foliage.commit(result)
     if result.get_surface_count() > 0:
         result.surface_set_material(0, bark_material)
     if result.get_surface_count() > 1:

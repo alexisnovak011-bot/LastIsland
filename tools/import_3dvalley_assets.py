@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.parse
@@ -138,11 +139,16 @@ ROLE_TERMS = {
 
 
 def matches_role(filename: str, asset: dict) -> bool:
+    """Match the asset's TITLE only; descriptions/tags can contain misleading context."""
     required_groups = ROLE_TERMS.get(filename, ())
-    metadata = " ".join(str(asset.get(key, "")) for key in (
-        "name", "description", "category", "tags", "keywords"
-    )).lower()
-    return all(any(term in metadata for term in group) for group in required_groups)
+    title = str(asset.get("name", "")).lower().replace("_", " ").replace("-", " ")
+    # Whole-word/phrase matching prevents e.g. "cabinet" matching "household"
+    # and avoids broad descriptions making a lamp look like a factory.
+    return all(
+        any(re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", title)
+            for term in group)
+        for group in required_groups
+    )
 
 
 

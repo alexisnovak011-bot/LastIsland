@@ -70,7 +70,10 @@ func _draw() -> void:
         poi_positions.append(Vector2(px, pz))
         var point := _world_to_map(Vector2(px, pz))
         if point.distance_to(map_center) <= map_draw_radius:
-            draw_line(map_center + pan_offset, point, Color(0.68, 0.63, 0.43, 0.34), maxf(1.0, 2.0 * zoom))
+            var poi_world := Vector2(px, pz)
+            var radial_direction := poi_world.normalized()
+            var road_end := poi_world - radial_direction * 48.0
+            draw_line(map_center + pan_offset, _world_to_map(road_end), Color(0.68, 0.63, 0.43, 0.34), maxf(1.0, 2.0 * zoom))
             draw_circle(point, 5.5, Color(0.88, 0.72, 0.34))
             draw_arc(point, 8.0, 0.0, TAU, 32, Color(0.95, 0.84, 0.54, 0.55), 1.0)
 

@@ -549,11 +549,8 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         root.add_child(fern_instance)
 
     # Small biome-aware rock groups add ground-level detail with one draw call per chunk.
-    var rock_mesh := SphereMesh.new()
-    rock_mesh.radius = 0.62
-    rock_mesh.height = 1.0
-    rock_mesh.radial_segments = 8
-    rock_mesh.rings = 4
+    # Faceted, asymmetrical stone silhouette replaces the generic sphere.
+    var rock_mesh := _build_rock_mesh(rng.randi())
     var rock_material := StandardMaterial3D.new()
     rock_material.roughness = 0.96
     rock_material.albedo_texture = load("res://assets/textures/pbr/concrete_albedo.png") as Texture2D
@@ -736,6 +733,38 @@ func _bush_ellipsoid_point(center: Vector3, radii: Vector3, latitude: float, lon
         sin(latitude) * radii.y,
         sin(longitude) * horizontal * radii.z
     )
+
+# Deterministic hand-built boulder mesh: uneven rings create a broken natural silhouette.
+# One shared mesh is instanced by the chunk MultiMesh to keep draw calls low.
+func _build_rock_mesh(mesh_seed: int) -> ArrayMesh:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = mesh_seed
+    var segments := 9
+    var top := Vector3(0.0, rng.randf_range(0.66, 0.88), 0.0)
+    var bottom := Vector3(0.0, rng.randf_range(-0.20, -0.08), 0.0)
+    var upper: Array[Vector3] = []
+    var lower: Array[Vector3] = []
+    for i in range(segments):
+        var angle := TAU * float(i) / float(segments)
+        var radius := rng.randf_range(0.76, 1.12)
+        upper.append(Vector3(cos(angle) * radius, rng.randf_range(0.18, 0.48), sin(angle) * radius))
+        var lower_radius := radius * rng.randf_range(0.72, 1.02)
+        lower.append(Vector3(cos(angle + 0.035) * lower_radius, rng.randf_range(-0.12, 0.12), sin(angle + 0.035) * lower_radius))
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in range(segments):
+        var next := (i + 1) % segments
+        _add_rock_triangle(surface, top, upper[i], upper[next])
+        _add_rock_triangle(surface, upper[i], lower[i], upper[next])
+        _add_rock_triangle(surface, upper[next], lower[i], lower[next])
+        _add_rock_triangle(surface, lower[i], bottom, lower[next])
+    surface.generate_normals()
+    return surface.commit()
+
+func _add_rock_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+    surface.add_vertex(a)
+    surface.add_vertex(b)
+    surface.add_vertex(c)
 
 # A single low-poly tuft contains three crossed, tapered blades. Each tuft is
 # one mesh and the whole field remains one MultiMesh draw call per chunk.

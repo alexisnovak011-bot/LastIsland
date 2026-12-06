@@ -1073,11 +1073,9 @@ func respawn_explorer() -> void:
 	streaming_busy = true
 	var target := _choose_random_spawn_position()
 	var center := _world_to_chunk(target)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var coord := center + Vector2i(dx, dz)
-			if _chunk_in_bounds(coord) and not loaded_chunks.has(coord):
-				await _create_terrain_chunk(coord)
+	# Only the destination chunk is required to respawn safely.
+	if not loaded_chunks.has(center):
+		await _create_terrain_chunk(center)
 	_ensure_spawn_collision(center)
 	if player_node.has_method("respawn_at"):
 		player_node.call("respawn_at", target)

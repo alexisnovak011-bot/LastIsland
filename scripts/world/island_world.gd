@@ -262,6 +262,7 @@ var tree_branch_material: StandardMaterial3D
 var grass_clump_mesh: ArrayMesh
 var grass_medium_mesh: ArrayMesh
 var grass_far_mesh: ArrayMesh
+var low_grass_carpet_mesh: ArrayMesh
 var grass_material: StandardMaterial3D
 
 func _build_tree_assets() -> void:
@@ -318,6 +319,37 @@ func _build_grass_assets() -> void:
 	grass_clump_mesh = _make_grass_clump(36)
 	grass_medium_mesh = _make_grass_clump(12)
 	grass_far_mesh = _make_grass_clump(4)
+	low_grass_carpet_mesh = _make_low_grass_carpet()
+
+func _make_low_grass_carpet() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 882731
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade_index in range(7):
+		var angle := rng.randf_range(0.0, TAU)
+		var radius := rng.randf_range(0.0, 0.16)
+		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		var height := rng.randf_range(0.13, 0.25)
+		var width := rng.randf_range(0.10, 0.17)
+		var lean := rng.randf_range(0.04, 0.13)
+		var side := Vector3(-sin(angle), 0.0, cos(angle)) * width
+		var tip := base + Vector3(cos(angle), 0.0, sin(angle)) * lean + Vector3.UP * height
+		var middle := base.lerp(tip, 0.58)
+		surface.set_color(Color(0.035, 0.145, 0.025))
+		surface.add_vertex(base - side)
+		surface.set_color(Color(0.085, 0.255, 0.035))
+		surface.add_vertex(middle - side * 0.48)
+		surface.set_color(Color(0.16, 0.37, 0.045))
+		surface.add_vertex(tip)
+		surface.set_color(Color(0.035, 0.145, 0.025))
+		surface.add_vertex(base + side)
+		surface.set_color(Color(0.16, 0.37, 0.045))
+		surface.add_vertex(tip)
+		surface.set_color(Color(0.085, 0.255, 0.035))
+		surface.add_vertex(middle + side * 0.48)
+	surface.generate_normals()
+	return surface.commit()
 
 func _make_grass_clump(blade_count: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
@@ -474,6 +506,42 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	grass_instance.multimesh = transforms
 	grass_instance.material_override = grass_material
 	chunk_root.add_child(grass_instance)
+
+	# Dense short ground cover fills green gaps between taller tufts.
+	var carpet_rng := RandomNumberGenerator.new()
+	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
+	var carpet_count := 8000 if lod_level == 0 else 4000
+	var carpet_side := int(ceil(sqrt(float(carpet_count))))
+	var carpet_cell := CHUNK_SIZE / float(carpet_side)
+	var carpet_positions := PackedVector3Array()
+	for i in range(carpet_count):
+		var gx := i % carpet_side
+		var gz := int(i / carpet_side)
+		var px := chunk_origin_x + (float(gx) + carpet_rng.randf_range(0.12, 0.88)) * carpet_cell
+		var pz := chunk_origin_z + (float(gz) + carpet_rng.randf_range(0.12, 0.88)) * carpet_cell
+		var ground_y := _terrain_surface_height(px, pz)
+		if _grass_position_is_valid(px, pz, ground_y):
+			carpet_positions.append(Vector3(px - chunk_origin_x, ground_y + 0.018, pz - chunk_origin_z))
+		if i % 1024 == 1023:
+			await get_tree().process_frame
+	if not carpet_positions.is_empty():
+		var carpet_multimesh := MultiMesh.new()
+		carpet_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		carpet_multimesh.mesh = low_grass_carpet_mesh
+		carpet_multimesh.instance_count = carpet_positions.size()
+		carpet_multimesh.custom_aabb = AABB(Vector3(-2.0, -100.0, -2.0), Vector3(CHUNK_SIZE + 4.0, 1200.0, CHUNK_SIZE + 4.0))
+		for i in range(carpet_positions.size()):
+			var yaw := carpet_rng.randf_range(0.0, TAU)
+			var size := carpet_rng.randf_range(0.82, 1.22)
+			var basis := Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size))
+			carpet_multimesh.set_instance_transform(i, Transform3D(basis, carpet_positions[i]))
+			if i % 2048 == 2047:
+				await get_tree().process_frame
+		var carpet_instance := MultiMeshInstance3D.new()
+		carpet_instance.name = "Dense_Low_Grass_Carpet_LOD%d" % lod_level
+		carpet_instance.multimesh = carpet_multimesh
+		carpet_instance.material_override = grass_material
+		chunk_root.add_child(carpet_instance)
 
 func _make_clustered_crown(seed_value: int, width: float, height: float, leaf_count: int) -> ArrayMesh:
 	# Низкополигональные отдельные листовые пластины с вариациями оттенка.

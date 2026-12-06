@@ -19,9 +19,10 @@ func _ready() -> void:
 	_build_lakes()
 	await _load_initial_chunks()
 	_spawn_explorer()
-	print("[LastIsland] PLAYER READY: nearby terrain and collision loaded")
-	# The road network remains a shared world-level mesh for now; terrain and
-	# collision are streamed independently around the player.
+	print("[LastIsland] PLAYER READY: spawn area collision loaded")
+	await _update_streamed_chunks(last_player_chunk)
+	print("[LastIsland] STREAM READY: nearby 7x7 terrain window loaded")
+	# Roads remain a shared non-physical world mesh in this first streaming pass.
 	await _build_roads()
 	print("[LastIsland] WORLD READY: terrain streaming active")
 

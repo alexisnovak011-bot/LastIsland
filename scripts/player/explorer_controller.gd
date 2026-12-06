@@ -33,6 +33,7 @@ var joystick_finger: int = -1
 var camera_finger: int = -1
 var camera_last_position: Vector2 = Vector2.ZERO
 var joystick_origin: Vector2 = Vector2.ZERO
+var joystick_home_center: Vector2 = Vector2.ZERO
 var joystick_max_radius: float = 68.0
 var dev_vertical: float = 0.0
 var current_stance: int = STANCE_STAND
@@ -52,6 +53,7 @@ var surface_grain: Texture2D
 
 func _ready() -> void:
 	name = "Player_Blonde_Soldier"
+	camera_yaw = rotation.y
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 	up_direction = Vector3.UP
 	floor_snap_length = 1.2
@@ -461,6 +463,7 @@ func _build_mobile_hud() -> void:
 	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(joystick_knob)
 	joystick_center = joystick_base.position + joystick_base.size * 0.5
+	joystick_home_center = joystick_center
 	joystick_origin = joystick_center
 	joystick_max_radius = (stick_size.x - joystick_knob.size.x) * 0.5
 	_update_joystick_visual()
@@ -529,20 +532,26 @@ func _input(event: InputEvent) -> void:
 		var touch := event as InputEventScreenTouch
 		var screen_size: Vector2 = get_viewport().get_visible_rect().size
 		if touch.pressed:
-			# New fixed-zone stick: it accepts only a touch close to the visible
-			# base, and captures one finger until release.
-			var base_radius: float = joystick_max_radius * 0.72
-			if joystick_finger == -1 and touch.position.x < screen_size.x * 0.43 and touch.position.y > screen_size.y * 0.48 and touch.position.distance_to(joystick_center) <= base_radius:
+			# Floating PUBG-style stick: the first left-thumb touch becomes the
+			# stick origin. It is not necessary to hit a tiny fixed activation
+			# circle, and the same finger owns the stick until it is released.
+			if joystick_finger == -1 and touch.position.x < screen_size.x * 0.48 and touch.position.y > screen_size.y * 0.52 and touch.position.y < screen_size.y * 0.98:
 				joystick_finger = touch.index
-				joystick_origin = joystick_center
-				_update_joystick_from_touch(touch.position)
-			elif camera_finger == -1 and touch.position.x > screen_size.x * 0.43 and touch.position.y < screen_size.y * 0.82:
+				joystick_origin = touch.position
+				joystick_center = touch.position
+				joystick_base.position = joystick_center - joystick_base.size * 0.5
+				joystick_vector = Vector2.ZERO
+				_update_joystick_visual()
+			elif camera_finger == -1 and touch.position.x > screen_size.x * 0.48 and touch.position.y < screen_size.y * 0.86:
 				camera_finger = touch.index
 				camera_last_position = touch.position
 		else:
 			if touch.index == joystick_finger:
 				joystick_finger = -1
 				joystick_vector = Vector2.ZERO
+				joystick_center = joystick_home_center
+				joystick_origin = joystick_home_center
+				joystick_base.position = joystick_home_center - joystick_base.size * 0.5
 				_update_joystick_visual()
 			if touch.index == camera_finger:
 				camera_finger = -1
@@ -556,14 +565,15 @@ func _input(event: InputEvent) -> void:
 			_rotate_camera(look_delta * TOUCH_SENSITIVITY)
 
 func _update_joystick_from_touch(touch_position: Vector2) -> void:
-	# Convert screen drag to movement axes: up=-Y (forward), down=+Y.
+	# Screen-space axes are consistent with keyboard: right=+X, down=+Y.
+	# Therefore up is negative Y and maps to forward movement in _process_walking.
 	var offset: Vector2 = touch_position - joystick_origin
 	var max_radius: float = maxf(joystick_max_radius, 1.0)
 	if offset.length() > max_radius:
 		offset = offset.normalized() * max_radius
-	var raw: Vector2 = Vector2(offset.x, offset.y) / max_radius
+	var raw: Vector2 = offset / max_radius
 	var magnitude: float = raw.length()
-	const DEAD_ZONE: float = 0.12
+	const DEAD_ZONE: float = 0.10
 	if magnitude <= DEAD_ZONE:
 		joystick_vector = Vector2.ZERO
 	else:
@@ -574,7 +584,7 @@ func _update_joystick_from_touch(touch_position: Vector2) -> void:
 func _update_joystick_visual() -> void:
 	if joystick_knob and joystick_base:
 		var knob_offset: Vector2 = joystick_vector * joystick_max_radius
-		joystick_knob.position = joystick_center - joystick_knob.size * 0.5 + knob_offset
+		joystick_knob.position = joystick_origin - joystick_knob.size * 0.5 + knob_offset
 
 func _rotate_camera(pointer_delta: Vector2) -> void:
 	camera_yaw -= pointer_delta.x
@@ -630,12 +640,13 @@ func _process_walking(delta: float) -> void:
 	rotation.y = rotate_toward(rotation.y, camera_yaw, TURN_SPEED * delta)
 	camera_pivot.rotation.y = wrapf(camera_yaw - rotation.y, -PI, PI)
 
-	# The left joystick is movement-only. Its axes are relative to the camera's
-	# world-facing direction; it never calculates or changes the body's rotation.
+	# Movement is camera-relative, exactly like a conventional third-person
+	# mobile shooter. The stick never writes to body yaw; the body follows the
+	# camera target smoothly above, while input only selects the travel direction.
 	var input_vector := _movement_input()
-	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
-	var camera_right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
-	var direction := camera_right * input_vector.x - camera_forward * input_vector.y
+	var facing_forward := Vector3(sin(rotation.y), 0.0, -cos(rotation.y))
+	var facing_right := Vector3(cos(rotation.y), 0.0, sin(rotation.y))
+	var direction := facing_right * input_vector.x - facing_forward * input_vector.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
 

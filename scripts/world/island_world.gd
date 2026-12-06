@@ -70,10 +70,12 @@ func _build_ocean() -> void:
 
 const CHUNK_SIZE: float = 256.0
 const CHUNKS_PER_AXIS: int = 16
-const STREAM_RADIUS: int = 2
-const FOLIAGE_RADIUS: int = 2
+const STREAM_RADIUS: int = 1
+const FOLIAGE_RADIUS: int = 1
 const GRASS_RADIUS: int = STREAM_RADIUS
 const STREAM_UPDATE_INTERVAL: float = 0.45
+const CHUNK_LOAD_PAUSE: float = 0.12
+const CHUNK_UNLOAD_FADE: float = 0.65
 const CHUNK_CELLS: int = 32
 const COLLISION_STEP: int = 1
 
@@ -124,26 +126,7 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 
 	var target_center := center
 	while true:
-		# First unload everything outside the unchanged streaming radius.
-		# This prevents old and new areas from accumulating during movement.
-		var wanted: Dictionary = {}
-		for dz in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
-			for dx in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
-				var coord := target_center + Vector2i(dx, dz)
-				if _chunk_in_bounds(coord):
-					wanted[coord] = true
-
-		for key in loaded_chunks.keys():
-			var old_coord: Vector2i = key
-			if not wanted.has(old_coord):
-				var old_chunk: Node3D = loaded_chunks[old_coord]
-				if is_instance_valid(old_chunk):
-					old_chunk.queue_free()
-				loaded_chunks.erase(old_coord)
-
-		# Build the new area in concentric rings: closest chunks first.
-		# _create_terrain_chunk yields to the frame loop while building,
-		# so movement and rendering can continue between chunks.
+		# Load the nearest missing chunks first. The active radius stays 1 (3x3).
 		var player_moved_during_load := false
 		for distance in range(STREAM_RADIUS + 1):
 			for dz in range(-distance, distance + 1):
@@ -154,9 +137,8 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 					if not _chunk_in_bounds(coord) or loaded_chunks.has(coord):
 						continue
 					await _create_terrain_chunk(coord)
-
-					# If the player crossed into another chunk during generation,
-					# stop this batch and immediately retarget the streaming window.
+					# Small pause spreads chunk creation over time on mobile devices.
+					await get_tree().create_timer(CHUNK_LOAD_PAUSE).timeout
 					if is_instance_valid(player_node):
 						var actual_center := _world_to_chunk(player_node.global_position)
 						if actual_center != target_center:
@@ -167,17 +149,47 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 					break
 			if player_moved_during_load:
 				break
+		if player_moved_during_load:
+			continue
 
-		if not player_moved_during_load:
-			break
+		# Retire chunks outside the new window one at a time, with a visual fade.
+		# Re-check the player's position during each fade so a needed chunk is
+		# restored instead of being removed if the player turns back.
+		var unload_list: Array[Vector2i] = []
+		for key in loaded_chunks.keys():
+			var old_coord: Vector2i = key
+			var old_distance := maxi(abs(old_coord.x - target_center.x), abs(old_coord.y - target_center.y))
+			if old_distance > STREAM_RADIUS:
+				unload_list.append(old_coord)
 
-	# Keep collision only in the immediate 3x3 safety area.
+		for old_coord in unload_list:
+			if not loaded_chunks.has(old_coord):
+				continue
+			if is_instance_valid(player_node):
+				target_center = _world_to_chunk(player_node.global_position)
+			var current_distance := maxi(abs(old_coord.x - target_center.x), abs(old_coord.y - target_center.y))
+			if current_distance <= STREAM_RADIUS:
+				continue
+			var old_chunk: Node3D = loaded_chunks[old_coord]
+			var was_unloaded: bool = await _fade_and_unload_chunk(old_coord, old_chunk)
+			if was_unloaded:
+				loaded_chunks.erase(old_coord)
+			elif is_instance_valid(player_node):
+				target_center = _world_to_chunk(player_node.global_position)
+				player_moved_during_load = true
+				break
+
+		if player_moved_during_load:
+			continue
+		break
+
+	# Keep collision only in the immediate 3x3 active area.
 	for key in loaded_chunks.keys():
 		var coord: Vector2i = key
 		var chunk_node: Node3D = loaded_chunks[coord]
 		if not is_instance_valid(chunk_node):
 			continue
-		var needs_collision: bool = maxi(abs(coord.x - target_center.x), abs(coord.y - target_center.y)) <= 1
+		var needs_collision: bool = maxi(abs(coord.x - target_center.x), abs(coord.y - target_center.y)) <= STREAM_RADIUS
 		var has_collision: bool = chunk_node.has_node("TerrainCollision")
 		if needs_collision and not has_collision:
 			_add_chunk_collision(chunk_node, coord)
@@ -187,6 +199,39 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 	last_player_chunk = target_center
 	streaming_busy = false
 	call_deferred("_update_chunk_foliage", target_center)
+
+func _fade_and_unload_chunk(coord: Vector2i, chunk_root: Node3D) -> bool:
+	if not is_instance_valid(chunk_root):
+		return true
+	# Remove physics first; visual geometry remains during the short fade.
+	var collision := chunk_root.get_node_or_null("TerrainCollision")
+	if collision != null:
+		collision.queue_free()
+
+	var started_at := Time.get_ticks_msec()
+	var duration_ms := int(CHUNK_UNLOAD_FADE * 1000.0)
+	while true:
+		if is_instance_valid(player_node):
+			var current_center := _world_to_chunk(player_node.global_position)
+			var distance := maxi(abs(coord.x - current_center.x), abs(coord.y - current_center.y))
+			if distance <= STREAM_RADIUS:
+				_set_chunk_transparency(chunk_root, 0.0)
+				return false
+		var elapsed_ms := Time.get_ticks_msec() - started_at
+		var fade_amount := clampf(float(elapsed_ms) / float(duration_ms), 0.0, 1.0)
+		_set_chunk_transparency(chunk_root, fade_amount)
+		if elapsed_ms >= duration_ms:
+			break
+		await get_tree().process_frame
+
+	chunk_root.queue_free()
+	return true
+
+func _set_chunk_transparency(node: Node, amount: float) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).transparency = amount
+	for child in node.get_children():
+		_set_chunk_transparency(child, amount)
 
 func _update_chunk_foliage(center: Vector2i) -> void:
 	if foliage_busy:
@@ -243,7 +288,7 @@ func _create_terrain_chunk(coord: Vector2i) -> void:
 			var height: float = _calculate_height_at(wx, wz)
 			surface.set_color(_terrain_color(wx, wz, height))
 			surface.add_vertex(Vector3(float(x) * cell_size, height, float(z) * cell_size))
-		if z % 16 == 15:
+		if z % 4 == 3:
 			await get_tree().process_frame
 	for z in range(CHUNK_CELLS):
 		for x in range(CHUNK_CELLS):

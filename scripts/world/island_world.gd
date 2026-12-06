@@ -17,6 +17,7 @@ func _ready() -> void:
 	_build_terrain()
 	_build_lakes()
 	_build_rivers()
+	_build_roads()
 	_build_forest_sample()
 	_spawn_explorer()
 
@@ -421,3 +422,125 @@ func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -
 func _smooth01(value: float) -> float:
 	var t: float = clampf(value, 0.0, 1.0)
 	return t * t * (3.0 - 2.0 * t)
+
+
+func _build_roads() -> void:
+	# Four connected road corridors reproduce the reference island layout:
+	# a west-to-east trunk, a northern alpine pass, a southern loop and
+	# a central mountain connector. Settlements are intentionally omitted.
+	_build_road("Road_West_East", [
+		Vector2(-3000.0, -800.0), Vector2(-2700.0, -250.0),
+		Vector2(-2450.0, 350.0), Vector2(-2500.0, 950.0),
+		Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1750.0),
+		Vector2(-1100.0, 1600.0), Vector2(-550.0, 1100.0),
+		Vector2(0.0, 750.0), Vector2(650.0, 500.0),
+		Vector2(1250.0, 350.0), Vector2(1850.0, 550.0),
+		Vector2(2400.0, 850.0), Vector2(2850.0, 500.0),
+		Vector2(3000.0, -100.0)
+	], 13.0)
+
+	_build_road("Road_Northern_Alpine_Pass", [
+		Vector2(-2700.0, -900.0), Vector2(-2500.0, -1500.0),
+		Vector2(-2100.0, -2050.0), Vector2(-1450.0, -2350.0),
+		Vector2(-700.0, -2550.0), Vector2(100.0, -2650.0),
+		Vector2(900.0, -2500.0), Vector2(1650.0, -2200.0),
+		Vector2(2300.0, -1800.0), Vector2(2750.0, -1250.0)
+	], 12.0)
+
+	_build_road("Road_Southern_Coastal_Loop", [
+		Vector2(-2500.0, 900.0), Vector2(-2800.0, 1500.0),
+		Vector2(-2300.0, 2100.0), Vector2(-1600.0, 2500.0),
+		Vector2(-800.0, 2750.0), Vector2(0.0, 2850.0),
+		Vector2(800.0, 2750.0), Vector2(1600.0, 2450.0),
+		Vector2(2300.0, 2050.0), Vector2(2700.0, 1500.0),
+		Vector2(2500.0, 900.0)
+	], 11.5)
+
+	_build_road("Road_Central_Mountain_Connector", [
+		Vector2(-1800.0, 1600.0), Vector2(-1450.0, 900.0),
+		Vector2(-1050.0, 250.0), Vector2(-650.0, -350.0),
+		Vector2(-100.0, -850.0), Vector2(500.0, -1200.0),
+		Vector2(1100.0, -1300.0), Vector2(1700.0, -950.0),
+		Vector2(2200.0, -400.0), Vector2(2600.0, 250.0)
+	], 10.5)
+
+func _build_road(road_name: String, control_points: Array[Vector2], road_width: float) -> void:
+	if control_points.size() < 2:
+		return
+
+	var samples: Array[Vector2] = []
+	const CURVE_STEPS: int = 12
+	for segment in range(control_points.size() - 1):
+		var p0: Vector2 = control_points[maxi(segment - 1, 0)]
+		var p1: Vector2 = control_points[segment]
+		var p2: Vector2 = control_points[segment + 1]
+		var p3: Vector2 = control_points[mini(segment + 2, control_points.size() - 1)]
+		for step in range(CURVE_STEPS):
+			var t: float = float(step) / float(CURVE_STEPS)
+			samples.append(_catmull_rom(p0, p1, p2, p3, t))
+	samples.append(control_points[control_points.size() - 1])
+
+	var road_tool := SurfaceTool.new()
+	road_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shoulder_width: float = road_width * 0.5 + 3.0
+	var asphalt_half: float = road_width * 0.5
+	var shoulder_color := Color(0.25, 0.245, 0.22)
+	var asphalt_color := Color(0.105, 0.115, 0.12)
+
+	for i in range(samples.size()):
+		var previous: Vector2 = samples[maxi(i - 1, 0)]
+		var next_point: Vector2 = samples[mini(i + 1, samples.size() - 1)]
+		var tangent: Vector2 = (next_point - previous).normalized()
+		if tangent.length_squared() < 0.001:
+			tangent = Vector2.RIGHT
+		var side := Vector2(-tangent.y, tangent.x)
+		var center: Vector2 = samples[i]
+		var road_y: float = _height_at(center.x, center.y) + 0.9
+
+		var cross_section: Array[Vector2] = [
+			center + side * shoulder_width,
+			center + side * asphalt_half,
+			center - side * asphalt_half,
+			center - side * shoulder_width
+		]
+		for edge_index in range(cross_section.size()):
+			var point: Vector2 = cross_section[edge_index]
+			road_tool.set_color(shoulder_color if edge_index == 0 or edge_index == 3 else asphalt_color)
+			road_tool.add_vertex(Vector3(point.x, _height_at(point.x, point.y) + 0.9, point.y))
+
+	for i in range(samples.size() - 1):
+		var a: int = i * 4
+		var b: int = (i + 1) * 4
+		for strip in range(3):
+			var v0: int = a + strip
+			var v1: int = v0 + 1
+			var v2: int = b + strip
+			var v3: int = v2 + 1
+			road_tool.add_index(v0)
+			road_tool.add_index(v2)
+			road_tool.add_index(v1)
+			road_tool.add_index(v1)
+			road_tool.add_index(v2)
+			road_tool.add_index(v3)
+
+	road_tool.generate_normals()
+	var road_mesh: ArrayMesh = road_tool.commit()
+	var road_instance := MeshInstance3D.new()
+	road_instance.name = road_name
+	road_instance.mesh = road_mesh
+	var road_material := StandardMaterial3D.new()
+	road_material.vertex_color_use_as_albedo = true
+	road_material.roughness = 0.96
+	road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	road_instance.material_override = road_material
+	add_child(road_instance)
+
+func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
+	var t2: float = t * t
+	var t3: float = t2 * t
+	return 0.5 * (
+		(2.0 * p1)
+		+ (-p0 + p2) * t
+		+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+		+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+	)

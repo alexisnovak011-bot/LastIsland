@@ -127,11 +127,19 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 	# Unload only after replacement chunks have been created, preventing holes.
 	for key in loaded_chunks.keys():
 		var coord: Vector2i = key
+		var chunk_node: Node3D = loaded_chunks[coord]
 		if not wanted.has(coord):
-			var chunk_node: Node3D = loaded_chunks[coord]
 			if is_instance_valid(chunk_node):
 				chunk_node.queue_free()
 			loaded_chunks.erase(coord)
+			continue
+		if is_instance_valid(chunk_node):
+			var needs_collision: bool = maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
+			var has_collision: bool = chunk_node.has_node("TerrainCollision")
+			if needs_collision and not has_collision:
+				_add_chunk_collision(chunk_node, coord)
+			elif not needs_collision and has_collision:
+				chunk_node.get_node("TerrainCollision").queue_free()
 	streaming_busy = false
 
 func _create_terrain_chunk(coord: Vector2i) -> void:
@@ -177,43 +185,10 @@ func _create_terrain_chunk(coord: Vector2i) -> void:
 	terrain_instance.material_override = terrain_material if terrain_material else _make_terrain_material()
 	chunk_root.add_child(terrain_instance)
 
-	# Only nearby chunks receive collision. Distant terrain is visual only.
 	var center := _world_to_chunk(player_node.global_position) if is_instance_valid(player_node) else coord
 	var collision_enabled: bool = maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
 	if collision_enabled:
-		var collision_surface := SurfaceTool.new()
-		collision_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var collision_cells: int = int(float(CHUNK_CELLS) / float(COLLISION_STEP))
-		var collision_spacing: float = cell_size * float(COLLISION_STEP)
-		for z in range(collision_cells + 1):
-			for x in range(collision_cells + 1):
-				var wx: float = chunk_origin_x + float(x) * collision_spacing
-				var wz: float = chunk_origin_z + float(z) * collision_spacing
-				var height: float = _calculate_height_at(wx, wz)
-				collision_surface.add_vertex(Vector3(float(x) * collision_spacing, height, float(z) * collision_spacing))
-		for z in range(collision_cells):
-			for x in range(collision_cells):
-				var a: int = z * (collision_cells + 1) + x
-				var b: int = a + 1
-				var d: int = a + collision_cells + 1
-				var e: int = d + 1
-				collision_surface.add_index(a)
-				collision_surface.add_index(d)
-				collision_surface.add_index(b)
-				collision_surface.add_index(b)
-				collision_surface.add_index(d)
-				collision_surface.add_index(e)
-		var collision_mesh: ArrayMesh = collision_surface.commit()
-		var body := StaticBody3D.new()
-		body.name = "TerrainCollision"
-		body.collision_layer = 1
-		body.collision_mask = 1
-		var shape := CollisionShape3D.new()
-		var trimesh: ConcavePolygonShape3D = collision_mesh.create_trimesh_shape()
-		trimesh.backface_collision = true
-		shape.shape = trimesh
-		body.add_child(shape)
-		chunk_root.add_child(body)
+		_add_chunk_collision(chunk_root, coord)
 
 	add_child(chunk_root)
 	loaded_chunks[coord] = chunk_root
@@ -227,6 +202,46 @@ func _make_terrain_material() -> StandardMaterial3D:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	terrain_material = material
 	return material
+
+func _add_chunk_collision(chunk_root: Node3D, coord: Vector2i) -> void:
+	if chunk_root.has_node("TerrainCollision"):
+		return
+	var chunk_origin_x: float = -HALF_WORLD + float(coord.x) * CHUNK_SIZE
+	var chunk_origin_z: float = -HALF_WORLD + float(coord.y) * CHUNK_SIZE
+	var cell_size: float = CHUNK_SIZE / float(CHUNK_CELLS)
+	var collision_cells: int = int(float(CHUNK_CELLS) / float(COLLISION_STEP))
+	var collision_spacing: float = cell_size * float(COLLISION_STEP)
+	var collision_surface := SurfaceTool.new()
+	collision_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in range(collision_cells + 1):
+		for x in range(collision_cells + 1):
+			var wx: float = chunk_origin_x + float(x) * collision_spacing
+			var wz: float = chunk_origin_z + float(z) * collision_spacing
+			var height: float = _calculate_height_at(wx, wz)
+			collision_surface.add_vertex(Vector3(float(x) * collision_spacing, height, float(z) * collision_spacing))
+	for z in range(collision_cells):
+		for x in range(collision_cells):
+			var a: int = z * (collision_cells + 1) + x
+			var b: int = a + 1
+			var d: int = a + collision_cells + 1
+			var e: int = d + 1
+			collision_surface.add_index(a)
+			collision_surface.add_index(d)
+			collision_surface.add_index(b)
+			collision_surface.add_index(b)
+			collision_surface.add_index(d)
+			collision_surface.add_index(e)
+	var collision_mesh: ArrayMesh = collision_surface.commit()
+	var body := StaticBody3D.new()
+	body.name = "TerrainCollision"
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var trimesh: ConcavePolygonShape3D = collision_mesh.create_trimesh_shape()
+	trimesh.backface_collision = true
+	shape.shape = trimesh
+	body.add_child(shape)
+	chunk_root.add_child(body)
 
 func _grid_point(x: int, z: int) -> Vector2:
 	var step := WORLD_SIZE / float(GRID_CELLS)

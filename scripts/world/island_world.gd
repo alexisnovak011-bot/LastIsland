@@ -255,7 +255,7 @@ func _make_clustered_crown(seed_value: int, width: float, height: float) -> Arra
 	rng.seed = seed_value
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf_count := 1250
+	var leaf_count := 1700
 	for leaf_index in range(leaf_count):
 		var y := rng.randf_range(-0.88, 0.88)
 		var angle := rng.randf_range(0.0, TAU)
@@ -424,13 +424,13 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i) -> void:
 		_add_tree_multimesh(chunk_root, "Tree_Trunks", tree_trunk_mesh, trunk_positions, trunk_scales, 3.6, tree_trunk_material, Vector3(1.0, 1.0, 1.0))
 	if not snow_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Snow_Tree_Branches", tree_branch_mesh, snow_positions, snow_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
-		_add_tree_multimesh(chunk_root, "Snow_Tree_Crowns", tree_snow_crown_mesh, snow_positions, snow_scales, 7.6, tree_snow_material, Vector3(3.2, 3.0, 3.2))
+		_add_tree_multimesh(chunk_root, "Snow_Tree_Crowns", tree_snow_crown_mesh, snow_positions, snow_scales, 5.2, tree_snow_material, Vector3(3.2, 4.4, 3.2))
 	if not green_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Summer_Tree_Branches", tree_branch_mesh, green_positions, green_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
-		_add_tree_multimesh(chunk_root, "Summer_Tree_Crowns", tree_green_crown_mesh, green_positions, green_scales, 7.6, tree_green_material, Vector3(3.3, 3.2, 3.3))
+		_add_tree_multimesh(chunk_root, "Summer_Tree_Crowns", tree_green_crown_mesh, green_positions, green_scales, 5.2, tree_green_material, Vector3(3.3, 4.5, 3.3))
 	if not autumn_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Autumn_Tree_Branches", tree_branch_mesh, autumn_positions, autumn_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
-		_add_tree_multimesh(chunk_root, "Autumn_Tree_Crowns", tree_autumn_crown_mesh, autumn_positions, autumn_scales, 7.6, tree_autumn_material, Vector3(3.2, 3.1, 3.2))
+		_add_tree_multimesh(chunk_root, "Autumn_Tree_Crowns", tree_autumn_crown_mesh, autumn_positions, autumn_scales, 5.2, tree_autumn_material, Vector3(3.2, 4.4, 3.2))
 	if not bare_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Bare_Tree_Branches", tree_bare_branch_mesh, bare_positions, bare_scales, 3.6, tree_bare_material, Vector3(1.0, 1.0, 1.0))
 

@@ -444,8 +444,18 @@ func _add_tree_multimesh(parent: Node3D, node_name: String, mesh: Mesh, position
 	for i in range(positions.size()):
 		var tree_scale := scales[i]
 		var yaw := float(i) * 2.399963
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(shape_scale.x * tree_scale, shape_scale.y * tree_scale, shape_scale.z * tree_scale))
-		multi.set_instance_transform(i, Transform3D(basis, positions[i] + Vector3(0.0, y_offset * tree_scale, 0.0)))
+		# Double the complete tree silhouette around its ground contact:
+		# trunk, branches and crowns all grow together without sinking into terrain.
+		var size_multiplier: float = 2.0
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(
+			shape_scale.x * tree_scale * size_multiplier,
+			shape_scale.y * tree_scale * size_multiplier,
+			shape_scale.z * tree_scale * size_multiplier
+		))
+		multi.set_instance_transform(i, Transform3D(
+			basis,
+			positions[i] + Vector3(0.0, y_offset * tree_scale * size_multiplier, 0.0)
+		))
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
 	instance.multimesh = multi

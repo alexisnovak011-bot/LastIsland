@@ -10,13 +10,17 @@ const SEA_LEVEL: float = 0.0
 
 var terrain_mesh: ArrayMesh
 var terrain_material: StandardMaterial3D
+var terrain_heights: PackedFloat32Array
 
 func _ready() -> void:
 	_build_environment()
 	_build_ocean()
-	_build_terrain()
+	await _build_terrain()
+	await get_tree().process_frame
 	_build_lakes()
-	_build_roads()
+	await get_tree().process_frame
+	await _build_roads()
+	await get_tree().process_frame
 	_build_forest_sample()
 	_spawn_explorer()
 
@@ -42,7 +46,7 @@ func _build_environment() -> void:
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
 	sun.light_energy = 1.25
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not OS.has_feature("mobile")
 	add_child(sun)
 
 func _build_ocean() -> void:
@@ -64,10 +68,16 @@ func _build_terrain() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var map_size: int = GRID_CELLS + 1
+	# Cache the procedural heightfield once; rendering, collision and roads reuse it.
+	terrain_heights.resize(map_size * map_size)
 	for z in range(map_size):
 		for x in range(map_size):
 			var p := _grid_point(x, z)
-			var h := _height_at(p.x, p.y)
+			terrain_heights[z * map_size + x] = _calculate_height_at(p.x, p.y)
+	for z in range(map_size):
+		for x in range(map_size):
+			var p := _grid_point(x, z)
+			var h: float = terrain_heights[z * map_size + x]
 			st.set_color(_terrain_color(p.x, p.y, h))
 			st.add_vertex(Vector3(p.x, h, p.y))
 	for z in range(GRID_CELLS):
@@ -100,7 +110,7 @@ func _build_terrain() -> void:
 	# Chunked static triangle collision. Each small collider is built from
 	# exactly the same height function as the visible terrain. This avoids
 	# large-world heightmap scaling/precision edge cases on mobile physics.
-	_build_terrain_collision_chunks()
+	await _build_terrain_collision_chunks()
 
 	# Emergency catch floor far below the island; not used as walkable ground.
 	var safety_body := StaticBody3D.new()
@@ -117,8 +127,10 @@ func _build_terrain() -> void:
 
 func _build_terrain_collision_chunks() -> void:
 	var chunks_per_axis: int = 8
-	var cells_per_chunk: int = GRID_CELLS / chunks_per_axis
+	var cells_per_chunk: int = int(float(GRID_CELLS) / float(chunks_per_axis))
 	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
+	var map_size: int = GRID_CELLS + 1
+	var chunk_counter: int = 0
 	for chunk_z in range(chunks_per_axis):
 		for chunk_x in range(chunks_per_axis):
 			var origin_x: float = -HALF_WORLD + float(chunk_x * cells_per_chunk) * cell_size
@@ -129,7 +141,10 @@ func _build_terrain_collision_chunks() -> void:
 				for local_x in range(cells_per_chunk + 1):
 					var world_x: float = origin_x + float(local_x) * cell_size
 					var world_z: float = origin_z + float(local_z) * cell_size
-					tool.add_vertex(Vector3(world_x - origin_x, _height_at(world_x, world_z), world_z - origin_z))
+					var global_x: int = chunk_x * cells_per_chunk + local_x
+					var global_z: int = chunk_z * cells_per_chunk + local_z
+					var cached_height: float = terrain_heights[global_z * map_size + global_x]
+					tool.add_vertex(Vector3(world_x - origin_x, cached_height, world_z - origin_z))
 			for local_z in range(cells_per_chunk):
 				for local_x in range(cells_per_chunk):
 					var row: int = cells_per_chunk + 1
@@ -143,7 +158,7 @@ func _build_terrain_collision_chunks() -> void:
 					tool.add_index(v1)
 					tool.add_index(v2)
 					tool.add_index(v3)
-			tool.generate_normals()
+			# Physics collision does not use render normals; skip the extra normal pass.
 			var chunk_mesh: ArrayMesh = tool.commit()
 			var chunk_body := StaticBody3D.new()
 			chunk_body.name = "TerrainCollision_%02d_%02d" % [chunk_x, chunk_z]
@@ -158,6 +173,9 @@ func _build_terrain_collision_chunks() -> void:
 			chunk_shape.shape = terrain_collision
 			chunk_body.add_child(chunk_shape)
 			add_child(chunk_body)
+			chunk_counter += 1
+			if chunk_counter % 4 == 0:
+				await get_tree().process_frame
 
 func _grid_point(x: int, z: int) -> Vector2:
 	var step := WORLD_SIZE / float(GRID_CELLS)
@@ -198,7 +216,7 @@ func _island_edge(nx: float, nz: float) -> float:
 	var radial_distance := sqrt(pow(nx / x_scale, 2.0) + pow(nz / z_scale, 2.0))
 	return radial_distance - radius
 
-func _height_at(x: float, z: float) -> float:
+func _calculate_height_at(x: float, z: float) -> float:
 	var nx := x / HALF_WORLD
 	var nz := z / HALF_WORLD
 	var edge := _island_edge(nx, nz)
@@ -228,6 +246,23 @@ func _height_at(x: float, z: float) -> float:
 	var interior := 58.0 + broad_hills + fine_relief + mountains + west_hills + southeast_uplift - lake_basins
 	var terrain_height: float = lerp(coast_drop, interior, land_mask)
 	return terrain_height
+
+func _height_at(x: float, z: float) -> float:
+	if terrain_heights.size() != (GRID_CELLS + 1) * (GRID_CELLS + 1):
+		return _calculate_height_at(x, z)
+	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
+	var grid_x: float = clampf((x + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
+	var grid_z: float = clampf((z + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
+	var ix: int = mini(int(floor(grid_x)), GRID_CELLS - 1)
+	var iz: int = mini(int(floor(grid_z)), GRID_CELLS - 1)
+	var u: float = grid_x - float(ix)
+	var v: float = grid_z - float(iz)
+	var row: int = GRID_CELLS + 1
+	var h00: float = terrain_heights[iz * row + ix]
+	var h10: float = terrain_heights[iz * row + ix + 1]
+	var h01: float = terrain_heights[(iz + 1) * row + ix]
+	var h11: float = terrain_heights[(iz + 1) * row + ix + 1]
+	return lerpf(lerpf(h00, h10, u), lerpf(h01, h11, u), v)
 
 func _terrain_color(x: float, z: float, height: float) -> Color:
 	var nx := x / HALF_WORLD
@@ -336,9 +371,9 @@ func _build_forest_sample() -> void:
 		var pos: Vector3 = positions[i]
 		var scale_value: float = scales[i]
 		var yaw := rng.randf_range(0.0, TAU)
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value)
-		trunks.set_instance_transform(i, Transform3D(basis, pos + Vector3(0.0, 2.6 * scale_value, 0.0)))
-		crowns.set_instance_transform(i, Transform3D(basis, pos + Vector3(0.0, 8.0 * scale_value, 0.0)))
+		var tree_basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value)
+		trunks.set_instance_transform(i, Transform3D(tree_basis, pos + Vector3(0.0, 2.6 * scale_value, 0.0)))
+		crowns.set_instance_transform(i, Transform3D(tree_basis, pos + Vector3(0.0, 8.0 * scale_value, 0.0)))
 	var trunk_instance := MultiMeshInstance3D.new()
 	trunk_instance.name = "Western_Forest_Trunks"
 	trunk_instance.multimesh = trunks
@@ -375,17 +410,20 @@ func _build_roads() -> void:
 		{"points": [Vector2(-2500.0, 900.0), Vector2(-2800.0, 1500.0), Vector2(-2300.0, 2100.0), Vector2(-1600.0, 2500.0), Vector2(-800.0, 2750.0), Vector2(0.0, 2850.0), Vector2(800.0, 2750.0), Vector2(1600.0, 2450.0), Vector2(2300.0, 2050.0), Vector2(2700.0, 1500.0), Vector2(2500.0, 900.0)], "width": 11.5},
 		{"points": [Vector2(-1800.0, 1600.0), Vector2(-1450.0, 900.0), Vector2(-1050.0, 250.0), Vector2(-650.0, -350.0), Vector2(-100.0, -850.0), Vector2(500.0, -1200.0), Vector2(1100.0, -1300.0), Vector2(1700.0, -950.0), Vector2(2200.0, -400.0), Vector2(2600.0, 250.0)], "width": 10.5}
 	]
-	_build_unified_road_surface(roads)
+	await _build_unified_road_surface(roads)
 
 func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
-	# 2 m raster cells form the union of every road corridor. There is only
-	# one heightfield-following mesh, not one ribbon per road.
-	const CELL: float = 2.0
+	# 3 m raster cells retain merged junctions with a smaller mobile workload.
+	const CELL: float = 3.0
 	var nearest: Dictionary = {}
+	var sample_counter: int = 0
 	for road in roads:
 		var half_width: float = float(road["width"]) * 0.5
-		var samples: PackedVector2Array = _sample_spline(road["points"], 2.0)
+		var samples: PackedVector2Array = _sample_spline(road["points"], 3.0)
 		for point in samples:
+			sample_counter += 1
+			if sample_counter % 512 == 0:
+				await get_tree().process_frame
 			if _road_point_over_lake(point, half_width + 5.0):
 				continue
 			var gx: int = int(floor((point.x + HALF_WORLD) / CELL))
@@ -411,7 +449,11 @@ func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cell_counter: int = 0
 	for key_variant in nearest.keys():
+		cell_counter += 1
+		if cell_counter % 4096 == 0:
+			await get_tree().process_frame
 		var key: Vector2i = key_variant
 		var info: Vector2 = nearest[key]
 		var distance: float = info.x
@@ -456,22 +498,22 @@ func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 	road.material_override = material
 	add_child(road)
 
+const LAKE_CENTERS: Array[Vector2] = [
+	Vector2(-2450.0, -300.0), Vector2(-1650.0, 1450.0),
+	Vector2(-650.0, 2050.0), Vector2(550.0, 250.0),
+	Vector2(1450.0, 1050.0)
+]
+const LAKE_HALF_SIZES: Array[Vector2] = [
+	Vector2(235.0, 160.0), Vector2(280.0, 175.0),
+	Vector2(130.0, 95.0), Vector2(260.0, 190.0),
+	Vector2(170.0, 125.0)
+]
+
 func _road_point_over_lake(point: Vector2, clearance: float) -> bool:
-	# Exact rectangular bounds of the five visible lake planes, expanded by
-	# clearance so road asphalt and shoulders terminate on dry ground.
-	var centers: Array[Vector2] = [
-		Vector2(-2450.0, -300.0), Vector2(-1650.0, 1450.0),
-		Vector2(-650.0, 2050.0), Vector2(550.0, 250.0),
-		Vector2(1450.0, 1050.0)
-	]
-	var half_sizes: Array[Vector2] = [
-		Vector2(235.0, 160.0), Vector2(280.0, 175.0),
-		Vector2(130.0, 95.0), Vector2(260.0, 190.0),
-		Vector2(170.0, 125.0)
-	]
-	for i in range(centers.size()):
-		var local_point: Vector2 = point - centers[i]
-		if absf(local_point.x) <= half_sizes[i].x + clearance and absf(local_point.y) <= half_sizes[i].y + clearance:
+	# Static lake bounds avoid allocating arrays for each rasterized road point.
+	for i in range(LAKE_CENTERS.size()):
+		var local_point: Vector2 = point - LAKE_CENTERS[i]
+		if absf(local_point.x) <= LAKE_HALF_SIZES[i].x + clearance and absf(local_point.y) <= LAKE_HALF_SIZES[i].y + clearance:
 			return true
 	return false
 
@@ -505,7 +547,7 @@ func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
 	return result
 
 func _terrain_surface_height(x: float, z: float) -> float:
-	# Return the exact triangle height used by the visible terrain and collider.
+	# Read the exact cached grid triangle shared by rendered terrain and collider.
 	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
 	var grid_x: float = clampf((x + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
 	var grid_z: float = clampf((z + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
@@ -513,12 +555,11 @@ func _terrain_surface_height(x: float, z: float) -> float:
 	var iz: int = mini(int(floor(grid_z)), GRID_CELLS - 1)
 	var u: float = grid_x - float(ix)
 	var v: float = grid_z - float(iz)
-	var x0: float = -HALF_WORLD + float(ix) * cell_size
-	var z0: float = -HALF_WORLD + float(iz) * cell_size
-	var h00: float = _height_at(x0, z0)
-	var h10: float = _height_at(x0 + cell_size, z0)
-	var h01: float = _height_at(x0, z0 + cell_size)
-	var h11: float = _height_at(x0 + cell_size, z0 + cell_size)
+	var row: int = GRID_CELLS + 1
+	var h00: float = terrain_heights[iz * row + ix]
+	var h10: float = terrain_heights[iz * row + ix + 1]
+	var h01: float = terrain_heights[(iz + 1) * row + ix]
+	var h11: float = terrain_heights[(iz + 1) * row + ix + 1]
 	if u + v <= 1.0:
 		return h00 * (1.0 - u - v) + h10 * u + h01 * v
 	return h10 * (1.0 - v) + h01 * (1.0 - u) + h11 * (u + v - 1.0)

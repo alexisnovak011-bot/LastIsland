@@ -531,7 +531,7 @@ func _input(event: InputEvent) -> void:
 		if touch.pressed:
 			# New fixed-zone stick: it accepts only a touch close to the visible
 			# base, and captures one finger until release.
-			var base_radius: float = minf(joystick_base.size.x, joystick_base.size.y) * 0.58
+			var base_radius: float = joystick_max_radius * 0.72
 			if joystick_finger == -1 and touch.position.x < screen_size.x * 0.43 and touch.position.y > screen_size.y * 0.48 and touch.position.distance_to(joystick_center) <= base_radius:
 				joystick_finger = touch.index
 				joystick_origin = joystick_center

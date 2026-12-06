@@ -158,7 +158,7 @@ func _update_chunk_foliage(center: Vector2i) -> void:
 				foliage_root = Node3D.new()
 				foliage_root.name = "Foliage"
 				chunk_root.add_child(foliage_root)
-				_create_chunk_trees(foliage_root, coord)
+				_create_chunk_trees(foliage_root, coord, chunk_distance)
 				await _create_chunk_grass(foliage_root, coord, chunk_distance)
 				await get_tree().process_frame
 		elif foliage_root != null:
@@ -220,6 +220,12 @@ var tree_trunk_mesh: CylinderMesh
 var tree_snow_crown_mesh: ArrayMesh
 var tree_green_crown_mesh: ArrayMesh
 var tree_autumn_crown_mesh: ArrayMesh
+var tree_snow_crown_medium_mesh: ArrayMesh
+var tree_green_crown_medium_mesh: ArrayMesh
+var tree_autumn_crown_medium_mesh: ArrayMesh
+var tree_snow_crown_far_mesh: ArrayMesh
+var tree_green_crown_far_mesh: ArrayMesh
+var tree_autumn_crown_far_mesh: ArrayMesh
 var tree_bare_branch_mesh: ArrayMesh
 var tree_branch_mesh: ArrayMesh
 var tree_trunk_material: StandardMaterial3D
@@ -267,9 +273,15 @@ func _build_tree_assets() -> void:
 	tree_bare_material.albedo_color = Color(0.16, 0.12, 0.09)
 	tree_bare_material.roughness = 1.0
 
-	tree_snow_crown_mesh = _make_clustered_crown(31, 0.92, 0.78)
-	tree_green_crown_mesh = _make_clustered_crown(25, 1.0, 0.9)
-	tree_autumn_crown_mesh = _make_clustered_crown(27, 0.96, 0.88)
+	tree_snow_crown_mesh = _make_clustered_crown(31, 0.92, 0.78, 1700)
+	tree_green_crown_mesh = _make_clustered_crown(25, 1.0, 0.9, 1700)
+	tree_autumn_crown_mesh = _make_clustered_crown(27, 0.96, 0.88, 1700)
+	tree_snow_crown_medium_mesh = _make_clustered_crown(31, 0.92, 0.78, 420)
+	tree_green_crown_medium_mesh = _make_clustered_crown(25, 1.0, 0.9, 420)
+	tree_autumn_crown_medium_mesh = _make_clustered_crown(27, 0.96, 0.88, 420)
+	tree_snow_crown_far_mesh = _make_clustered_crown(31, 0.92, 0.78, 110)
+	tree_green_crown_far_mesh = _make_clustered_crown(25, 1.0, 0.9, 110)
+	tree_autumn_crown_far_mesh = _make_clustered_crown(27, 0.96, 0.88, 110)
 	tree_branch_mesh = _make_tree_branch_mesh(false)
 	tree_bare_branch_mesh = _make_tree_branch_mesh(true)
 
@@ -406,14 +418,13 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	grass_instance.material_override = grass_material
 	chunk_root.add_child(grass_instance)
 
-func _make_clustered_crown(seed_value: int, width: float, height: float) -> ArrayMesh:
+func _make_clustered_crown(seed_value: int, width: float, height: float, leaf_count: int) -> ArrayMesh:
 	# Низкополигональные отдельные листовые пластины с вариациями оттенка.
 	# Геометрия общая для MultiMesh: высокая детализация без отдельного Node на каждый лист.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf_count := 1700
 	for leaf_index in range(leaf_count):
 		var y := rng.randf_range(-0.88, 0.88)
 		var angle := rng.randf_range(0.0, TAU)
@@ -531,7 +542,7 @@ func _tree_position_is_clear(x: float, z: float) -> bool:
 			return false
 	return true
 
-func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i) -> void:
+func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(coord.x * 73856093 + coord.y * 19349663 + 918273)
 
@@ -549,6 +560,17 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i) -> void:
 	var limits: Array[int] = [25, 28, 22, 9]
 	var origin_x := -HALF_WORLD + float(coord.x) * CHUNK_SIZE
 	var origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
+	var snow_crown_mesh: ArrayMesh = tree_snow_crown_mesh
+	var green_crown_mesh: ArrayMesh = tree_green_crown_mesh
+	var autumn_crown_mesh: ArrayMesh = tree_autumn_crown_mesh
+	if lod_level == 1:
+		snow_crown_mesh = tree_snow_crown_medium_mesh
+		green_crown_mesh = tree_green_crown_medium_mesh
+		autumn_crown_mesh = tree_autumn_crown_medium_mesh
+	elif lod_level >= 2:
+		snow_crown_mesh = tree_snow_crown_far_mesh
+		green_crown_mesh = tree_green_crown_far_mesh
+		autumn_crown_mesh = tree_autumn_crown_far_mesh
 
 	var attempts := 0
 	while attempts < 220 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
@@ -582,13 +604,13 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i) -> void:
 		_add_tree_multimesh(chunk_root, "Tree_Trunks", tree_trunk_mesh, trunk_positions, trunk_scales, 3.6, tree_trunk_material, Vector3(1.0, 1.0, 1.0))
 	if not snow_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Snow_Tree_Branches", tree_branch_mesh, snow_positions, snow_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
-		_add_tree_multimesh(chunk_root, "Snow_Tree_Crowns", tree_snow_crown_mesh, snow_positions, snow_scales, 5.2, tree_snow_material, Vector3(3.2, 4.4, 3.2))
+		_add_tree_multimesh(chunk_root, "Snow_Tree_Crowns", snow_crown_mesh, snow_positions, snow_scales, 5.2, tree_snow_material, Vector3(3.2, 4.4, 3.2))
 	if not green_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Summer_Tree_Branches", tree_branch_mesh, green_positions, green_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
-		_add_tree_multimesh(chunk_root, "Summer_Tree_Crowns", tree_green_crown_mesh, green_positions, green_scales, 5.2, tree_green_material, Vector3(3.3, 4.5, 3.3))
+		_add_tree_multimesh(chunk_root, "Summer_Tree_Crowns", green_crown_mesh, green_positions, green_scales, 5.2, tree_green_material, Vector3(3.3, 4.5, 3.3))
 	if not autumn_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Autumn_Tree_Branches", tree_branch_mesh, autumn_positions, autumn_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
-		_add_tree_multimesh(chunk_root, "Autumn_Tree_Crowns", tree_autumn_crown_mesh, autumn_positions, autumn_scales, 5.2, tree_autumn_material, Vector3(3.2, 4.4, 3.2))
+		_add_tree_multimesh(chunk_root, "Autumn_Tree_Crowns", autumn_crown_mesh, autumn_positions, autumn_scales, 5.2, tree_autumn_material, Vector3(3.2, 4.4, 3.2))
 	if not bare_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Bare_Tree_Branches", tree_bare_branch_mesh, bare_positions, bare_scales, 3.6, tree_bare_material, Vector3(1.0, 1.0, 1.0))
 

@@ -542,7 +542,7 @@ func _input(event: InputEvent) -> void:
 				joystick_base.position = joystick_center - joystick_base.size * 0.5
 				joystick_vector = Vector2.ZERO
 				_update_joystick_visual()
-			elif camera_finger == -1 and touch.position.x > screen_size.x * 0.48 and touch.position.y < screen_size.y * 0.86:
+			elif camera_finger == -1 and touch.position.x > screen_size.x * 0.48 and touch.position.y < screen_size.y * 0.78:
 				camera_finger = touch.index
 				camera_last_position = touch.position
 		else:

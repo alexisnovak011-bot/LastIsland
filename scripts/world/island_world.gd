@@ -16,6 +16,7 @@ func _ready() -> void:
 	print("[LastIsland] STREAMING: 256m chunks, 4km island; roads disabled")
 	_build_environment()
 	_build_tree_assets()
+	_build_grass_assets()
 	_build_ocean()
 	_build_lakes()
 	await _load_initial_chunks()
@@ -192,6 +193,7 @@ func _create_terrain_chunk(coord: Vector2i) -> void:
 
 	add_child(chunk_root)
 	_create_chunk_trees(chunk_root, coord)
+	_create_chunk_grass(chunk_root, coord)
 	loaded_chunks[coord] = chunk_root
 	await get_tree().process_frame
 
@@ -207,6 +209,8 @@ var tree_green_material: StandardMaterial3D
 var tree_autumn_material: StandardMaterial3D
 var tree_bare_material: StandardMaterial3D
 var tree_branch_material: StandardMaterial3D
+var grass_clump_mesh: ArrayMesh
+var grass_material: StandardMaterial3D
 
 func _build_tree_assets() -> void:
 	# Высокий ствол с плавным сужением и большим числом граней.
@@ -247,6 +251,113 @@ func _build_tree_assets() -> void:
 	tree_autumn_crown_mesh = _make_clustered_crown(27, 0.96, 0.88)
 	tree_branch_mesh = _make_tree_branch_mesh(false)
 	tree_bare_branch_mesh = _make_tree_branch_mesh(true)
+
+func _build_grass_assets() -> void:
+	grass_material = StandardMaterial3D.new()
+	grass_material.vertex_color_use_as_albedo = true
+	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	grass_material.roughness = 1.0
+	grass_clump_mesh = _make_grass_clump()
+
+func _make_grass_clump() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 734921
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade_index in range(9):
+		var angle := rng.randf_range(0.0, TAU)
+		var radius := rng.randf_range(0.0, 0.19)
+		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		var blade_height := rng.randf_range(0.42, 0.88)
+		var blade_width := rng.randf_range(0.035, 0.065)
+		var lean := rng.randf_range(0.08, 0.28)
+		var side := Vector3(-sin(angle), 0.0, cos(angle)) * blade_width
+		var tip := base + Vector3(cos(angle) * lean, blade_height, sin(angle) * lean)
+		var left := base - side
+		var right := base + side
+		var middle := base.lerp(tip, 0.52)
+		var middle_left := middle - side * 0.52
+		var middle_right := middle + side * 0.52
+		var shade := rng.randf_range(0.72, 1.18)
+		var blade_color := Color(0.16 * shade, 0.39 * shade, 0.075 * shade, 1.0)
+		surface.set_color(blade_color)
+		surface.add_vertex(left)
+		surface.set_color(blade_color)
+		surface.add_vertex(middle_left)
+		surface.set_color(blade_color)
+		surface.add_vertex(tip)
+		surface.set_color(blade_color.darkened(0.08))
+		surface.add_vertex(right)
+		surface.set_color(blade_color.darkened(0.08))
+		surface.add_vertex(tip)
+		surface.set_color(blade_color.darkened(0.08))
+		surface.add_vertex(middle_right)
+	surface.generate_normals()
+	return surface.commit()
+
+func _grass_position_is_valid(x: float, z: float, height: float) -> bool:
+	if height < 9.0 or height > 440.0:
+		return false
+	# Grass is exclusive to the summer-green forest biome.
+	if _tree_biome(x, z, height) != 1:
+		return false
+	if _island_edge(x / HALF_WORLD, z / HALF_WORLD) > -0.025:
+		return false
+	# Keep grass out of the five lake surfaces while allowing it along their shores.
+	var lake_centers: Array[Vector2] = [
+		Vector2(-1225.0, -150.0),
+		Vector2(-825.0, 725.0),
+		Vector2(-325.0, 1025.0),
+		Vector2(275.0, 125.0),
+		Vector2(725.0, 525.0)
+	]
+	var lake_radii: Array[Vector2] = [
+		Vector2(145.0, 100.0), Vector2(175.0, 110.0), Vector2(82.0, 60.0),
+		Vector2(160.0, 120.0), Vector2(105.0, 78.0)
+	]
+	for i in range(lake_centers.size()):
+		var offset := Vector2(x, z) - lake_centers[i]
+		var normalized_distance := pow(offset.x / lake_radii[i].x, 2.0) + pow(offset.y / lake_radii[i].y, 2.0)
+		if normalized_distance < 1.0:
+			return false
+	return true
+
+func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(coord.x * 83492791 + coord.y * 297121507 + 451239)
+	var positions := PackedVector3Array()
+	var transforms := MultiMesh.new()
+	var chunk_origin_x := -HALF_WORLD + float(coord.x) * CHUNK_SIZE
+	var chunk_origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
+	var attempts := 0
+	var grass_count := 0
+	const GRASS_TARGET: int = 420
+	const MAX_GRASS_ATTEMPTS: int = 1500
+	while attempts < MAX_GRASS_ATTEMPTS and grass_count < GRASS_TARGET:
+		attempts += 1
+		var x := chunk_origin_x + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+		var z := chunk_origin_z + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+		var height := _height_at(x, z)
+		if not _grass_position_is_valid(x, z, height):
+			continue
+		var local_position := Vector3(x - chunk_origin_x, height + 0.025, z - chunk_origin_z)
+		positions.append(local_position)
+		grass_count += 1
+	if positions.is_empty():
+		return
+	transforms.transform_format = MultiMesh.TRANSFORM_3D
+	transforms.mesh = grass_clump_mesh
+	transforms.instance_count = positions.size()
+	for i in range(positions.size()):
+		var scale_value := rng.randf_range(0.72, 1.45)
+		var yaw := rng.randf_range(0.0, TAU)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale_value, scale_value, scale_value))
+		transforms.set_instance_transform(i, Transform3D(basis, positions[i]))
+	var grass_instance := MultiMeshInstance3D.new()
+	grass_instance.name = "Summer_Biome_Grass"
+	grass_instance.multimesh = transforms
+	grass_instance.material_override = grass_material
+	chunk_root.add_child(grass_instance)
 
 func _make_clustered_crown(seed_value: int, width: float, height: float) -> ArrayMesh:
 	# Низкополигональные отдельные листовые пластины с вариациями оттенка.

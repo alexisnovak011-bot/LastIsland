@@ -136,8 +136,8 @@ func _build_terrain_collision_chunks() -> void:
 	# instead of 256x256. This cuts collision triangles by 75 percent.
 	const CHUNKS_PER_AXIS: int = 4
 	const COLLISION_STEP: int = 2
-	var visual_cells_per_chunk: int = GRID_CELLS / CHUNKS_PER_AXIS
-	var collision_cells_per_chunk: int = visual_cells_per_chunk / COLLISION_STEP
+	var visual_cells_per_chunk: int = int(float(GRID_CELLS) / float(CHUNKS_PER_AXIS))
+	var collision_cells_per_chunk: int = int(float(visual_cells_per_chunk) / float(COLLISION_STEP))
 	var visual_cell_size: float = WORLD_SIZE / float(GRID_CELLS)
 	var collision_cell_size: float = visual_cell_size * float(COLLISION_STEP)
 	var map_size: int = GRID_CELLS + 1

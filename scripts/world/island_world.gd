@@ -447,14 +447,24 @@ func _terrain_surface_normal(x: float, z: float) -> Vector3:
 	return normal if normal.y >= 0.0 else -normal
 
 func _grass_position_is_valid(x: float, z: float, height: float) -> bool:
-	if height < 9.0 or height > 440.0:
+	# Grass follows the actual painted terrain colour, not the tree-biome ID.
+	# This includes green transition zones and green clearings around forests.
+	var ground_color: Color = _terrain_color(x, z, height)
+	var green_surface := (
+		ground_color.g - ground_color.r > 0.025
+		and ground_color.g - ground_color.b > 0.025
+	)
+	if not green_surface:
 		return false
-	# Grass is exclusive to the summer-green forest biome.
-	if _tree_biome(x, z, height) != 1:
+
+	# Reject only points outside the island itself. Do not remove green coastal
+	# slopes with an arbitrary safety margin.
+	if _island_edge(x / HALF_WORLD, z / HALF_WORLD) >= 0.0:
 		return false
-	if _island_edge(x / HALF_WORLD, z / HALF_WORLD) > -0.025:
-		return false
-	# Keep grass out of the five lake surfaces while allowing it along their shores.
+
+	# Match the real lake mesh footprint (half of each mesh size), with only
+	# a small margin for its animated-looking outline variation. Nearby green
+	# shoreline terrain remains eligible for grass.
 	var lake_centers: Array[Vector2] = [
 		Vector2(-1225.0, -150.0),
 		Vector2(-825.0, 725.0),
@@ -463,12 +473,12 @@ func _grass_position_is_valid(x: float, z: float, height: float) -> bool:
 		Vector2(725.0, 525.0)
 	]
 	var lake_radii: Array[Vector2] = [
-		Vector2(145.0, 100.0), Vector2(175.0, 110.0), Vector2(82.0, 60.0),
-		Vector2(160.0, 120.0), Vector2(105.0, 78.0)
+		Vector2(117.5, 80.0), Vector2(140.0, 87.5), Vector2(65.0, 47.5),
+		Vector2(130.0, 95.0), Vector2(85.0, 62.5)
 	]
 	for i in range(lake_centers.size()):
 		var offset := Vector2(x, z) - lake_centers[i]
-		var normalized_distance := pow(offset.x / lake_radii[i].x, 2.0) + pow(offset.y / lake_radii[i].y, 2.0)
+		var normalized_distance := pow(offset.x / (lake_radii[i].x * 1.045), 2.0) + pow(offset.y / (lake_radii[i].y * 1.045), 2.0)
 		if normalized_distance < 1.0:
 			return false
 	return true

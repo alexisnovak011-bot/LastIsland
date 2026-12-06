@@ -326,13 +326,16 @@ func _make_low_grass_carpet() -> ArrayMesh:
 	rng.seed = 882731
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade_index in range(7):
+	# Many broad, overlapping blades spread across a wide footprint.
+	# This makes each shared MultiMesh instance a dense ground-cover patch,
+	# rather than a tiny tuft with bare soil between neighboring instances.
+	for blade_index in range(24):
 		var angle := rng.randf_range(0.0, TAU)
-		var radius := rng.randf_range(0.0, 0.16)
+		var radius := sqrt(rng.randf()) * 1.05
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var height := rng.randf_range(0.13, 0.25)
-		var width := rng.randf_range(0.10, 0.17)
-		var lean := rng.randf_range(0.04, 0.13)
+		var height := rng.randf_range(0.14, 0.23)
+		var width := rng.randf_range(0.16, 0.24)
+		var lean := rng.randf_range(0.06, 0.18)
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * width
 		var tip := base + Vector3(cos(angle), 0.0, sin(angle)) * lean + Vector3.UP * height
 		var middle := base.lerp(tip, 0.58)
@@ -510,7 +513,9 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	# Dense short ground cover fills green gaps between taller tufts.
 	var carpet_rng := RandomNumberGenerator.new()
 	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
-	var carpet_count := 8000 if lod_level == 0 else 4000
+	# Tight, even coverage grid: 12k patches in the current chunk and
+	# 6k in neighboring chunks. Each patch contains 24 broad low blades.
+	var carpet_count := 12000 if lod_level == 0 else 6000
 	var carpet_side := int(ceil(sqrt(float(carpet_count))))
 	var carpet_cell := CHUNK_SIZE / float(carpet_side)
 	var carpet_positions := PackedVector3Array()

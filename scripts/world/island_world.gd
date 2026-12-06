@@ -16,13 +16,14 @@ func _ready() -> void:
 	_build_environment()
 	_build_ocean()
 	await _build_terrain()
-	await get_tree().process_frame
 	_build_lakes()
+	# Spawn the player as soon as terrain and collision are ready. The camera
+	# becomes active while optional roads and vegetation finish in the background.
+	_spawn_explorer()
 	await get_tree().process_frame
 	await _build_roads()
 	await get_tree().process_frame
 	_build_forest_sample()
-	_spawn_explorer()
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -74,12 +75,16 @@ func _build_terrain() -> void:
 		for x in range(map_size):
 			var p := _grid_point(x, z)
 			terrain_heights[z * map_size + x] = _calculate_height_at(p.x, p.y)
+		if z % 32 == 31:
+			await get_tree().process_frame
 	for z in range(map_size):
 		for x in range(map_size):
 			var p := _grid_point(x, z)
 			var h: float = terrain_heights[z * map_size + x]
 			st.set_color(_terrain_color(p.x, p.y, h))
 			st.add_vertex(Vector3(p.x, h, p.y))
+		if z % 32 == 31:
+			await get_tree().process_frame
 	for z in range(GRID_CELLS):
 		for x in range(GRID_CELLS):
 			var a := z * map_size + x
@@ -92,6 +97,8 @@ func _build_terrain() -> void:
 			st.add_index(b)
 			st.add_index(c)
 			st.add_index(d)
+		if z % 32 == 31:
+			await get_tree().process_frame
 	st.generate_normals()
 	terrain_mesh = st.commit()
 
@@ -498,12 +505,12 @@ func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 	road.material_override = material
 	add_child(road)
 
-const LAKE_CENTERS: Array[Vector2] = [
+const LAKE_CENTERS = [
 	Vector2(-2450.0, -300.0), Vector2(-1650.0, 1450.0),
 	Vector2(-650.0, 2050.0), Vector2(550.0, 250.0),
 	Vector2(1450.0, 1050.0)
 ]
-const LAKE_HALF_SIZES: Array[Vector2] = [
+const LAKE_HALF_SIZES = [
 	Vector2(235.0, 160.0), Vector2(280.0, 175.0),
 	Vector2(130.0, 95.0), Vector2(260.0, 190.0),
 	Vector2(170.0, 125.0)

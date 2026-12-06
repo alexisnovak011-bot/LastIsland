@@ -34,6 +34,7 @@ var joystick_finger: int = -1
 var camera_finger: int = -1
 var camera_last_position: Vector2 = Vector2.ZERO
 var joystick_origin: Vector2 = Vector2.ZERO
+var joystick_max_radius: float = 68.0
 var dev_vertical: float = 0.0
 var current_stance: int = STANCE_STAND
 var player_collision: CollisionShape3D
@@ -461,6 +462,7 @@ func _build_mobile_hud() -> void:
 	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(joystick_knob)
 	joystick_center = joystick_base.position + joystick_base.size * 0.5
+	joystick_max_radius = stick_size.x * 0.40
 	_update_joystick_visual()
 
 	# Run toggle sits above the joystick and outside its touch activation zone.
@@ -527,13 +529,12 @@ func _input(event: InputEvent) -> void:
 		var touch := event as InputEventScreenTouch
 		var screen := get_viewport().get_visible_rect().size
 		if touch.pressed:
-			# Bottom-left quarter is reserved for movement; upper/right region
-			# is reserved for camera look. Action buttons occupy the bottom-right.
-			if touch.position.x < screen.x * 0.40 and touch.position.y > screen.y * 0.52 and joystick_finger == -1:
+			# Movement stick is anchored to its visible base: touching elsewhere
+			# in the lower-left area no longer creates a hidden, displaced origin.
+			var stick_distance := touch.position.distance_to(joystick_center)
+			if touch.position.x < screen.x * 0.42 and touch.position.y > screen.y * 0.50 and joystick_finger == -1 and stick_distance <= joystick_base.size.x * 0.78:
 				joystick_finger = touch.index
-				joystick_origin = touch.position
-				joystick_vector = Vector2.ZERO
-				_update_joystick_visual()
+				_set_joystick_from_position(touch.position)
 			elif touch.position.x > screen.x * 0.40 and touch.position.y < screen.y * 0.78 and not (touch.position.x > screen.x * 0.70 and touch.position.y > screen.y * 0.70) and camera_finger == -1:
 				camera_finger = touch.index
 				camera_last_position = touch.position
@@ -547,17 +548,32 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
 		if drag.index == joystick_finger:
-			var offset := drag.position - joystick_origin
-			joystick_vector = (offset / (JOYSTICK_RADIUS * 1.12)).limit_length(1.0)
-			_update_joystick_visual()
+			_set_joystick_from_position(drag.position)
 		elif drag.index == camera_finger:
 			var delta_touch := drag.position - camera_last_position
 			camera_last_position = drag.position
 			_rotate_camera(delta_touch * TOUCH_SENSITIVITY)
 
+func _set_joystick_from_position(pointer_position: Vector2) -> void:
+	# Fixed-center analog stick: radial dead zone prevents drift, then the
+	# remaining travel is remapped smoothly to the full -1..1 input range.
+	var offset := pointer_position - joystick_center
+	var distance := offset.length()
+	if distance <= 0.001:
+		joystick_vector = Vector2.ZERO
+	else:
+		var normalized_distance: float = clampf(distance / maxf(joystick_max_radius, 1.0), 0.0, 1.0)
+		var dead_zone: float = 0.14
+		if normalized_distance <= dead_zone:
+			joystick_vector = Vector2.ZERO
+		else:
+			var strength: float = (normalized_distance - dead_zone) / (1.0 - dead_zone)
+			joystick_vector = offset.normalized() * strength
+	_update_joystick_visual()
+
 func _update_joystick_visual() -> void:
 	if joystick_knob and joystick_base:
-		var knob_offset := joystick_vector * JOYSTICK_RADIUS
+		var knob_offset := joystick_vector * joystick_max_radius
 		joystick_knob.position = joystick_center - joystick_knob.size * 0.5 + knob_offset
 
 func _rotate_camera(pointer_delta: Vector2) -> void:

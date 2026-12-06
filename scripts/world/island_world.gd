@@ -444,11 +444,11 @@ func _build_roads() -> void:
 	_build_road("Road_West_East", [
 		Vector2(-3000.0, -800.0), Vector2(-2700.0, -250.0),
 		Vector2(-2450.0, 350.0), Vector2(-2500.0, 950.0),
-		Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1750.0),
-		Vector2(-1100.0, 1600.0), Vector2(-550.0, 1100.0),
-		Vector2(0.0, 750.0), Vector2(650.0, 500.0),
-		Vector2(1250.0, 350.0), Vector2(1850.0, 550.0),
-		Vector2(2400.0, 850.0), Vector2(2850.0, 500.0),
+		Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1850.0),
+		Vector2(-1100.0, 1850.0), Vector2(-550.0, 1250.0),
+		Vector2(0.0, 900.0), Vector2(650.0, 760.0),
+		Vector2(1050.0, 800.0), Vector2(1550.0, 760.0),
+		Vector2(2100.0, 850.0), Vector2(2700.0, 650.0),
 		Vector2(3000.0, -100.0)
 	], 13.0)
 
@@ -555,6 +555,72 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 	road_shape.shape = road_collision
 	road_body.add_child(road_shape)
 	add_child(road_body)
+	_build_bridges_for_road(road_name, samples, road_width)
+
+func _build_bridges_for_road(road_name: String, road_samples: PackedVector2Array, road_width: float) -> void:
+	var streams: Array = [WESTERN_RIVER_POINTS, CENTRAL_RIVER_POINTS]
+	for stream_index in range(streams.size()):
+		var stream: Array = streams[stream_index]
+		var first: int = -1
+		var last: int = -1
+		for i in range(road_samples.size()):
+			if _distance_to_path(road_samples[i].x, road_samples[i].y, stream) < 38.0:
+				if first < 0:
+					first = i
+				last = i
+		if first < 0 or last - first < 1:
+			continue
+		var start_index: int = maxi(0, first - 5)
+		var end_index: int = mini(road_samples.size() - 1, last + 5)
+		_build_bridge_deck("%s_Bridge_%02d" % [road_name, stream_index + 1], road_samples, start_index, end_index, road_width)
+
+func _build_bridge_deck(bridge_name: String, path: PackedVector2Array, start_index: int, end_index: int, road_width: float) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var deck_half: float = road_width * 0.5 + 2.4
+	for i in range(start_index, end_index + 1):
+		var previous: Vector2 = path[maxi(i - 1, start_index)]
+		var next_point: Vector2 = path[mini(i + 1, end_index)]
+		var tangent: Vector2 = (next_point - previous).normalized()
+		if tangent.length_squared() < 0.001:
+			continue
+		var side := Vector2(-tangent.y, tangent.x)
+		var center: Vector2 = path[i]
+		var bank_left: float = _terrain_surface_height(center.x + side.x * 46.0, center.y + side.y * 46.0)
+		var bank_right: float = _terrain_surface_height(center.x - side.x * 46.0, center.y - side.y * 46.0)
+		var deck_y: float = maxf(bank_left, bank_right) + 1.35
+		var left := Vector3(center.x + side.x * deck_half, deck_y, center.y + side.y * deck_half)
+		var right := Vector3(center.x - side.x * deck_half, deck_y, center.y - side.y * deck_half)
+		tool.add_vertex(left)
+		tool.add_vertex(right)
+	for i in range((end_index - start_index)):
+		var a: int = i * 2
+		var b: int = a + 2
+		tool.add_index(a)
+		tool.add_index(b)
+		tool.add_index(a + 1)
+		tool.add_index(a + 1)
+		tool.add_index(b)
+		tool.add_index(b + 1)
+	tool.generate_normals()
+	var deck_mesh: ArrayMesh = tool.commit()
+	var deck := MeshInstance3D.new()
+	deck.name = bridge_name
+	deck.mesh = deck_mesh
+	var deck_material := StandardMaterial3D.new()
+	deck_material.albedo_color = Color(0.25, 0.27, 0.28)
+	deck_material.roughness = 0.88
+	deck_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	deck.material_override = deck_material
+	add_child(deck)
+	var bridge_body := StaticBody3D.new()
+	bridge_body.name = bridge_name + "_Collision"
+	var bridge_shape := CollisionShape3D.new()
+	var bridge_collision: ConcavePolygonShape3D = deck_mesh.create_trimesh_shape()
+	bridge_collision.backface_collision = true
+	bridge_shape.shape = bridge_collision
+	bridge_body.add_child(bridge_shape)
+	add_child(bridge_body)
 
 func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
 	var result := PackedVector2Array()

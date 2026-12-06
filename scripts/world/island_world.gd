@@ -225,13 +225,16 @@ func _build_tree_assets() -> void:
 	tree_branch_material.roughness = 1.0
 	tree_snow_material = StandardMaterial3D.new()
 	tree_snow_material.albedo_color = Color(0.91, 0.94, 0.98)
-	tree_snow_material.roughness = 1.0
+	tree_snow_material.vertex_color_use_as_albedo = true
+	tree_snow_material.roughness = 0.94
 	tree_green_material = StandardMaterial3D.new()
 	tree_green_material.albedo_color = Color(0.105, 0.285, 0.075)
-	tree_green_material.roughness = 1.0
+	tree_green_material.vertex_color_use_as_albedo = true
+	tree_green_material.roughness = 0.88
 	tree_autumn_material = StandardMaterial3D.new()
 	tree_autumn_material.albedo_color = Color(0.72, 0.255, 0.045)
-	tree_autumn_material.roughness = 1.0
+	tree_autumn_material.vertex_color_use_as_albedo = true
+	tree_autumn_material.roughness = 0.9
 	tree_bare_material = StandardMaterial3D.new()
 	tree_bare_material.albedo_color = Color(0.16, 0.12, 0.09)
 	tree_bare_material.roughness = 1.0
@@ -243,57 +246,95 @@ func _build_tree_assets() -> void:
 	tree_bare_branch_mesh = _make_tree_branch_mesh(true)
 
 func _make_clustered_crown(seed_value: int, width: float, height: float) -> ArrayMesh:
-	# Несколько пересекающихся органических объёмов вместо одной гладкой сферы.
+	# Низкополигональные отдельные листовые пластины с вариациями оттенка.
+	# Геометрия общая для MultiMesh: высокая детализация без отдельного Node на каждый лист.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for lobe_index in range(17):
-		var angle := TAU * float(lobe_index) / 17.0
-		var ring := 0.45 + float(lobe_index % 4) * 0.16
-		var center := Vector3(cos(angle) * ring, rng.randf_range(-0.22, 0.32), sin(angle) * ring)
-		var radius_x := rng.randf_range(0.43, 0.67) * width
-		var radius_y := rng.randf_range(0.38, 0.61) * height
-		var radius_z := rng.randf_range(0.43, 0.67) * width
-		var lat_steps := 8
-		var lon_steps := 12
-		for lat in range(lat_steps):
-			var a0 := -PI * 0.5 + PI * float(lat) / float(lat_steps)
-			var a1 := -PI * 0.5 + PI * float(lat + 1) / float(lat_steps)
-			for lon in range(lon_steps):
-				var b0 := TAU * float(lon) / float(lon_steps)
-				var b1 := TAU * float(lon + 1) / float(lon_steps)
-				var p00 := center + Vector3(radius_x * cos(a0) * cos(b0), radius_y * sin(a0), radius_z * cos(a0) * sin(b0))
-				var p01 := center + Vector3(radius_x * cos(a0) * cos(b1), radius_y * sin(a0), radius_z * cos(a0) * sin(b1))
-				var p10 := center + Vector3(radius_x * cos(a1) * cos(b0), radius_y * sin(a1), radius_z * cos(a1) * sin(b0))
-				var p11 := center + Vector3(radius_x * cos(a1) * cos(b1), radius_y * sin(a1), radius_z * cos(a1) * sin(b1))
-				surface.add_vertex(p00)
-				surface.add_vertex(p10)
-				surface.add_vertex(p01)
-				surface.add_vertex(p01)
-				surface.add_vertex(p10)
-				surface.add_vertex(p11)
+	var leaf_count := 105
+	for leaf_index in range(leaf_count):
+		var y := rng.randf_range(-0.78, 0.78)
+		var angle := rng.randf_range(0.0, TAU)
+		var radial := sqrt(maxf(0.0, 1.0 - y * y)) * rng.randf_range(0.28, 1.0)
+		var center := Vector3(cos(angle) * radial * width, y * height, sin(angle) * radial * width)
+		var direction := Vector3(cos(angle + rng.randf_range(-0.8, 0.8)), rng.randf_range(0.12, 0.75), sin(angle + rng.randf_range(-0.8, 0.8))).normalized()
+		var side := direction.cross(Vector3.UP).normalized()
+		if side.length_squared() < 0.01:
+			side = Vector3.RIGHT
+		var normal := direction.cross(side).normalized()
+		var leaf_length := rng.randf_range(0.16, 0.29)
+		var leaf_width := leaf_length * rng.randf_range(0.32, 0.58)
+		var tip := center + direction * leaf_length
+		var base := center - direction * leaf_length * 0.45
+		var left := center - side * leaf_width
+		var right := center + side * leaf_width
+		var ridge := center + normal * leaf_width * 0.34
+		var shade := rng.randf_range(0.76, 1.16)
+		var leaf_color := Color(shade, shade, shade, 1.0)
+		_add_colored_triangle(surface, base, left, ridge, leaf_color)
+		_add_colored_triangle(surface, left, tip, ridge, leaf_color)
+		_add_colored_triangle(surface, tip, right, ridge, leaf_color)
+		_add_colored_triangle(surface, right, base, ridge, leaf_color)
+		_add_colored_triangle(surface, left, base, tip, leaf_color.darkened(0.08))
+		_add_colored_triangle(surface, right, tip, base, leaf_color.darkened(0.08))
 	surface.generate_normals()
 	return surface.commit()
 
+func _add_colored_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color_value: Color) -> void:
+	surface.set_color(color_value)
+	surface.add_vertex(a)
+	surface.set_color(color_value)
+	surface.add_vertex(b)
+	surface.set_color(color_value)
+	surface.add_vertex(c)
+
 func _make_tree_branch_mesh(is_bare: bool) -> ArrayMesh:
-	var branches := SurfaceTool.new()
-	branches.begin(Mesh.PRIMITIVE_LINES)
-	var branch_count := 15 if is_bare else 11
+	# Ветви имеют толщину и сужаются к концам; вторичные развилки образуют крону.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var branch_count := 18 if is_bare else 15
 	for branch_index in range(branch_count):
 		var angle := TAU * float(branch_index) / float(branch_count)
-		var start_y := 1.0 + float(branch_index % 5) * 0.82
-		var reach := (1.15 + float(branch_index % 4) * 0.34) * (1.15 if is_bare else 1.0)
+		var start_y := 1.0 + float(branch_index % 6) * 0.78
+		var reach := (1.25 + float(branch_index % 5) * 0.32) * (1.18 if is_bare else 1.0)
 		var start := Vector3(0.0, start_y, 0.0)
-		var end := Vector3(cos(angle) * reach, start_y + 1.25 + float(branch_index % 3) * 0.38, sin(angle) * reach)
-		branches.add_vertex(start)
-		branches.add_vertex(end)
-		for fork_index in range(2):
-			var fork_angle := angle + (0.55 if fork_index == 0 else -0.62)
-			var fork := end + Vector3(cos(fork_angle) * reach * 0.48, 0.58 + float(fork_index) * 0.18, sin(fork_angle) * reach * 0.48)
-			branches.add_vertex(end)
-			branches.add_vertex(fork)
-	return branches.commit()
+		var end := Vector3(cos(angle) * reach, start_y + 1.45 + float(branch_index % 3) * 0.42, sin(angle) * reach)
+		_add_branch_tube(surface, start, end, 0.105 if is_bare else 0.095, 0.045)
+		for fork_index in range(3):
+			var fork_angle := angle + (-0.72 + float(fork_index) * 0.68)
+			var fork_start := end.lerp(start, 0.16)
+			var fork_end := end + Vector3(cos(fork_angle) * reach * 0.56, 0.62 + float(fork_index % 2) * 0.28, sin(fork_angle) * reach * 0.56)
+			_add_branch_tube(surface, fork_start, fork_end, 0.052, 0.018)
+			if is_bare:
+				var twig_end := fork_end + Vector3(cos(fork_angle + 0.48) * 0.38, 0.48, sin(fork_angle + 0.48) * 0.38)
+				_add_branch_tube(surface, fork_end, twig_end, 0.024, 0.008)
+	surface.generate_normals()
+	return surface.commit()
+
+func _add_branch_tube(surface: SurfaceTool, start: Vector3, finish: Vector3, radius_start: float, radius_end: float) -> void:
+	var axis := (finish - start).normalized()
+	var side := axis.cross(Vector3.UP)
+	if side.length_squared() < 0.01:
+		side = axis.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var up := axis.cross(side).normalized()
+	var sides := 5
+	for i in range(sides):
+		var a0 := TAU * float(i) / float(sides)
+		var a1 := TAU * float(i + 1) / float(sides)
+		var offset0 := (side * cos(a0) + up * sin(a0))
+		var offset1 := (side * cos(a1) + up * sin(a1))
+		var p0 := start + offset0 * radius_start
+		var p1 := start + offset1 * radius_start
+		var p2 := finish + offset1 * radius_end
+		var p3 := finish + offset0 * radius_end
+		surface.add_vertex(p0)
+		surface.add_vertex(p1)
+		surface.add_vertex(p2)
+		surface.add_vertex(p0)
+		surface.add_vertex(p2)
+		surface.add_vertex(p3)
 
 func _tree_biome(x: float, z: float, height: float) -> int:
 	if height < 9.0 or height > 440.0:

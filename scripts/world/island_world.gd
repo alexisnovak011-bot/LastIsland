@@ -22,7 +22,7 @@ func _ready() -> void:
 	# Expensive reusable vegetation meshes are built after the player appears.
 	_build_tree_assets()
 	_build_grass_assets()
-	# Stream the unchanged 5x5 chunk window gradually after the player appears.
+	# Stream the 3x3 chunk window gradually after the player appears.
 	# Only the nearest 3x3 area receives collision.
 	call_deferred("_update_streamed_chunks", last_player_chunk)
 	print("[LastIsland] STREAMING: remaining terrain loads in background")

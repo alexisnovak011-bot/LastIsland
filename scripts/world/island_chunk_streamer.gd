@@ -842,15 +842,15 @@ func _populate_flax_chunk(root: Node3D, key: Vector2i) -> void:
     print("[Flax] Chunk ", key, ": ", accepted, "/", FLAX_PER_CHUNK, " bushes generated")
 
 func _build_flax_patch_mesh() -> ArrayMesh:
-    # Oversized, unmistakable flax: 24 tall stems, broad leaves and vivid blue flower heads.
+    # Oversized, unmistakable flax: 72 tall stems, 15 broad leaves per stem and vivid blue flower heads.
     # Meadow grass tops out around 1.72m and swamp grass around 1.85m;
     # flax reaches 2.55-3.15m before its per-instance scale.
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-    for stem_index in range(24):
-        var angle := TAU * float(stem_index) / 24.0
-        var ring := float(stem_index % 6) / 5.0
-        var radial := 0.10 + ring * 0.34
+    for stem_index in range(72):
+        var angle := TAU * float(stem_index) / 72.0
+        var ring := float(stem_index % 12) / 11.0
+        var radial := 0.10 + ring * 0.38
         var base := Vector3(cos(angle) * radial, 0.0, sin(angle) * radial)
         var height := 2.55 + float(stem_index % 7) * 0.10
         var lean := Vector3(cos(angle) * 0.20, 0.0, sin(angle) * 0.20)
@@ -858,16 +858,16 @@ func _build_flax_patch_mesh() -> ArrayMesh:
         var side := Vector3(-sin(angle), 0.0, cos(angle))
         _flax_add_quad(surface, base - side * 0.035, base + side * 0.035, tip + side * 0.018, tip - side * 0.018, Color(0.10, 0.24, 0.075))
 
-        # Five broad, lance-shaped leaves per stem make a thick silhouette.
-        for leaf_index in range(5):
-            var t := 0.14 + float(leaf_index) * 0.145
+        # Fifteen broad leaves per stem, distributed along the full stem height.
+        for leaf_index in range(15):
+            var t := 0.08 + float(leaf_index) * 0.055
             var leaf_base := base.lerp(tip, t)
             var leaf_dir := angle + (1.05 if leaf_index % 2 == 0 else -1.05)
             var leaf_forward := Vector3(cos(leaf_dir), 0.16, sin(leaf_dir))
             var leaf_side := Vector3(-sin(leaf_dir), 0.0, cos(leaf_dir))
-            var leaf_length := 0.48 - float(leaf_index) * 0.035
+            var leaf_length := 0.52 - float(leaf_index) * 0.018
             var leaf_tip := leaf_base + leaf_forward * leaf_length
-            var leaf_width := 0.075 if leaf_index < 3 else 0.060
+            var leaf_width := 0.080 if leaf_index < 9 else 0.065
             var leaf_color := Color(0.12, 0.34, 0.075) if leaf_index % 2 == 0 else Color(0.20, 0.43, 0.095)
             _flax_add_quad(surface, leaf_base - leaf_side * leaf_width, leaf_base + leaf_side * leaf_width, leaf_tip + leaf_side * 0.012, leaf_tip - leaf_side * 0.012, leaf_color)
 

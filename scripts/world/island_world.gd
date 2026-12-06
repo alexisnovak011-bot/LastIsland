@@ -22,8 +22,8 @@ func _ready() -> void:
 	# Expensive reusable vegetation meshes are built after the player appears.
 	_build_tree_assets()
 	_build_grass_assets()
-	# Start the large 9x9 terrain window after the player appears.
-	# The initial 3x3 collision-safe area is enough to enter the world.
+	# Stream the unchanged 5x5 chunk window gradually after the player appears.
+	# Only the nearest 3x3 area receives collision.
 	call_deferred("_update_streamed_chunks", last_player_chunk)
 	print("[LastIsland] STREAMING: remaining terrain loads in background")
 	print("[LastIsland] WORLD READY: player spawned; background streaming active")
@@ -121,36 +121,72 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 	if streaming_busy:
 		return
 	streaming_busy = true
-	var wanted: Dictionary = {}
-	# Load nearest chunks first; do not generate foliage in the terrain pass.
-	for distance in range(STREAM_RADIUS + 1):
-		for dz in range(-distance, distance + 1):
-			for dx in range(-distance, distance + 1):
-				if maxi(abs(dx), abs(dz)) != distance:
-					continue
-				var coord := center + Vector2i(dx, dz)
-				if not _chunk_in_bounds(coord):
-					continue
-				wanted[coord] = true
-				if not loaded_chunks.has(coord):
+
+	var target_center := center
+	while true:
+		# First unload everything outside the unchanged streaming radius.
+		# This prevents old and new areas from accumulating during movement.
+		var wanted: Dictionary = {}
+		for dz in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
+			for dx in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
+				var coord := target_center + Vector2i(dx, dz)
+				if _chunk_in_bounds(coord):
+					wanted[coord] = true
+
+		for key in loaded_chunks.keys():
+			var old_coord: Vector2i = key
+			if not wanted.has(old_coord):
+				var old_chunk: Node3D = loaded_chunks[old_coord]
+				if is_instance_valid(old_chunk):
+					old_chunk.queue_free()
+				loaded_chunks.erase(old_coord)
+
+		# Build the new area in concentric rings: closest chunks first.
+		# _create_terrain_chunk yields to the frame loop while building,
+		# so movement and rendering can continue between chunks.
+		var player_moved_during_load := false
+		for distance in range(STREAM_RADIUS + 1):
+			for dz in range(-distance, distance + 1):
+				for dx in range(-distance, distance + 1):
+					if maxi(abs(dx), abs(dz)) != distance:
+						continue
+					var coord := target_center + Vector2i(dx, dz)
+					if not _chunk_in_bounds(coord) or loaded_chunks.has(coord):
+						continue
 					await _create_terrain_chunk(coord)
+
+					# If the player crossed into another chunk during generation,
+					# stop this batch and immediately retarget the streaming window.
+					if is_instance_valid(player_node):
+						var actual_center := _world_to_chunk(player_node.global_position)
+						if actual_center != target_center:
+							target_center = actual_center
+							player_moved_during_load = true
+							break
+				if player_moved_during_load:
+					break
+			if player_moved_during_load:
+				break
+
+		if not player_moved_during_load:
+			break
+
+	# Keep collision only in the immediate 3x3 safety area.
 	for key in loaded_chunks.keys():
 		var coord: Vector2i = key
 		var chunk_node: Node3D = loaded_chunks[coord]
 		if not is_instance_valid(chunk_node):
 			continue
-		if not wanted.has(coord):
-			chunk_node.queue_free()
-			loaded_chunks.erase(coord)
-			continue
-		var needs_collision: bool = maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
+		var needs_collision: bool = maxi(abs(coord.x - target_center.x), abs(coord.y - target_center.y)) <= 1
 		var has_collision: bool = chunk_node.has_node("TerrainCollision")
 		if needs_collision and not has_collision:
 			_add_chunk_collision(chunk_node, coord)
 		elif not needs_collision and has_collision:
 			chunk_node.get_node("TerrainCollision").queue_free()
+
+	last_player_chunk = target_center
 	streaming_busy = false
-	call_deferred("_update_chunk_foliage", center)
+	call_deferred("_update_chunk_foliage", target_center)
 
 func _update_chunk_foliage(center: Vector2i) -> void:
 	if foliage_busy:

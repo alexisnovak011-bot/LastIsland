@@ -226,14 +226,17 @@ func _build_tree_assets() -> void:
 	tree_snow_material = StandardMaterial3D.new()
 	tree_snow_material.albedo_color = Color(0.91, 0.94, 0.98)
 	tree_snow_material.vertex_color_use_as_albedo = true
+	tree_snow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tree_snow_material.roughness = 0.94
 	tree_green_material = StandardMaterial3D.new()
 	tree_green_material.albedo_color = Color(0.105, 0.285, 0.075)
 	tree_green_material.vertex_color_use_as_albedo = true
+	tree_green_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tree_green_material.roughness = 0.88
 	tree_autumn_material = StandardMaterial3D.new()
 	tree_autumn_material.albedo_color = Color(0.72, 0.255, 0.045)
 	tree_autumn_material.vertex_color_use_as_albedo = true
+	tree_autumn_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tree_autumn_material.roughness = 0.9
 	tree_bare_material = StandardMaterial3D.new()
 	tree_bare_material.albedo_color = Color(0.16, 0.12, 0.09)
@@ -252,31 +255,31 @@ func _make_clustered_crown(seed_value: int, width: float, height: float) -> Arra
 	rng.seed = seed_value
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf_count := 105
+	var leaf_count := 1250
 	for leaf_index in range(leaf_count):
-		var y := rng.randf_range(-0.78, 0.78)
+		var y := rng.randf_range(-0.88, 0.88)
 		var angle := rng.randf_range(0.0, TAU)
-		var radial := sqrt(maxf(0.0, 1.0 - y * y)) * rng.randf_range(0.28, 1.0)
+		var radial := sqrt(maxf(0.0, 1.0 - y * y)) * rng.randf_range(0.22, 1.0)
 		var center := Vector3(cos(angle) * radial * width, y * height, sin(angle) * radial * width)
-		var direction := Vector3(cos(angle + rng.randf_range(-0.8, 0.8)), rng.randf_range(0.12, 0.75), sin(angle + rng.randf_range(-0.8, 0.8))).normalized()
+		var direction := Vector3(cos(angle + rng.randf_range(-0.95, 0.95)), rng.randf_range(-0.18, 0.78), sin(angle + rng.randf_range(-0.8, 0.8))).normalized()
 		var side := direction.cross(Vector3.UP).normalized()
 		if side.length_squared() < 0.01:
 			side = Vector3.RIGHT
 		var normal := direction.cross(side).normalized()
-		var leaf_length := rng.randf_range(0.16, 0.29)
-		var leaf_width := leaf_length * rng.randf_range(0.32, 0.58)
+		var leaf_length := rng.randf_range(0.095, 0.19)
+		var leaf_width := leaf_length * rng.randf_range(0.42, 0.72)
 		var tip := center + direction * leaf_length
 		var base := center - direction * leaf_length * 0.45
 		var left := center - side * leaf_width
 		var right := center + side * leaf_width
-		var ridge := center + normal * leaf_width * 0.34
-		var shade := rng.randf_range(0.76, 1.16)
+		var ridge := center + normal * leaf_width * 0.42
+		var shade := rng.randf_range(0.72, 1.22)
 		var leaf_color := Color(shade, shade, shade, 1.0)
 		_add_colored_triangle(surface, base, left, ridge, leaf_color)
 		_add_colored_triangle(surface, left, tip, ridge, leaf_color)
 		_add_colored_triangle(surface, tip, right, ridge, leaf_color)
 		_add_colored_triangle(surface, right, base, ridge, leaf_color)
-		_add_colored_triangle(surface, left, base, tip, leaf_color.darkened(0.08))
+		_add_colored_triangle(surface, left, base, tip, leaf_color.darkened(0.10))
 		_add_colored_triangle(surface, right, tip, base, leaf_color.darkened(0.08))
 	surface.generate_normals()
 	return surface.commit()

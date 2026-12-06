@@ -4,9 +4,27 @@ extends Node3D
 ## intentionally kept separate from future chunk streaming and player systems.
 
 const WORLD_SIZE: float = 8000.0
-const GRID_CELLS: int = 192
+const GRID_CELLS: int = 256
 const HALF_WORLD: float = WORLD_SIZE * 0.5
 const SEA_LEVEL: float = 0.0
+
+# River corridors are cut into the same height field used by visible terrain
+# and collision. Wide, shallow banks survive the 31.25 m terrain grid.
+const RIVER_CUT_RADIUS: float = 34.0
+const RIVER_CUT_DEPTH: float = 7.0
+const WESTERN_RIVER_POINTS = [
+	Vector2(-3200.0, -1900.0), Vector2(-2950.0, -1250.0),
+	Vector2(-2700.0, -700.0), Vector2(-2450.0, -300.0),
+	Vector2(-2200.0, 250.0), Vector2(-1900.0, 850.0),
+	Vector2(-1650.0, 1450.0), Vector2(-1150.0, 1950.0),
+	Vector2(-650.0, 2550.0), Vector2(-300.0, 3300.0)
+]
+const CENTRAL_RIVER_POINTS = [
+	Vector2(350.0, -1900.0), Vector2(180.0, -1250.0),
+	Vector2(80.0, -650.0), Vector2(220.0, 50.0),
+	Vector2(500.0, 700.0), Vector2(850.0, 1350.0),
+	Vector2(1150.0, 2050.0), Vector2(1450.0, 2850.0)
+]
 
 var terrain_mesh: ArrayMesh
 var terrain_material: StandardMaterial3D
@@ -227,7 +245,8 @@ func _height_at(x: float, z: float) -> float:
 	lake_basins += 410.0 * _gaussian(x, z, 550.0, 250.0, 390.0, 280.0)
 	lake_basins += 170.0 * _gaussian(x, z, 1450.0, 1050.0, 260.0, 190.0)
 	var interior := 58.0 + broad_hills + fine_relief + mountains + west_hills + southeast_uplift - lake_basins
-	return lerp(coast_drop, interior, land_mask)
+	var terrain_height: float = lerp(coast_drop, interior, land_mask)
+	return terrain_height - _river_cut_depth(x, z)
 
 func _terrain_color(x: float, z: float, height: float) -> Color:
 	var nx := x / HALF_WORLD
@@ -279,58 +298,52 @@ func _build_lakes() -> void:
 		add_child(lake)
 
 func _build_rivers() -> void:
-	# Two shallow visible river corridors for the first walkable geography sample.
-	_build_river("Western_River", [
-		Vector2(-3200.0, -1900.0), Vector2(-2950.0, -1250.0),
-		Vector2(-2700.0, -700.0), Vector2(-2450.0, -300.0),
-		Vector2(-2200.0, 250.0), Vector2(-1900.0, 850.0),
-		Vector2(-1650.0, 1450.0), Vector2(-1150.0, 1950.0),
-		Vector2(-650.0, 2550.0), Vector2(-300.0, 3300.0)
-	], 18.0)
-	_build_river("Central_River", [
-		Vector2(350.0, -1900.0), Vector2(180.0, -1250.0),
-		Vector2(80.0, -650.0), Vector2(220.0, 50.0),
-		Vector2(500.0, 700.0), Vector2(850.0, 1350.0),
-		Vector2(1150.0, 2050.0), Vector2(1450.0, 2850.0)
-	], 13.0)
+	# Water ribbons follow the same smoothed centerlines as the carved channels.
+	_build_river("Western_River", WESTERN_RIVER_POINTS, 17.0)
+	_build_river("Central_River", CENTRAL_RIVER_POINTS, 14.0)
 
-func _build_river(river_name: String, points: Array[Vector2], width: float) -> void:
+func _build_river(river_name: String, points: Array, water_width: float) -> void:
+	var samples: PackedVector2Array = _sample_spline(points, 6.0)
+	if samples.size() < 2:
+		return
+
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var vertex_index := 0
-	for segment in range(points.size() - 1):
-		for step in range(12):
-			var t0: float = float(step) / 12.0
-			var t1: float = float(step + 1) / 12.0
-			var p0: Vector2 = points[segment].lerp(points[segment + 1], t0)
-			var p1: Vector2 = points[segment].lerp(points[segment + 1], t1)
-			var tangent := (p1 - p0).normalized()
-			var side := Vector2(-tangent.y, tangent.x) * width * 0.5
-			var l0 := p0 + side
-			var r0 := p0 - side
-			var l1 := p1 + side
-			var r1 := p1 - side
-			var base_index: int = vertex_index
-			vertex_index += 4
-			tool.add_vertex(Vector3(l0.x, _height_at(l0.x, l0.y) + 1.6, l0.y))
-			tool.add_vertex(Vector3(r0.x, _height_at(r0.x, r0.y) + 1.6, r0.y))
-			tool.add_vertex(Vector3(l1.x, _height_at(l1.x, l1.y) + 1.6, l1.y))
-			tool.add_vertex(Vector3(r1.x, _height_at(r1.x, r1.y) + 1.6, r1.y))
-			tool.add_index(base_index)
-			tool.add_index(base_index + 2)
-			tool.add_index(base_index + 1)
-			tool.add_index(base_index + 1)
-			tool.add_index(base_index + 2)
-			tool.add_index(base_index + 3)
+	var half_water: float = water_width * 0.5
+	for i in range(samples.size()):
+		var previous: Vector2 = samples[maxi(i - 1, 0)]
+		var next_point: Vector2 = samples[mini(i + 1, samples.size() - 1)]
+		var tangent: Vector2 = (next_point - previous).normalized()
+		if tangent.length_squared() < 0.001:
+			continue
+		var side := Vector2(-tangent.y, tangent.x)
+		var center: Vector2 = samples[i]
+		var water_y: float = _terrain_surface_height(center.x, center.y) + 5.0
+		var left: Vector2 = center + side * half_water
+		var right: Vector2 = center - side * half_water
+		tool.set_color(Color(0.035, 0.25, 0.32))
+		tool.add_vertex(Vector3(left.x, water_y, left.y))
+		tool.add_vertex(Vector3(right.x, water_y, right.y))
+
+	for i in range(samples.size() - 1):
+		var a: int = i * 2
+		var b: int = (i + 1) * 2
+		tool.add_index(a)
+		tool.add_index(b)
+		tool.add_index(a + 1)
+		tool.add_index(a + 1)
+		tool.add_index(b)
+		tool.add_index(b + 1)
+
 	tool.generate_normals()
-	var river_mesh := tool.commit()
+	var river_mesh: ArrayMesh = tool.commit()
 	var river := MeshInstance3D.new()
 	river.name = river_name
 	river.mesh = river_mesh
 	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.035, 0.24, 0.31, 0.92)
-	water.roughness = 0.2
-	water.metallic = 0.08
+	water.albedo_color = Color(0.035, 0.25, 0.32, 0.94)
+	water.roughness = 0.16
+	water.metallic = 0.06
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	water.cull_mode = BaseMaterial3D.CULL_DISABLED
 	river.material_override = water
@@ -465,27 +478,30 @@ func _build_roads() -> void:
 	], 10.5)
 
 func _build_road(road_name: String, control_points: Array[Vector2], road_width: float) -> void:
-	if control_points.size() < 2:
+	var samples: PackedVector2Array = _sample_spline(control_points, 6.0)
+	if samples.size() < 2:
 		return
-
-	var samples: Array[Vector2] = []
-	const CURVE_STEPS: int = 12
-	for segment in range(control_points.size() - 1):
-		var p0: Vector2 = control_points[maxi(segment - 1, 0)]
-		var p1: Vector2 = control_points[segment]
-		var p2: Vector2 = control_points[segment + 1]
-		var p3: Vector2 = control_points[mini(segment + 2, control_points.size() - 1)]
-		for step in range(CURVE_STEPS):
-			var t: float = float(step) / float(CURVE_STEPS)
-			samples.append(_catmull_rom(p0, p1, p2, p3, t))
-	samples.append(control_points[control_points.size() - 1])
 
 	var road_tool := SurfaceTool.new()
 	road_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var shoulder_width: float = road_width * 0.5 + 3.0
-	var asphalt_half: float = road_width * 0.5
-	var shoulder_color := Color(0.25, 0.245, 0.22)
-	var asphalt_color := Color(0.105, 0.115, 0.12)
+	var lateral_offsets: Array[float] = [
+		-road_width * 0.5 - 3.2, -road_width * 0.5 - 2.0,
+		-road_width * 0.5 - 1.0, -road_width * 0.5,
+		-road_width * 0.30, 0.0, road_width * 0.30,
+		road_width * 0.5, road_width * 0.5 + 1.0,
+		road_width * 0.5 + 2.0, road_width * 0.5 + 3.2
+	]
+	var profile_lift: Array[float] = [
+		0.04, 0.08, 0.13, 0.19, 0.29, 0.36, 0.29, 0.19, 0.13, 0.08, 0.04
+	]
+	var profile_colors: Array[Color] = [
+		Color(0.29, 0.27, 0.23), Color(0.31, 0.29, 0.25),
+		Color(0.25, 0.245, 0.22), Color(0.13, 0.14, 0.145),
+		Color(0.105, 0.115, 0.12), Color(0.095, 0.105, 0.11),
+		Color(0.105, 0.115, 0.12), Color(0.13, 0.14, 0.145),
+		Color(0.25, 0.245, 0.22), Color(0.31, 0.29, 0.25),
+		Color(0.29, 0.27, 0.23)
+	]
 
 	for i in range(samples.size()):
 		var previous: Vector2 = samples[maxi(i - 1, 0)]
@@ -495,22 +511,17 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 			tangent = Vector2.RIGHT
 		var side := Vector2(-tangent.y, tangent.x)
 		var center: Vector2 = samples[i]
+		for edge_index in range(lateral_offsets.size()):
+			var point: Vector2 = center + side * lateral_offsets[edge_index]
+			var ground_y: float = _terrain_surface_height(point.x, point.y)
+			road_tool.set_color(profile_colors[edge_index])
+			road_tool.add_vertex(Vector3(point.x, ground_y + profile_lift[edge_index], point.y))
 
-		var cross_section: Array[Vector2] = [
-			center + side * shoulder_width,
-			center + side * asphalt_half,
-			center - side * asphalt_half,
-			center - side * shoulder_width
-		]
-		for edge_index in range(cross_section.size()):
-			var point: Vector2 = cross_section[edge_index]
-			road_tool.set_color(shoulder_color if edge_index == 0 or edge_index == 3 else asphalt_color)
-			road_tool.add_vertex(Vector3(point.x, _height_at(point.x, point.y) + 0.9, point.y))
-
+	var ring_size: int = lateral_offsets.size()
 	for i in range(samples.size() - 1):
-		var a: int = i * 4
-		var b: int = (i + 1) * 4
-		for strip in range(3):
+		var a: int = i * ring_size
+		var b: int = (i + 1) * ring_size
+		for strip in range(ring_size - 1):
 			var v0: int = a + strip
 			var v1: int = v0 + 1
 			var v2: int = b + strip
@@ -529,13 +540,11 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 	road_instance.mesh = road_mesh
 	var road_material := StandardMaterial3D.new()
 	road_material.vertex_color_use_as_albedo = true
-	road_material.roughness = 0.96
+	road_material.roughness = 0.94
 	road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	road_instance.material_override = road_material
 	add_child(road_instance)
 
-	# Give the road surface its own static collision so the explorer does not
-	# sink through the raised asphalt mesh when walking across it.
 	var road_body := StaticBody3D.new()
 	road_body.name = road_name + "_Collision"
 	road_body.collision_layer = 1
@@ -546,6 +555,62 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 	road_shape.shape = road_collision
 	road_body.add_child(road_shape)
 	add_child(road_body)
+
+func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	if points.size() < 2:
+		return result
+	for segment in range(points.size() - 1):
+		var p0: Vector2 = points[maxi(segment - 1, 0)]
+		var p1: Vector2 = points[segment]
+		var p2: Vector2 = points[segment + 1]
+		var p3: Vector2 = points[mini(segment + 2, points.size() - 1)]
+		var segment_length: float = p1.distance_to(p2)
+		var steps: int = maxi(2, int(ceil(segment_length / target_spacing)))
+		for step in range(steps):
+			var t: float = float(step) / float(steps)
+			result.append(_catmull_rom(p0, p1, p2, p3, t))
+	result.append(points[points.size() - 1])
+	return result
+
+func _terrain_surface_height(x: float, z: float) -> float:
+	# Return the exact triangle height used by the visible terrain and collider.
+	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
+	var grid_x: float = clampf((x + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
+	var grid_z: float = clampf((z + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
+	var ix: int = mini(int(floor(grid_x)), GRID_CELLS - 1)
+	var iz: int = mini(int(floor(grid_z)), GRID_CELLS - 1)
+	var u: float = grid_x - float(ix)
+	var v: float = grid_z - float(iz)
+	var x0: float = -HALF_WORLD + float(ix) * cell_size
+	var z0: float = -HALF_WORLD + float(iz) * cell_size
+	var h00: float = _height_at(x0, z0)
+	var h10: float = _height_at(x0 + cell_size, z0)
+	var h01: float = _height_at(x0, z0 + cell_size)
+	var h11: float = _height_at(x0 + cell_size, z0 + cell_size)
+	if u + v <= 1.0:
+		return h00 * (1.0 - u - v) + h10 * u + h01 * v
+	return h10 * (1.0 - v) + h01 * (1.0 - u) + h11 * (u + v - 1.0)
+
+func _river_cut_depth(x: float, z: float) -> float:
+	var west_distance: float = _distance_to_path(x, z, WESTERN_RIVER_POINTS)
+	var central_distance: float = _distance_to_path(x, z, CENTRAL_RIVER_POINTS)
+	var nearest: float = minf(west_distance, central_distance)
+	var bank_factor: float = clampf(1.0 - nearest / RIVER_CUT_RADIUS, 0.0, 1.0)
+	bank_factor = bank_factor * bank_factor * (3.0 - 2.0 * bank_factor)
+	return RIVER_CUT_DEPTH * bank_factor
+
+func _distance_to_path(x: float, z: float, points: Array) -> float:
+	var position := Vector2(x, z)
+	var nearest: float = INF
+	for i in range(points.size() - 1):
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i + 1]
+		var segment: Vector2 = b - a
+		var denominator: float = maxf(segment.length_squared(), 0.001)
+		var t: float = clampf((position - a).dot(segment) / denominator, 0.0, 1.0)
+		nearest = minf(nearest, position.distance_to(a + segment * t))
+	return nearest
 
 func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
 	var t2: float = t * t

@@ -316,6 +316,8 @@ func _build_grass_assets() -> void:
 	grass_material.vertex_color_use_as_albedo = true
 	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	grass_material.roughness = 1.0
+	grass_material.metallic = 0.0
+	grass_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	grass_clump_mesh = _make_grass_clump(12)
 	grass_medium_mesh = _make_grass_clump(5)
 	grass_far_mesh = _make_grass_clump(2)
@@ -340,18 +342,18 @@ func _make_low_grass_carpet() -> ArrayMesh:
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * width
 		var tip := base + Vector3(cos(angle), 0.0, sin(angle)) * lean + Vector3.UP * height
 		var middle := base.lerp(tip, 0.58) + Vector3.UP * 0.025
-		# Brighter layered greens make the low carpet readable against tall grass.
-		surface.set_color(Color(0.075, 0.27, 0.025))
+		# Muted natural greens blend into the summer forest ground instead of glowing.
+		surface.set_color(Color(0.055, 0.145, 0.045))
 		surface.add_vertex(base - side)
-		surface.set_color(Color(0.16, 0.43, 0.045))
+		surface.set_color(Color(0.075, 0.19, 0.052))
 		surface.add_vertex(middle - side * 0.48)
-		surface.set_color(Color(0.30, 0.62, 0.075))
+		surface.set_color(Color(0.12, 0.265, 0.07))
 		surface.add_vertex(tip)
-		surface.set_color(Color(0.075, 0.27, 0.025))
+		surface.set_color(Color(0.055, 0.145, 0.045))
 		surface.add_vertex(base + side)
-		surface.set_color(Color(0.30, 0.62, 0.075))
+		surface.set_color(Color(0.12, 0.265, 0.07))
 		surface.add_vertex(tip)
-		surface.set_color(Color(0.16, 0.43, 0.045))
+		surface.set_color(Color(0.075, 0.19, 0.052))
 		surface.add_vertex(middle + side * 0.48)
 	surface.generate_normals()
 	return surface.commit()
@@ -368,10 +370,10 @@ func _make_grass_clump(blade_count: int) -> ArrayMesh:
 		var blade_height := rng.randf_range(0.48, 1.02)
 		var blade_width := rng.randf_range(0.105, 0.18)
 		var lean := rng.randf_range(0.10, 0.42)
-		var shade := rng.randf_range(0.78, 1.20)
-		var base_color := Color(0.055 * shade, 0.205 * shade, 0.025 * shade, 1.0)
-		var middle_color := Color(0.12 * shade, 0.36 * shade, 0.035 * shade, 1.0)
-		var tip_color := Color(0.25 * shade, 0.53 * shade, 0.075 * shade, 1.0)
+		var shade := rng.randf_range(0.84, 1.08)
+		var base_color := Color(0.045 * shade, 0.125 * shade, 0.035 * shade, 1.0)
+		var middle_color := Color(0.072 * shade, 0.195 * shade, 0.048 * shade, 1.0)
+		var tip_color := Color(0.12 * shade, 0.275 * shade, 0.068 * shade, 1.0)
 
 		# Two crossed, curved broad leaf ribbons per blade: the tuft remains
 		# visible from ground-level camera angles instead of disappearing edge-on.

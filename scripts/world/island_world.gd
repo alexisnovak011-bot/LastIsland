@@ -400,12 +400,12 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 
 	# Full detail is restricted to the player's current chunk. The next rings
 	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
-	var grass_target: int = 900
+	var grass_target: int = 2000
 	if lod_level >= 2:
 		return
 	var lod_mesh: ArrayMesh = grass_clump_mesh
 	if lod_level == 1:
-		grass_target = 220
+		grass_target = 1000
 		lod_mesh = grass_medium_mesh
 	elif lod_level >= 2:
 		grass_target = 0

@@ -1483,20 +1483,31 @@ func _spawn_flax_bushes() -> void:
 		node.set_meta("max_hp", 3)
 		node.set_meta("depleted", false)
 		add_child(node)
-		var stem_count := world_rng.randi_range(5, 8)
+		# Broad, fluffy clump: many overlapping stems, thick foliage and visible blue flowers.
+		var stem_count := world_rng.randi_range(16, 22)
 		for stem_index in range(stem_count):
-			var stem_angle := TAU * float(stem_index) / float(stem_count) + world_rng.randf_range(-0.22, 0.22)
-			var stem_offset := Vector3(cos(stem_angle) * world_rng.randf_range(0.08, 0.28), 0.0, sin(stem_angle) * world_rng.randf_range(0.08, 0.28))
-			var stem_height := world_rng.randf_range(0.72, 1.08)
-			var stem := _cylinder(node, stem_offset + Vector3.UP * (stem_height * 0.5), 0.025, stem_height, Color(0.20, 0.38, 0.13), false)
-			stem.rotation.z = world_rng.randf_range(-0.12, 0.12)
-			stem.rotation.x = world_rng.randf_range(-0.12, 0.12)
-			var leaf := _sphere(node, stem_offset + Vector3(0.0, stem_height * 0.48, 0.0), Vector3(0.055, 0.16, 0.045), Color(0.29, 0.48, 0.17), false)
-			leaf.rotation.z = world_rng.randf_range(-0.35, 0.35)
-			if stem_index % 2 == 0:
-				_sphere(node, stem_offset + Vector3(0.0, stem_height + 0.035, 0.0), Vector3(0.095, 0.045, 0.095), Color(0.34, 0.55, 0.88), false)
-			else:
-				_sphere(node, stem_offset + Vector3(0.0, stem_height + 0.025, 0.0), Vector3(0.07, 0.04, 0.07), Color(0.48, 0.66, 0.92), false)
+			var stem_angle := world_rng.randf_range(0.0, TAU)
+			var stem_radius := sqrt(world_rng.randf()) * world_rng.randf_range(0.35, 0.78)
+			var stem_offset := Vector3(cos(stem_angle) * stem_radius, 0.0, sin(stem_angle) * stem_radius)
+			var stem_height := world_rng.randf_range(1.05, 1.65)
+			var lean := world_rng.randf_range(-0.24, 0.24)
+			var stem := _cylinder(node, stem_offset + Vector3.UP * (stem_height * 0.5), 0.034, stem_height, Color(0.19, 0.36, 0.12), false)
+			stem.rotation.z = lean + cos(stem_angle) * 0.10
+			stem.rotation.x = sin(stem_angle) * 0.10
+			# Three broad leaves at different heights make the silhouette dense from the side.
+			for leaf_index in range(3):
+				var leaf_height := stem_height * (0.28 + float(leaf_index) * 0.20)
+				var leaf_dir := stem_angle + (0.9 if leaf_index % 2 == 0 else -0.9)
+				var leaf := _sphere(node, stem_offset + Vector3(0.0, leaf_height, 0.0) + Vector3(cos(leaf_dir), 0.0, sin(leaf_dir)) * 0.13, Vector3(0.085, 0.25, 0.065), Color(0.25, 0.45, 0.14), false)
+				leaf.rotation.y = -leaf_dir
+				leaf.rotation.z = world_rng.randf_range(-0.48, 0.48)
+			# Flax flower clusters rise above the foliage and remain easy to spot.
+			var bloom_pos := stem_offset + Vector3(0.0, stem_height + 0.04, 0.0)
+			for petal in range(3):
+				var petal_angle := TAU * float(petal) / 3.0
+				var petal_node := _sphere(node, bloom_pos + Vector3(cos(petal_angle) * 0.065, 0.0, sin(petal_angle) * 0.065), Vector3(0.075, 0.055, 0.075), Color(0.34, 0.56, 0.91), false)
+				petal_node.rotation.y = petal_angle
+			_sphere(node, bloom_pos + Vector3(0.0, 0.025, 0.0), Vector3(0.045, 0.045, 0.045), Color(0.88, 0.78, 0.42), false)
 		var regrowth_timer := Timer.new()
 		regrowth_timer.name = "FlaxRegrowthTimer"
 		regrowth_timer.one_shot = true

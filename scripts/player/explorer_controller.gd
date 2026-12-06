@@ -6,6 +6,12 @@ const RUN_SPEED: float = 7.8
 const JUMP_VELOCITY: float = 5.0
 const MOUSE_SENSITIVITY: float = 0.0025
 const TOUCH_SENSITIVITY: float = 0.004
+const JOYSTICK_DEAD_ZONE: float = 0.14
+const JOYSTICK_LEFT_ZONE: float = 0.48
+const JOYSTICK_TOP_ZONE: float = 0.48
+const JOYSTICK_BOTTOM_ZONE: float = 0.94
+const CAMERA_LOOK_LEFT_ZONE: float = 0.48
+const CAMERA_LOOK_BOTTOM_ZONE: float = 0.78
 const FLY_SPEED_MULTIPLIER: float = 2.0
 const GROUND_ACCELERATION: float = 18.0
 const GROUND_DECELERATION: float = 24.0
@@ -540,14 +546,15 @@ func _input(event: InputEvent) -> void:
 			# Floating PUBG-style stick: the first left-thumb touch becomes the
 			# stick origin. It is not necessary to hit a tiny fixed activation
 			# circle, and the same finger owns the stick until it is released.
-			if joystick_finger == -1 and touch.position.x < screen_size.x * 0.48 and touch.position.y > screen_size.y * 0.52 and touch.position.y < screen_size.y * 0.98:
+			if joystick_finger == -1 and touch.position.x < screen_size.x * JOYSTICK_LEFT_ZONE and touch.position.y > screen_size.y * JOYSTICK_TOP_ZONE and touch.position.y < screen_size.y * JOYSTICK_BOTTOM_ZONE:
+				# Capture one finger only. Other fingers remain free for camera and action buttons.
 				joystick_finger = touch.index
 				joystick_origin = touch.position
 				joystick_center = touch.position
 				joystick_base.position = joystick_center - joystick_base.size * 0.5
 				joystick_vector = Vector2.ZERO
 				_update_joystick_visual()
-			elif camera_finger == -1 and touch.position.x > screen_size.x * 0.48 and touch.position.y < screen_size.y * 0.78:
+			elif camera_finger == -1 and touch.position.x > screen_size.x * CAMERA_LOOK_LEFT_ZONE and touch.position.y < screen_size.y * CAMERA_LOOK_BOTTOM_ZONE:
 				camera_finger = touch.index
 				camera_last_position = touch.position
 		else:
@@ -578,11 +585,11 @@ func _update_joystick_from_touch(touch_position: Vector2) -> void:
 		offset = offset.normalized() * max_radius
 	var raw: Vector2 = offset / max_radius
 	var magnitude: float = raw.length()
-	const DEAD_ZONE: float = 0.10
-	if magnitude <= DEAD_ZONE:
+	if magnitude <= JOYSTICK_DEAD_ZONE:
 		joystick_vector = Vector2.ZERO
 	else:
-		var scaled: float = clampf((magnitude - DEAD_ZONE) / (1.0 - DEAD_ZONE), 0.0, 1.0)
+		# Preserve the full analog range after the dead zone, with no sudden speed jump.
+		var scaled: float = clampf((magnitude - JOYSTICK_DEAD_ZONE) / (1.0 - JOYSTICK_DEAD_ZONE), 0.0, 1.0)
 		joystick_vector = raw.normalized() * scaled
 	_update_joystick_visual()
 

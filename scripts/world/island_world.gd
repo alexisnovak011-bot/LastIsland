@@ -407,9 +407,9 @@ func _build_roads() -> void:
 	], 10.5)
 
 func _build_road(road_name: String, control_points: Array[Vector2], road_width: float) -> void:
-	# Dense 0.5 m sampling along the road and across its full width keeps
-	# the mesh closely matched to the actual triangulated terrain surface.
-	var samples: PackedVector2Array = _sample_spline(control_points, 0.5)
+	# Moderate mesh density reduces startup work on mobile while sampling
+	# every vertex directly from the terrain surface.
+	var samples: PackedVector2Array = _sample_spline(control_points, 2.0)
 	if samples.size() < 2:
 		return
 
@@ -419,7 +419,7 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 	var offset: float = -outer_half
 	while offset <= outer_half + 0.001:
 		lateral_offsets.append(offset)
-		offset += 0.5
+		offset += 1.5
 	if lateral_offsets.size() < 2:
 		return
 
@@ -437,8 +437,7 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 			var lateral: float = lateral_offsets[lateral_index]
 			var point: Vector2 = center + side * lateral
 			var ground_y: float = _terrain_surface_height(point.x, point.y)
-			# A 2.5 cm render offset prevents z-fighting without making
-			# the road visibly hover above the ground.
+			# Small render offset avoids z-fighting with terrain.
 			road_tool.set_color(_road_surface_color(lateral, half_road))
 			road_tool.add_vertex(Vector3(point.x, ground_y + 0.025, point.y))
 
@@ -470,16 +469,6 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 	road_instance.material_override = road_material
 	add_child(road_instance)
 
-	var road_body := StaticBody3D.new()
-	road_body.name = road_name + "_Collision"
-	road_body.collision_layer = 1
-	road_body.collision_mask = 1
-	var road_shape := CollisionShape3D.new()
-	var road_collision: ConcavePolygonShape3D = road_mesh.create_trimesh_shape()
-	road_collision.backface_collision = true
-	road_shape.shape = road_collision
-	road_body.add_child(road_shape)
-	add_child(road_body)
 
 func _road_surface_color(lateral: float, half_road: float) -> Color:
 	var distance_from_center: float = absf(lateral)

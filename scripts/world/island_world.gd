@@ -475,6 +475,18 @@ func _road_point_over_lake(point: Vector2, clearance: float) -> bool:
 			return true
 	return false
 
+func _road_surface_color(distance_from_center: float, half_road: float) -> Color:
+	var asphalt := Color(0.095, 0.105, 0.11)
+	var edge := Color(0.15, 0.155, 0.15)
+	var gravel := Color(0.29, 0.27, 0.23)
+	if distance_from_center <= half_road - 1.2:
+		return asphalt
+	if distance_from_center <= half_road + 0.4:
+		var t: float = smoothstep(half_road - 1.2, half_road + 0.4, distance_from_center)
+		return asphalt.lerp(edge, t)
+	var shoulder_t: float = smoothstep(half_road + 0.4, half_road + 3.0, distance_from_center)
+	return edge.lerp(gravel, shoulder_t)
+
 func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
 	var result := PackedVector2Array()
 	if points.size() < 2:

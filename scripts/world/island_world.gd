@@ -76,7 +76,7 @@ const FOLIAGE_RADIUS: int = 2
 const GRASS_RADIUS: int = 1
 const STREAM_UPDATE_INTERVAL: float = 0.45
 const CHUNK_CELLS: int = 32
-const COLLISION_STEP: int = 4
+const COLLISION_STEP: int = 1
 
 var loaded_chunks: Dictionary = {}
 var player_node: CharacterBody3D

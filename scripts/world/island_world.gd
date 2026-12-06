@@ -18,11 +18,14 @@ func _ready() -> void:
 	_build_ocean()
 	print("[LastIsland] BUILD: terrain")
 	await _build_terrain()
+	print("[LastIsland] BUILD: lakes")
+	_build_lakes()
 	print("[LastIsland] BUILD: player")
 	_spawn_explorer()
-	print("[LastIsland] READY: playable minimal world")
-	# Roads, lakes and vegetation are deliberately disabled for this mobile
-	# movement test. They will be restored after the core game is stable.
+	print("[LastIsland] READY: player and terrain active")
+	print("[LastIsland] BUILD: road network")
+	await _build_roads()
+	print("[LastIsland] READY: lakes and roads active")
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -296,7 +299,7 @@ func _terrain_color(x: float, z: float, height: float) -> Color:
 	return base
 
 func _build_lakes() -> void:
-	# Simple water discs mark future lake basins. Detailed shore geometry comes later.
+	# Organic oval water bodies, built as triangle fans instead of square planes.
 	var lake_data: Array[Vector3] = [
 		Vector3(-2450.0, 0.0, -300.0),
 		Vector3(-1650.0, 0.0, 1450.0),
@@ -308,18 +311,31 @@ func _build_lakes() -> void:
 		Vector2(470.0, 320.0), Vector2(560.0, 350.0), Vector2(260.0, 190.0),
 		Vector2(520.0, 380.0), Vector2(340.0, 250.0)
 	]
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.025, 0.19, 0.23)
+	water.roughness = 0.18
+	water.metallic = 0.12
+	water.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in range(lake_data.size()):
 		var lake := MeshInstance3D.new()
 		lake.name = "Lake_%02d" % (i + 1)
-		var plane := PlaneMesh.new()
-		plane.size = sizes[i]
-		lake.mesh = plane
+		var half_size: Vector2 = sizes[i] * 0.5
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		surface.add_vertex(Vector3.ZERO)
+		const SEGMENTS: int = 64
+		for segment in range(SEGMENTS + 1):
+			var angle: float = TAU * float(segment) / float(SEGMENTS)
+			var variation: float = 1.0 + 0.035 * sin(angle * 3.0 + float(i)) + 0.02 * sin(angle * 7.0 - float(i))
+			var px: float = cos(angle) * half_size.x * variation
+			var pz: float = sin(angle) * half_size.y * variation
+			surface.add_vertex(Vector3(px, 0.0, pz))
+		for segment in range(SEGMENTS):
+			surface.add_index(0)
+			surface.add_index(segment + 2)
+			surface.add_index(segment + 1)
+		lake.mesh = surface.commit()
 		lake.position = Vector3(lake_data[i].x, _height_at(lake_data[i].x, lake_data[i].z) + 4.0, lake_data[i].z)
-		var water := StandardMaterial3D.new()
-		water.albedo_color = Color(0.025, 0.19, 0.23)
-		water.roughness = 0.18
-		water.metallic = 0.12
-		water.cull_mode = BaseMaterial3D.CULL_DISABLED
 		lake.material_override = water
 		add_child(lake)
 
@@ -415,21 +431,21 @@ func _build_roads() -> void:
 	# All corridors are rasterized into ONE shared surface. The union is
 	# computed in world-space cells, so crossings cannot create stacked meshes.
 	var roads: Array[Dictionary] = [
-		{"points": [Vector2(-3000.0, -800.0), Vector2(-2700.0, -250.0), Vector2(-2450.0, 350.0), Vector2(-2500.0, 950.0), Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1850.0), Vector2(-1100.0, 1850.0), Vector2(-550.0, 1250.0), Vector2(0.0, 900.0), Vector2(650.0, 760.0), Vector2(1050.0, 800.0), Vector2(1550.0, 760.0), Vector2(2100.0, 850.0), Vector2(2700.0, 650.0), Vector2(3000.0, -100.0)], "width": 13.0},
-		{"points": [Vector2(-2700.0, -900.0), Vector2(-2500.0, -1500.0), Vector2(-2100.0, -2050.0), Vector2(-1450.0, -2350.0), Vector2(-700.0, -2550.0), Vector2(100.0, -2650.0), Vector2(900.0, -2500.0), Vector2(1650.0, -2200.0), Vector2(2300.0, -1800.0), Vector2(2750.0, -1250.0)], "width": 12.0},
-		{"points": [Vector2(-2500.0, 900.0), Vector2(-2800.0, 1500.0), Vector2(-2300.0, 2100.0), Vector2(-1600.0, 2500.0), Vector2(-800.0, 2750.0), Vector2(0.0, 2850.0), Vector2(800.0, 2750.0), Vector2(1600.0, 2450.0), Vector2(2300.0, 2050.0), Vector2(2700.0, 1500.0), Vector2(2500.0, 900.0)], "width": 11.5},
-		{"points": [Vector2(-1800.0, 1600.0), Vector2(-1450.0, 900.0), Vector2(-1050.0, 250.0), Vector2(-650.0, -350.0), Vector2(-100.0, -850.0), Vector2(500.0, -1200.0), Vector2(1100.0, -1300.0), Vector2(1700.0, -950.0), Vector2(2200.0, -400.0), Vector2(2600.0, 250.0)], "width": 10.5}
+		{"points": [Vector2(-3000.0, -800.0), Vector2(-2700.0, -250.0), Vector2(-2450.0, 350.0), Vector2(-2500.0, 950.0), Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1850.0), Vector2(-1100.0, 1850.0), Vector2(-550.0, 1250.0), Vector2(0.0, 900.0), Vector2(650.0, 760.0), Vector2(1050.0, 800.0), Vector2(1550.0, 760.0), Vector2(2100.0, 850.0), Vector2(2700.0, 650.0), Vector2(3000.0, -100.0)], "width": 18.0},
+		{"points": [Vector2(-2700.0, -900.0), Vector2(-2500.0, -1500.0), Vector2(-2100.0, -2050.0), Vector2(-1450.0, -2350.0), Vector2(-700.0, -2550.0), Vector2(100.0, -2650.0), Vector2(900.0, -2500.0), Vector2(1650.0, -2200.0), Vector2(2300.0, -1800.0), Vector2(2750.0, -1250.0)], "width": 17.0},
+		{"points": [Vector2(-2500.0, 900.0), Vector2(-2800.0, 1500.0), Vector2(-2300.0, 2100.0), Vector2(-1600.0, 2500.0), Vector2(-800.0, 2750.0), Vector2(0.0, 2850.0), Vector2(800.0, 2750.0), Vector2(1600.0, 2450.0), Vector2(2300.0, 2050.0), Vector2(2700.0, 1500.0), Vector2(2500.0, 900.0)], "width": 16.0},
+		{"points": [Vector2(-1800.0, 1600.0), Vector2(-1450.0, 900.0), Vector2(-1050.0, 250.0), Vector2(-650.0, -350.0), Vector2(-100.0, -850.0), Vector2(500.0, -1200.0), Vector2(1100.0, -1300.0), Vector2(1700.0, -950.0), Vector2(2200.0, -400.0), Vector2(2600.0, 250.0)], "width": 15.0}
 	]
 	await _build_unified_road_surface(roads)
 
 func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 	# 3 m raster cells retain merged junctions with a smaller mobile workload.
-	const CELL: float = 3.0
+	const CELL: float = 2.5
 	var nearest: Dictionary = {}
 	var sample_counter: int = 0
 	for road in roads:
 		var half_width: float = float(road["width"]) * 0.5
-		var samples: PackedVector2Array = _sample_spline(road["points"], 3.0)
+		var samples: PackedVector2Array = _sample_spline(road["points"], 3.5)
 		for point in samples:
 			sample_counter += 1
 			if sample_counter % 512 == 0:
@@ -445,7 +461,7 @@ func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 					var cz: int = gz + dz
 					var center := Vector2(-HALF_WORLD + (float(cx) + 0.5) * CELL, -HALF_WORLD + (float(cz) + 0.5) * CELL)
 					var distance: float = center.distance_to(point)
-					if distance > half_width + 7.0:
+					if distance > half_width + 8.0:
 						continue
 					if _road_point_over_lake(center, 0.0):
 						continue
@@ -468,7 +484,7 @@ func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 		var info: Vector2 = nearest[key]
 		var distance: float = info.x
 		var half_width: float = info.y
-		var outer_width: float = half_width + 3.0
+		var outer_width: float = half_width + 4.5
 		if distance > outer_width + 1.5:
 			continue
 		var x0: float = -HALF_WORLD + float(key.x) * CELL

@@ -40,6 +40,13 @@ var last_center := Vector2i(999999, 999999)
 var seed_value: int = 8262026
 var season_id: String = "spring"
 
+const FLAX_PER_CHUNK := 1000
+const FLAX_REGROW_SECONDS := 180.0
+var _flax_mesh: ArrayMesh
+var _flax_chunk_data: Dictionary = {}
+var _flax_saved_state: Dictionary = {}
+var _flax_regrowth_clock := 0.0
+
 func _ready() -> void:
     _build_terrain_material()
     _create_central_safety_floor()
@@ -145,6 +152,10 @@ func configure(follow_target: Node3D, world_seed: int) -> void:
 
 func _process(delta: float) -> void:
     _process_chunk_transitions(delta)
+    _flax_regrowth_clock += delta
+    if _flax_regrowth_clock >= 1.0:
+        _flax_regrowth_clock = 0.0
+        _update_flax_regrowth()
     update_clock += delta
     if update_clock >= 0.5 and is_instance_valid(target):
         update_clock = 0.0
@@ -256,6 +267,7 @@ func _process_chunk_transitions(delta: float) -> void:
         if progress >= 1.0:
             _chunk_transitions.erase(key)
             if to_value >= 0.999 and _fading_chunks.has(key):
+                _release_flax_chunk(key)
                 node.queue_free()
                 _fading_chunks.erase(key)
         else:
@@ -742,6 +754,223 @@ func _populate_chunk(root: Node3D, key: Vector2i) -> void:
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(grass_instance)
 
+    _populate_flax_chunk(root, key)
+
+
+
+# Flax is one MultiMesh per chunk: 1000 individual harvest points, one foliage draw call.
+func _populate_flax_chunk(root: Node3D, key: Vector2i) -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = int(seed_value) ^ (key.x * 92837111) ^ (key.y * 689287499) ^ 0x51A7F1
+    var local_positions: Array[Vector3] = []
+    var local_transforms: Array[Transform3D] = []
+    var accepted := 0
+    var attempts := 0
+    while accepted < FLAX_PER_CHUNK and attempts < 24000:
+        attempts += 1
+        var lx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
+        var lz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
+        var wx := root.position.x + lx
+        var wz := root.position.z + lz
+        var ground_y := height_at(wx, wz)
+        var biome := BiomeCatalogScript.biome_at(wx, wz, ground_y, Vector2(wx, wz).length())
+        var season := BiomeCatalogScript.season_at(wx, wz)
+        # Keep flax on green ground only: meadow, forest and swamp.
+        # Winter snow, rocky highlands, industrial ground and sandy coast stay clear.
+        if biome != "meadow" and biome != "forest" and biome != "swamp":
+            continue
+        if season == "winter":
+            continue
+        var position := Vector3(lx, ground_y, lz)
+        local_positions.append(position)
+        var scale_value := rng.randf_range(0.88, 1.22)
+        var yaw := rng.randf_range(0.0, TAU)
+        var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value)
+        local_transforms.append(Transform3D(basis, position))
+        accepted += 1
+
+    if accepted == 0:
+        print("[Flax] Chunk ", key, ": no suitable green ground")
+        return
+
+    if _flax_mesh == null:
+        _flax_mesh = _build_flax_patch_mesh()
+    var multimesh := MultiMesh.new()
+    multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    multimesh.mesh = _flax_mesh
+    multimesh.custom_aabb = AABB(Vector3(-3.0, -1.0, -3.0), Vector3(CHUNK_SIZE + 6.0, 5.0, CHUNK_SIZE + 6.0))
+    multimesh.instance_count = local_transforms.size()
+
+    var saved: Dictionary = _flax_saved_state.get(key, {})
+    var hp_values: Array = saved.get("hp", [])
+    var regrow_values: Array = saved.get("regrow_at", [])
+    if hp_values.size() != accepted or regrow_values.size() != accepted:
+        hp_values.clear()
+        regrow_values.clear()
+        for i in range(accepted):
+            hp_values.append(3)
+            regrow_values.append(0.0)
+
+    var now_seconds := float(Time.get_ticks_msec()) / 1000.0
+    for i in range(accepted):
+        if int(hp_values[i]) > 0:
+            multimesh.set_instance_transform(i, local_transforms[i])
+        elif float(regrow_values[i]) > 0.0 and now_seconds >= float(regrow_values[i]):
+            hp_values[i] = 3
+            regrow_values[i] = 0.0
+            multimesh.set_instance_transform(i, local_transforms[i])
+        else:
+            multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), local_positions[i]))
+
+    var flax_instance := MultiMeshInstance3D.new()
+    flax_instance.name = "FlaxBushes_1000"
+    flax_instance.multimesh = multimesh
+    flax_instance.visibility_range_end = 180.0
+    flax_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(flax_instance)
+
+    var data := {
+        "root": root,
+        "multimesh": multimesh,
+        "positions": local_positions,
+        "transforms": local_transforms,
+        "hp": hp_values,
+        "regrow_at": regrow_values
+    }
+    _flax_chunk_data[key] = data
+    _flax_saved_state[key] = {"hp": hp_values, "regrow_at": regrow_values}
+    print("[Flax] Chunk ", key, ": ", accepted, "/", FLAX_PER_CHUNK, " bushes generated")
+
+func _build_flax_patch_mesh() -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for stem_index in range(12):
+        var angle := TAU * float(stem_index) / 12.0
+        var radial := 0.06 + float(stem_index % 4) * 0.045
+        var base := Vector3(cos(angle) * radial, 0.0, sin(angle) * radial)
+        var height := 0.92 + float(stem_index % 5) * 0.12
+        var lean := Vector3(cos(angle) * 0.10, 0.0, sin(angle) * 0.10)
+        var tip := base + lean + Vector3.UP * height
+        var side := Vector3(-sin(angle), 0.0, cos(angle))
+        _flax_add_quad(surface, base - side * 0.018, base + side * 0.018, tip + side * 0.008, tip - side * 0.008, Color(0.16, 0.31, 0.10))
+        for leaf_index in range(3):
+            var t := 0.22 + float(leaf_index) * 0.19
+            var leaf_base := base.lerp(tip, t)
+            var leaf_dir := angle + (0.95 if leaf_index % 2 == 0 else -0.95)
+            var leaf_forward := Vector3(cos(leaf_dir), 0.12, sin(leaf_dir))
+            var leaf_side := Vector3(-sin(leaf_dir), 0.0, cos(leaf_dir))
+            var leaf_tip := leaf_base + leaf_forward * (0.25 - float(leaf_index) * 0.025)
+            var leaf_color := Color(0.20, 0.43, 0.13) if leaf_index != 1 else Color(0.28, 0.50, 0.16)
+            _flax_add_quad(surface, leaf_base - leaf_side * 0.018, leaf_base + leaf_side * 0.018, leaf_tip + leaf_side * 0.012, leaf_tip - leaf_side * 0.012, leaf_color)
+        var bloom := tip + Vector3.UP * 0.035
+        for petal_index in range(5):
+            var petal_angle := TAU * float(petal_index) / 5.0
+            var petal_dir := Vector3(cos(petal_angle), 0.08, sin(petal_angle))
+            var petal_side := Vector3(-sin(petal_angle), 0.0, cos(petal_angle))
+            _flax_add_quad(surface, bloom, bloom + petal_dir * 0.10 - petal_side * 0.025, bloom + petal_dir * 0.19, bloom + petal_dir * 0.10 + petal_side * 0.025, Color(0.36, 0.58, 0.94))
+        _flax_add_quad(surface, bloom - Vector3(0.025, 0.0, 0.0), bloom + Vector3(0.025, 0.0, 0.0), bloom + Vector3(0.0, 0.045, 0.0), bloom - Vector3(0.0, 0.045, 0.0), Color(0.92, 0.78, 0.39))
+    surface.generate_normals()
+    var material := StandardMaterial3D.new()
+    material.vertex_color_use_as_albedo = true
+    material.roughness = 0.96
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    surface.set_material(material)
+    var result := surface.commit()
+    if result.get_surface_count() > 0:
+        result.surface_set_material(0, material)
+    return result
+
+func _flax_add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+    surface.set_color(color)
+    surface.add_vertex(a)
+    surface.set_color(color.lightened(0.06))
+    surface.add_vertex(b)
+    surface.set_color(color)
+    surface.add_vertex(c)
+    surface.set_color(color)
+    surface.add_vertex(a)
+    surface.set_color(color)
+    surface.add_vertex(c)
+    surface.set_color(color.darkened(0.05))
+    surface.add_vertex(d)
+
+func find_nearest_flax(world_position: Vector3, max_distance: float) -> Dictionary:
+    var best: Dictionary = {}
+    var best_distance := max_distance
+    for key_variant in _flax_chunk_data.keys():
+        var key: Vector2i = key_variant
+        var data: Dictionary = _flax_chunk_data[key]
+        var root := data["root"] as Node3D
+        var positions: Array = data["positions"]
+        var hp_values: Array = data["hp"]
+        for i in range(positions.size()):
+            if int(hp_values[i]) <= 0:
+                continue
+            var world_flax_position: Vector3 = root.to_global(positions[i])
+            var distance := world_position.distance_to(world_flax_position)
+            if distance < best_distance:
+                best_distance = distance
+                best = {"chunk_key": key, "index": i, "position": world_flax_position, "distance": distance}
+    return best
+
+func damage_flax(target_data: Dictionary, amount: int) -> int:
+    var key: Vector2i = target_data.get("chunk_key", Vector2i.ZERO)
+    var index := int(target_data.get("index", -1))
+    if not _flax_chunk_data.has(key):
+        return -1
+    var data: Dictionary = _flax_chunk_data[key]
+    var hp_values: Array = data["hp"]
+    if index < 0 or index >= hp_values.size() or int(hp_values[index]) <= 0:
+        return -1
+    hp_values[index] = maxi(0, int(hp_values[index]) - amount)
+    return int(hp_values[index])
+
+func set_flax_health(target_data: Dictionary, value: int) -> void:
+    var key: Vector2i = target_data.get("chunk_key", Vector2i.ZERO)
+    var index := int(target_data.get("index", -1))
+    if not _flax_chunk_data.has(key):
+        return
+    var data: Dictionary = _flax_chunk_data[key]
+    var hp_values: Array = data["hp"]
+    if index >= 0 and index < hp_values.size():
+        hp_values[index] = maxi(1, value)
+
+func deplete_flax(target_data: Dictionary) -> void:
+    var key: Vector2i = target_data.get("chunk_key", Vector2i.ZERO)
+    var index := int(target_data.get("index", -1))
+    if not _flax_chunk_data.has(key):
+        return
+    var data: Dictionary = _flax_chunk_data[key]
+    var hp_values: Array = data["hp"]
+    var regrow_values: Array = data["regrow_at"]
+    var multimesh := data["multimesh"] as MultiMesh
+    if index < 0 or index >= hp_values.size():
+        return
+    hp_values[index] = 0
+    regrow_values[index] = float(Time.get_ticks_msec()) / 1000.0 + FLAX_REGROW_SECONDS
+    var positions: Array = data["positions"]
+    multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), positions[index]))
+
+func _update_flax_regrowth() -> void:
+    var now_seconds := float(Time.get_ticks_msec()) / 1000.0
+    for key_variant in _flax_chunk_data.keys():
+        var key: Vector2i = key_variant
+        var data: Dictionary = _flax_chunk_data[key]
+        var hp_values: Array = data["hp"]
+        var regrow_values: Array = data["regrow_at"]
+        var multimesh := data["multimesh"] as MultiMesh
+        var transforms: Array = data["transforms"]
+        for i in range(hp_values.size()):
+            if int(hp_values[i]) <= 0 and float(regrow_values[i]) > 0.0 and now_seconds >= float(regrow_values[i]):
+                hp_values[i] = 3
+                regrow_values[i] = 0.0
+                multimesh.set_instance_transform(i, transforms[i])
+
+func _release_flax_chunk(key: Vector2i) -> void:
+    if _flax_chunk_data.has(key):
+        var data: Dictionary = _flax_chunk_data[key]
+        _flax_saved_state[key] = {"hp": data["hp"], "regrow_at": data["regrow_at"]}
+        _flax_chunk_data.erase(key)
 
 # Fallen timber uses the authored GLB asset, normalized to real-world length.
 # Sparse placement avoids turning every forest tile into a repeated prop pattern.

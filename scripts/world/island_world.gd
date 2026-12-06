@@ -481,12 +481,12 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 
 	# Full detail is restricted to the player's current chunk. The next rings
 	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
-	var grass_target: int = 600
+	var grass_target: int = 1200
 	if lod_level >= 2:
 		return
 	var lod_mesh: ArrayMesh = grass_clump_mesh
 	if lod_level == 1:
-		grass_target = 180
+		grass_target = 360
 		lod_mesh = grass_medium_mesh
 	elif lod_level >= 2:
 		grass_target = 0
@@ -540,7 +540,7 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
 	# Use a complete, evenly spaced grid: no partial final row and no random clusters.
 	# The wider 4.95m carpet patches overlap, covering the gaps between grid centres.
-	var carpet_side := 28
+	var carpet_side := 40
 	var carpet_count := carpet_side * carpet_side
 	var carpet_cell := CHUNK_SIZE / float(carpet_side)
 	var carpet_positions := PackedVector3Array()

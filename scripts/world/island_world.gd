@@ -13,7 +13,7 @@ var terrain_material: StandardMaterial3D
 var terrain_heights: PackedFloat32Array
 
 func _ready() -> void:
-	print("[LastIsland] STREAMING: 512m chunks, 4km island; roads disabled")
+	print("[LastIsland] STREAMING: 256m chunks, 4km island; roads disabled")
 	_build_environment()
 	_build_ocean()
 	_build_lakes()
@@ -21,7 +21,7 @@ func _ready() -> void:
 	_spawn_explorer()
 	print("[LastIsland] PLAYER READY: spawn area collision loaded")
 	await _update_streamed_chunks(last_player_chunk)
-	print("[LastIsland] STREAM READY: nearby 7x7 terrain window loaded")
+	print("[LastIsland] STREAM READY: nearby 9x9 terrain window loaded")
 	print("[LastIsland] WORLD READY: terrain streaming active")
 
 func _build_environment() -> void:
@@ -64,9 +64,9 @@ func _build_ocean() -> void:
 	ocean.material_override = mat
 	add_child(ocean)
 
-const CHUNK_SIZE: float = 512.0
-const CHUNKS_PER_AXIS: int = 8
-const STREAM_RADIUS: int = 3
+const CHUNK_SIZE: float = 256.0
+const CHUNKS_PER_AXIS: int = 16
+const STREAM_RADIUS: int = 4
 const STREAM_UPDATE_INTERVAL: float = 0.45
 const CHUNK_CELLS: int = 64
 const COLLISION_STEP: int = 2

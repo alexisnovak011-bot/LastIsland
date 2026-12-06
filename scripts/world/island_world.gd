@@ -506,16 +506,18 @@ func _build_road_mesh_segment(road_name: String, samples: PackedVector2Array, ro
 
 
 func _road_surface_color(lateral: float, half_road: float) -> Color:
-	var distance_from_center: float = absf(lateral)
-	if distance_from_center <= half_road - 1.0:
-		return Color(0.095, 0.105, 0.11)
-	if distance_from_center <= half_road:
-		return Color(0.15, 0.155, 0.15)
-	if distance_from_center <= half_road + 1.0:
-		return Color(0.25, 0.245, 0.22)
-	if distance_from_center <= half_road + 2.0:
-		return Color(0.31, 0.29, 0.25)
-	return Color(0.29, 0.27, 0.23)
+	# Continuous asphalt-to-gravel transition removes the hard parallel bands.
+	var d: float = absf(lateral)
+	var asphalt := Color(0.095, 0.105, 0.11)
+	var edge := Color(0.15, 0.155, 0.15)
+	var gravel := Color(0.29, 0.27, 0.23)
+	if d <= half_road - 1.2:
+		return asphalt
+	if d <= half_road + 0.4:
+		var t: float = smoothstep(half_road - 1.2, half_road + 0.4, d)
+		return asphalt.lerp(edge, t)
+	var shoulder_t: float = smoothstep(half_road + 0.4, half_road + 3.0, d)
+	return edge.lerp(gravel, shoulder_t)
 
 func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
 	var result := PackedVector2Array()

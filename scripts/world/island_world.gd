@@ -559,7 +559,7 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		carpet_multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		carpet_multimesh.mesh = low_grass_carpet_mesh
 		carpet_multimesh.instance_count = carpet_positions.size()
-		carpet_multimesh.custom_aabb = AABB(Vector3(-2.0, -100.0, -2.0), Vector3(CHUNK_SIZE + 4.0, 1200.0, CHUNK_SIZE + 4.0))
+		carpet_multimesh.custom_aabb = AABB(Vector3(-6.0, -100.0, -6.0), Vector3(CHUNK_SIZE + 12.0, 1200.0, CHUNK_SIZE + 12.0))
 		for i in range(carpet_positions.size()):
 			var yaw := carpet_rng.randf_range(0.0, TAU)
 			var size := carpet_rng.randf_range(0.95, 1.32)

@@ -70,6 +70,7 @@ const CHUNK_SIZE: float = 256.0
 const CHUNKS_PER_AXIS: int = 16
 const STREAM_RADIUS: int = 4
 const FOLIAGE_RADIUS: int = 2
+const GRASS_RADIUS: int = 2
 const STREAM_UPDATE_INTERVAL: float = 0.45
 const CHUNK_CELLS: int = 64
 const COLLISION_STEP: int = 2
@@ -152,17 +153,29 @@ func _update_chunk_foliage(center: Vector2i) -> void:
 		if not is_instance_valid(chunk_root):
 			continue
 		var chunk_distance := maxi(abs(coord.x - center.x), abs(coord.y - center.y))
+		var should_have_trees := chunk_distance <= FOLIAGE_RADIUS
+		var should_have_grass := chunk_distance <= GRASS_RADIUS
 		var foliage_root := chunk_root.get_node_or_null("Foliage")
-		if chunk_distance <= FOLIAGE_RADIUS:
-			if foliage_root == null:
-				foliage_root = Node3D.new()
-				foliage_root.name = "Foliage"
-				chunk_root.add_child(foliage_root)
-				_create_chunk_trees(foliage_root, coord, chunk_distance)
+
+		# Remove the old LOD node immediately from the scene tree. queue_free()
+		# alone leaves it discoverable until the end of the frame and can block
+		# recreation when the player crosses a chunk boundary quickly.
+		if foliage_root != null:
+			var old_lod: int = int(foliage_root.get_meta("lod_level", -1))
+			if not should_have_trees or old_lod != chunk_distance:
+				chunk_root.remove_child(foliage_root)
+				foliage_root.queue_free()
+				foliage_root = null
+
+		if should_have_trees and foliage_root == null:
+			foliage_root = Node3D.new()
+			foliage_root.name = "Foliage"
+			foliage_root.set_meta("lod_level", chunk_distance)
+			chunk_root.add_child(foliage_root)
+			_create_chunk_trees(foliage_root, coord, chunk_distance)
+			if should_have_grass:
 				await _create_chunk_grass(foliage_root, coord, chunk_distance)
-				await get_tree().process_frame
-		elif foliage_root != null:
-			foliage_root.queue_free()
+			await get_tree().process_frame
 
 func _create_terrain_chunk(coord: Vector2i) -> void:
 	if loaded_chunks.has(coord):
@@ -291,44 +304,50 @@ func _build_grass_assets() -> void:
 	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	grass_material.roughness = 1.0
 	grass_clump_mesh = _make_grass_clump(100)
-	grass_medium_mesh = _make_grass_clump(8)
-	grass_far_mesh = _make_grass_clump(2)
+	grass_medium_mesh = _make_grass_clump(18)
+	grass_far_mesh = _make_grass_clump(4)
 
 func _make_grass_clump(blade_count: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 734921
+	rng.seed = 734921 + blade_count * 97
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for blade_index in range(blade_count):
 		var angle := rng.randf_range(0.0, TAU)
-		var radius := sqrt(rng.randf()) * 1.05
+		var radius := sqrt(rng.randf()) * 1.65
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var blade_height := rng.randf_range(0.38, 0.88)
-		var blade_width := rng.randf_range(0.035, 0.065)
-		var lean := rng.randf_range(0.08, 0.38)
-		# Each blade has a broad lower section and a tapered pointed tip.
-		var side := Vector3(-sin(angle), 0.0, cos(angle)) * blade_width
-		var tip := base + Vector3(cos(angle) * lean, blade_height, sin(angle) * lean)
-		var left := base - side
-		var right := base + side
-		var middle := base.lerp(tip, 0.48)
-		var middle_left := middle - side * 0.58
-		var middle_right := middle + side * 0.58
-		var shade := rng.randf_range(0.78, 1.22)
-		var base_color := Color(0.095 * shade, 0.27 * shade, 0.035 * shade, 1.0)
-		var tip_color := Color(0.22 * shade, 0.49 * shade, 0.075 * shade, 1.0)
-		surface.set_color(base_color)
-		surface.add_vertex(left)
-		surface.set_color(base_color.lerp(tip_color, 0.48))
-		surface.add_vertex(middle_left)
-		surface.set_color(tip_color)
-		surface.add_vertex(tip)
-		surface.set_color(base_color.darkened(0.08))
-		surface.add_vertex(right)
-		surface.set_color(tip_color)
-		surface.add_vertex(tip)
-		surface.set_color(base_color.lerp(tip_color, 0.48).darkened(0.06))
-		surface.add_vertex(middle_right)
+		var blade_height := rng.randf_range(0.48, 1.02)
+		var blade_width := rng.randf_range(0.105, 0.18)
+		var lean := rng.randf_range(0.10, 0.42)
+		var shade := rng.randf_range(0.78, 1.20)
+		var base_color := Color(0.055 * shade, 0.205 * shade, 0.025 * shade, 1.0)
+		var middle_color := Color(0.12 * shade, 0.36 * shade, 0.035 * shade, 1.0)
+		var tip_color := Color(0.25 * shade, 0.53 * shade, 0.075 * shade, 1.0)
+
+		# Two crossed, curved broad leaf ribbons per blade: the tuft remains
+		# visible from ground-level camera angles instead of disappearing edge-on.
+		for plane_index in range(2):
+			var plane_angle := angle + float(plane_index) * PI * 0.5
+			var side := Vector3(-sin(plane_angle), 0.0, cos(plane_angle)) * blade_width
+			var lean_dir := Vector3(cos(plane_angle), 0.0, sin(plane_angle))
+			var tip := base + lean_dir * lean + Vector3.UP * blade_height
+			var middle := base.lerp(tip, 0.52) + Vector3.UP * 0.10
+			var left_base := base - side
+			var right_base := base + side
+			var left_mid := middle - side * 0.72
+			var right_mid := middle + side * 0.72
+			surface.set_color(base_color)
+			surface.add_vertex(left_base)
+			surface.set_color(middle_color)
+			surface.add_vertex(left_mid)
+			surface.set_color(tip_color)
+			surface.add_vertex(tip)
+			surface.set_color(base_color.darkened(0.06))
+			surface.add_vertex(right_base)
+			surface.set_color(tip_color)
+			surface.add_vertex(tip)
+			surface.set_color(middle_color.darkened(0.04))
+			surface.add_vertex(right_mid)
 	surface.generate_normals()
 	return surface.commit()
 
@@ -369,7 +388,7 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 
 	# Full detail is restricted to the player's current chunk. The next rings
 	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
-	var grass_target: int = 5000
+	var grass_target: int = 20000
 	var lod_mesh: ArrayMesh = grass_clump_mesh
 	if lod_level == 1:
 		grass_target = 9000
@@ -398,7 +417,7 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	transforms.transform_format = MultiMesh.TRANSFORM_3D
 	transforms.mesh = lod_mesh
 	transforms.instance_count = positions.size()
-	transforms.custom_aabb = AABB(Vector3(0.0, -1.0, 0.0), Vector3(CHUNK_SIZE, 12.0, CHUNK_SIZE))
+	transforms.custom_aabb = AABB(Vector3(-3.0, -1.0, -3.0), Vector3(CHUNK_SIZE + 6.0, 14.0, CHUNK_SIZE + 6.0))
 	for i in range(positions.size()):
 		var scale_value := rng.randf_range(0.88, 1.18)
 		var width_scale := rng.randf_range(0.88, 1.22)
@@ -573,7 +592,7 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		autumn_crown_mesh = tree_autumn_crown_far_mesh
 
 	var attempts := 0
-	while attempts < 220 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
+	while attempts < 800 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
 		attempts += 1
 		var x := origin_x + rng.randf_range(8.0, CHUNK_SIZE - 8.0)
 		var z := origin_z + rng.randf_range(8.0, CHUNK_SIZE - 8.0)

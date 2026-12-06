@@ -81,6 +81,7 @@ var loaded_chunks: Dictionary = {}
 var player_node: CharacterBody3D
 var stream_timer: float = 0.0
 var streaming_busy: bool = false
+var foliage_busy: bool = false
 var last_player_chunk: Vector2i = Vector2i(99999, 99999)
 var spawn_position: Vector3 = Vector3.ZERO
 
@@ -152,6 +153,12 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 	call_deferred("_update_chunk_foliage", center)
 
 func _update_chunk_foliage(center: Vector2i) -> void:
+	if foliage_busy:
+		return
+	foliage_busy = true
+	# Existing foliage is retained while it remains inside the active radius.
+	# Rebuilding every tree whenever the player crosses a chunk boundary caused
+	# repeated CPU spikes and visible pop-in.
 	for key in loaded_chunks.keys():
 		var coord: Vector2i = key
 		var chunk_root: Node3D = loaded_chunks[coord]
@@ -161,26 +168,25 @@ func _update_chunk_foliage(center: Vector2i) -> void:
 		var should_have_trees := chunk_distance <= FOLIAGE_RADIUS
 		var should_have_grass := chunk_distance <= GRASS_RADIUS
 		var foliage_root := chunk_root.get_node_or_null("Foliage")
-
-		# Remove the old LOD node immediately from the scene tree. queue_free()
-		# alone leaves it discoverable until the end of the frame and can block
-		# recreation when the player crosses a chunk boundary quickly.
-		if foliage_root != null:
-			var old_lod: int = int(foliage_root.get_meta("lod_level", -1))
-			if not should_have_trees or old_lod != chunk_distance:
-				chunk_root.remove_child(foliage_root)
-				foliage_root.queue_free()
-				foliage_root = null
-
+		if not should_have_trees and foliage_root != null:
+			chunk_root.remove_child(foliage_root)
+			foliage_root.queue_free()
+			foliage_root = null
 		if should_have_trees and foliage_root == null:
 			foliage_root = Node3D.new()
 			foliage_root.name = "Foliage"
 			foliage_root.set_meta("lod_level", chunk_distance)
 			chunk_root.add_child(foliage_root)
 			_create_chunk_trees(foliage_root, coord, chunk_distance)
+			await get_tree().process_frame
 			if should_have_grass:
 				await _create_chunk_grass(foliage_root, coord, chunk_distance)
-			await get_tree().process_frame
+		await get_tree().process_frame
+	foliage_busy = false
+	if is_instance_valid(player_node):
+		var latest_center := _world_to_chunk(player_node.global_position)
+		if latest_center != center:
+			call_deferred("_update_chunk_foliage", latest_center)
 
 func _create_terrain_chunk(coord: Vector2i) -> void:
 	if loaded_chunks.has(coord):

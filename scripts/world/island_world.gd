@@ -329,13 +329,13 @@ func _make_low_grass_carpet() -> ArrayMesh:
 	# Many broad, overlapping blades spread across a wide footprint.
 	# This makes each shared MultiMesh instance a dense ground-cover patch,
 	# rather than a tiny tuft with bare soil between neighboring instances.
-	for blade_index in range(32):
+	for blade_index in range(192):
 		var angle := rng.randf_range(0.0, TAU)
 		# Broad overlapping footprints create continuous ground cover between grid cells.
 		var radius := sqrt(rng.randf()) * 6.8
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 		var height := rng.randf_range(0.22, 0.38)
-		var width := rng.randf_range(0.22, 0.34)
+		var width := rng.randf_range(0.26, 0.40)
 		var lean := rng.randf_range(0.10, 0.28)
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * width
 		var tip := base + Vector3(cos(angle), 0.0, sin(angle)) * lean + Vector3.UP * height

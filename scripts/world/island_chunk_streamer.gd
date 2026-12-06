@@ -798,7 +798,7 @@ func _populate_flax_chunk(root: Node3D, key: Vector2i) -> void:
     var multimesh := MultiMesh.new()
     multimesh.transform_format = MultiMesh.TRANSFORM_3D
     multimesh.mesh = _flax_mesh
-    multimesh.custom_aabb = AABB(Vector3(-3.0, -1.0, -3.0), Vector3(CHUNK_SIZE + 6.0, 5.0, CHUNK_SIZE + 6.0))
+    multimesh.custom_aabb = AABB(Vector3(-4.0, -1.0, -4.0), Vector3(CHUNK_SIZE + 8.0, 8.0, CHUNK_SIZE + 8.0))
     multimesh.instance_count = local_transforms.size()
 
     var saved: Dictionary = _flax_saved_state.get(key, {})
@@ -842,33 +842,45 @@ func _populate_flax_chunk(root: Node3D, key: Vector2i) -> void:
     print("[Flax] Chunk ", key, ": ", accepted, "/", FLAX_PER_CHUNK, " bushes generated")
 
 func _build_flax_patch_mesh() -> ArrayMesh:
+    # Oversized, unmistakable flax: 24 tall stems, broad leaves and vivid blue flower heads.
+    # Meadow grass tops out around 1.72m and swamp grass around 1.85m;
+    # flax reaches 2.55-3.15m before its per-instance scale.
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-    for stem_index in range(12):
-        var angle := TAU * float(stem_index) / 12.0
-        var radial := 0.06 + float(stem_index % 4) * 0.045
+    for stem_index in range(24):
+        var angle := TAU * float(stem_index) / 24.0
+        var ring := float(stem_index % 6) / 5.0
+        var radial := 0.10 + ring * 0.34
         var base := Vector3(cos(angle) * radial, 0.0, sin(angle) * radial)
-        var height := 0.92 + float(stem_index % 5) * 0.12
-        var lean := Vector3(cos(angle) * 0.10, 0.0, sin(angle) * 0.10)
+        var height := 2.55 + float(stem_index % 7) * 0.10
+        var lean := Vector3(cos(angle) * 0.20, 0.0, sin(angle) * 0.20)
         var tip := base + lean + Vector3.UP * height
         var side := Vector3(-sin(angle), 0.0, cos(angle))
-        _flax_add_quad(surface, base - side * 0.018, base + side * 0.018, tip + side * 0.008, tip - side * 0.008, Color(0.16, 0.31, 0.10))
-        for leaf_index in range(3):
-            var t := 0.22 + float(leaf_index) * 0.19
+        _flax_add_quad(surface, base - side * 0.035, base + side * 0.035, tip + side * 0.018, tip - side * 0.018, Color(0.10, 0.24, 0.075))
+
+        # Five broad, lance-shaped leaves per stem make a thick silhouette.
+        for leaf_index in range(5):
+            var t := 0.14 + float(leaf_index) * 0.145
             var leaf_base := base.lerp(tip, t)
-            var leaf_dir := angle + (0.95 if leaf_index % 2 == 0 else -0.95)
-            var leaf_forward := Vector3(cos(leaf_dir), 0.12, sin(leaf_dir))
+            var leaf_dir := angle + (1.05 if leaf_index % 2 == 0 else -1.05)
+            var leaf_forward := Vector3(cos(leaf_dir), 0.16, sin(leaf_dir))
             var leaf_side := Vector3(-sin(leaf_dir), 0.0, cos(leaf_dir))
-            var leaf_tip := leaf_base + leaf_forward * (0.25 - float(leaf_index) * 0.025)
-            var leaf_color := Color(0.20, 0.43, 0.13) if leaf_index != 1 else Color(0.28, 0.50, 0.16)
-            _flax_add_quad(surface, leaf_base - leaf_side * 0.018, leaf_base + leaf_side * 0.018, leaf_tip + leaf_side * 0.012, leaf_tip - leaf_side * 0.012, leaf_color)
-        var bloom := tip + Vector3.UP * 0.035
-        for petal_index in range(5):
-            var petal_angle := TAU * float(petal_index) / 5.0
-            var petal_dir := Vector3(cos(petal_angle), 0.08, sin(petal_angle))
+            var leaf_length := 0.48 - float(leaf_index) * 0.035
+            var leaf_tip := leaf_base + leaf_forward * leaf_length
+            var leaf_width := 0.075 if leaf_index < 3 else 0.060
+            var leaf_color := Color(0.12, 0.34, 0.075) if leaf_index % 2 == 0 else Color(0.20, 0.43, 0.095)
+            _flax_add_quad(surface, leaf_base - leaf_side * leaf_width, leaf_base + leaf_side * leaf_width, leaf_tip + leaf_side * 0.012, leaf_tip - leaf_side * 0.012, leaf_color)
+
+        # Large, saturated blue-violet flower clusters at the top.
+        var bloom := tip + Vector3.UP * 0.045
+        for petal_index in range(7):
+            var petal_angle := TAU * float(petal_index) / 7.0
+            var petal_dir := Vector3(cos(petal_angle), 0.12, sin(petal_angle))
             var petal_side := Vector3(-sin(petal_angle), 0.0, cos(petal_angle))
-            _flax_add_quad(surface, bloom, bloom + petal_dir * 0.10 - petal_side * 0.025, bloom + petal_dir * 0.19, bloom + petal_dir * 0.10 + petal_side * 0.025, Color(0.36, 0.58, 0.94))
-        _flax_add_quad(surface, bloom - Vector3(0.025, 0.0, 0.0), bloom + Vector3(0.025, 0.0, 0.0), bloom + Vector3(0.0, 0.045, 0.0), bloom - Vector3(0.0, 0.045, 0.0), Color(0.92, 0.78, 0.39))
+            var petal_length := 0.27
+            _flax_add_quad(surface, bloom, bloom + petal_dir * petal_length - petal_side * 0.065, bloom + petal_dir * (petal_length * 1.55), bloom + petal_dir * petal_length + petal_side * 0.065, Color(0.16, 0.34, 0.98))
+        _flax_add_quad(surface, bloom - Vector3(0.065, 0.0, 0.0), bloom + Vector3(0.065, 0.0, 0.0), bloom + Vector3(0.0, 0.10, 0.0), bloom - Vector3(0.0, 0.10, 0.0), Color(1.0, 0.82, 0.22))
+
     surface.generate_normals()
     var material := StandardMaterial3D.new()
     material.vertex_color_use_as_albedo = true

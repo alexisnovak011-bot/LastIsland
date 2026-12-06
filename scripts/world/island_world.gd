@@ -16,7 +16,6 @@ func _ready() -> void:
 	print("[LastIsland] MOBILE OPTIMIZATION: staged world generation")
 	_build_environment()
 	_build_ocean()
-	_build_lakes()
 	await _load_initial_chunks()
 	_spawn_explorer()
 	print("[LastIsland] PLAYER READY: spawn terrain and collision loaded")
@@ -231,6 +230,7 @@ func _create_terrain_chunk(coord: Vector2i) -> void:
 	terrain_instance.mesh = terrain_mesh_chunk
 	terrain_instance.material_override = terrain_material if terrain_material else _make_terrain_material()
 	chunk_root.add_child(terrain_instance)
+	_create_chunk_lakes(chunk_root, coord)
 
 	var center := _world_to_chunk(player_node.global_position) if is_instance_valid(player_node) else coord
 	var collision_enabled: bool = maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
@@ -363,6 +363,27 @@ func _make_grass_clump(blade_count: int) -> ArrayMesh:
 	surface.generate_normals()
 	return surface.commit()
 
+func _terrain_surface_height(x: float, z: float) -> float:
+	# Match the exact two-triangle topology used by _create_terrain_chunk().
+	# Sampling the analytic height function directly makes grass float or sink
+	# because the rendered terrain is a coarse, linearly interpolated mesh.
+	var grid_spacing := CHUNK_SIZE / float(CHUNK_CELLS)
+	var local_x := clampf((x + HALF_WORLD) / grid_spacing, 0.0, float(CHUNKS_PER_AXIS * CHUNK_CELLS) - 0.0001)
+	var local_z := clampf((z + HALF_WORLD) / grid_spacing, 0.0, float(CHUNKS_PER_AXIS * CHUNK_CELLS) - 0.0001)
+	var cell_x := int(floor(local_x))
+	var cell_z := int(floor(local_z))
+	var tx := local_x - float(cell_x)
+	var tz := local_z - float(cell_z)
+	var x0 := -HALF_WORLD + float(cell_x) * grid_spacing
+	var z0 := -HALF_WORLD + float(cell_z) * grid_spacing
+	var h_a := _calculate_height_at(x0, z0)
+	var h_b := _calculate_height_at(x0 + grid_spacing, z0)
+	var h_d := _calculate_height_at(x0, z0 + grid_spacing)
+	var h_e := _calculate_height_at(x0 + grid_spacing, z0 + grid_spacing)
+	if tx + tz <= 1.0:
+		return h_a * (1.0 - tx - tz) + h_b * tx + h_d * tz
+	return h_b * (1.0 - tz) + h_d * (1.0 - tx) + h_e * (tx + tz - 1.0)
+
 func _grass_position_is_valid(x: float, z: float, height: float) -> bool:
 	if height < 9.0 or height > 440.0:
 		return false
@@ -420,11 +441,10 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		var grid_z := int(i / grid_side)
 		var x := chunk_origin_x + (float(grid_x) + rng.randf_range(0.08, 0.92)) * cell_size
 		var z := chunk_origin_z + (float(grid_z) + rng.randf_range(0.08, 0.92)) * cell_size
-		var height := _height_at(x, z)
+		var height := _terrain_surface_height(x, z)
 		if _grass_position_is_valid(x, z, height):
-			# Lift blades slightly above the coarse terrain triangles to prevent hillside
-			# interpolation from hiding their bases when viewed almost horizontally.
-			positions.append(Vector3(x - chunk_origin_x, height + 0.28, z - chunk_origin_z))
+			# Place each clump directly on the same triangle surface the player sees.
+			positions.append(Vector3(x - chunk_origin_x, height + 0.035, z - chunk_origin_z))
 		if i % 512 == 511:
 			await get_tree().process_frame
 
@@ -876,8 +896,9 @@ func _terrain_color(x: float, z: float, height: float) -> Color:
 		base = base.lerp(Color(0.56, 0.48, 0.34), _smooth01((12.0 - height) / 12.0))
 	return base
 
-func _build_lakes() -> void:
-	# Organic oval water bodies, built as triangle fans instead of square planes.
+func _create_chunk_lakes(chunk_root: Node3D, coord: Vector2i) -> void:
+	# Lakes are attached only to the terrain chunk containing their centre.
+	# This prevents all five water meshes from being created globally at startup.
 	var lake_data: Array[Vector3] = [
 		Vector3(-1225.0, 0.0, -150.0),
 		Vector3(-825.0, 0.0, 725.0),
@@ -889,12 +910,17 @@ func _build_lakes() -> void:
 		Vector2(235.0, 160.0), Vector2(280.0, 175.0), Vector2(130.0, 95.0),
 		Vector2(260.0, 190.0), Vector2(170.0, 125.0)
 	]
+	var chunk_origin_x := -HALF_WORLD + float(coord.x) * CHUNK_SIZE
+	var chunk_origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.025, 0.19, 0.23)
 	water.roughness = 0.18
 	water.metallic = 0.12
 	water.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in range(lake_data.size()):
+		var lake_coord := _world_to_chunk(Vector3(lake_data[i].x, 0.0, lake_data[i].z))
+		if lake_coord != coord:
+			continue
 		var lake := MeshInstance3D.new()
 		lake.name = "Lake_%02d" % (i + 1)
 		var half_size: Vector2 = sizes[i] * 0.5
@@ -913,9 +939,9 @@ func _build_lakes() -> void:
 			surface.add_index(segment + 2)
 			surface.add_index(segment + 1)
 		lake.mesh = surface.commit()
-		lake.position = Vector3(lake_data[i].x, _height_at(lake_data[i].x, lake_data[i].z) + 4.0, lake_data[i].z)
+		lake.position = Vector3(lake_data[i].x - chunk_origin_x, _height_at(lake_data[i].x, lake_data[i].z) + 4.0, lake_data[i].z - chunk_origin_z)
 		lake.material_override = water
-		add_child(lake)
+		chunk_root.add_child(lake)
 
 func _build_forest_sample() -> void:
 	# A compact MultiMesh forest gives the western lowlands scale and landmarks

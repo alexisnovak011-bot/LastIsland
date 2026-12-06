@@ -367,78 +367,106 @@ func _smooth01(value: float) -> float:
 
 
 func _build_roads() -> void:
-	# Four connected road corridors reproduce the reference island layout:
-	# a west-to-east trunk, a northern alpine pass, a southern loop and
-	# a central mountain connector. Settlements are intentionally omitted.
-	_build_road("Road_West_East", [
-		Vector2(-3000.0, -800.0), Vector2(-2700.0, -250.0),
-		Vector2(-2450.0, 350.0), Vector2(-2500.0, 950.0),
-		Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1850.0),
-		Vector2(-1100.0, 1850.0), Vector2(-550.0, 1250.0),
-		Vector2(0.0, 900.0), Vector2(650.0, 760.0),
-		Vector2(1050.0, 800.0), Vector2(1550.0, 760.0),
-		Vector2(2100.0, 850.0), Vector2(2700.0, 650.0),
-		Vector2(3000.0, -100.0)
-	], 13.0)
+	# All corridors are rasterized into ONE shared surface. The union is
+	# computed in world-space cells, so crossings cannot create stacked meshes.
+	var roads: Array[Dictionary] = [
+		{"points": [Vector2(-3000.0, -800.0), Vector2(-2700.0, -250.0), Vector2(-2450.0, 350.0), Vector2(-2500.0, 950.0), Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1850.0), Vector2(-1100.0, 1850.0), Vector2(-550.0, 1250.0), Vector2(0.0, 900.0), Vector2(650.0, 760.0), Vector2(1050.0, 800.0), Vector2(1550.0, 760.0), Vector2(2100.0, 850.0), Vector2(2700.0, 650.0), Vector2(3000.0, -100.0)], "width": 13.0},
+		{"points": [Vector2(-2700.0, -900.0), Vector2(-2500.0, -1500.0), Vector2(-2100.0, -2050.0), Vector2(-1450.0, -2350.0), Vector2(-700.0, -2550.0), Vector2(100.0, -2650.0), Vector2(900.0, -2500.0), Vector2(1650.0, -2200.0), Vector2(2300.0, -1800.0), Vector2(2750.0, -1250.0)], "width": 12.0},
+		{"points": [Vector2(-2500.0, 900.0), Vector2(-2800.0, 1500.0), Vector2(-2300.0, 2100.0), Vector2(-1600.0, 2500.0), Vector2(-800.0, 2750.0), Vector2(0.0, 2850.0), Vector2(800.0, 2750.0), Vector2(1600.0, 2450.0), Vector2(2300.0, 2050.0), Vector2(2700.0, 1500.0), Vector2(2500.0, 900.0)], "width": 11.5},
+		{"points": [Vector2(-1800.0, 1600.0), Vector2(-1450.0, 900.0), Vector2(-1050.0, 250.0), Vector2(-650.0, -350.0), Vector2(-100.0, -850.0), Vector2(500.0, -1200.0), Vector2(1100.0, -1300.0), Vector2(1700.0, -950.0), Vector2(2200.0, -400.0), Vector2(2600.0, 250.0)], "width": 10.5}
+	]
+	_build_unified_road_surface(roads)
 
-	_build_road("Road_Northern_Alpine_Pass", [
-		Vector2(-2700.0, -900.0), Vector2(-2500.0, -1500.0),
-		Vector2(-2100.0, -2050.0), Vector2(-1450.0, -2350.0),
-		Vector2(-700.0, -2550.0), Vector2(100.0, -2650.0),
-		Vector2(900.0, -2500.0), Vector2(1650.0, -2200.0),
-		Vector2(2300.0, -1800.0), Vector2(2750.0, -1250.0)
-	], 12.0)
+func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
+	# 2 m raster cells form the union of every road corridor. There is only
+	# one heightfield-following mesh, not one ribbon per road.
+	const CELL: float = 2.0
+	var nearest: Dictionary = {}
+	for road in roads:
+		var half_width: float = float(road["width"]) * 0.5
+		var samples: PackedVector2Array = _sample_spline(road["points"], 2.0)
+		for point in samples:
+			if _road_point_over_lake(point, half_width + 5.0):
+				continue
+			var gx: int = int(floor((point.x + HALF_WORLD) / CELL))
+			var gz: int = int(floor((point.y + HALF_WORLD) / CELL))
+			var margin: int = int(ceil((half_width + 5.0) / CELL)) + 1
+			for dz in range(-margin, margin + 1):
+				for dx in range(-margin, margin + 1):
+					var cx: int = gx + dx
+					var cz: int = gz + dz
+					var center := Vector2(-HALF_WORLD + (float(cx) + 0.5) * CELL, -HALF_WORLD + (float(cz) + 0.5) * CELL)
+					var distance: float = center.distance_to(point)
+					if distance > half_width + 7.0:
+						continue
+					if _road_point_over_lake(center, 0.0):
+						continue
+					var key := Vector2i(cx, cz)
+					if not nearest.has(key) or distance < float(nearest[key].x):
+						nearest[key] = Vector2(distance, half_width)
 
-	_build_road("Road_Southern_Coastal_Loop", [
-		Vector2(-2500.0, 900.0), Vector2(-2800.0, 1500.0),
-		Vector2(-2300.0, 2100.0), Vector2(-1600.0, 2500.0),
-		Vector2(-800.0, 2750.0), Vector2(0.0, 2850.0),
-		Vector2(800.0, 2750.0), Vector2(1600.0, 2450.0),
-		Vector2(2300.0, 2050.0), Vector2(2700.0, 1500.0),
-		Vector2(2500.0, 900.0)
-	], 11.5)
+	if nearest.is_empty():
+		push_warning("Road network produced no land cells.")
+		return
 
-	_build_road("Road_Central_Mountain_Connector", [
-		Vector2(-1800.0, 1600.0), Vector2(-1450.0, 900.0),
-		Vector2(-1050.0, 250.0), Vector2(-650.0, -350.0),
-		Vector2(-100.0, -850.0), Vector2(500.0, -1200.0),
-		Vector2(1100.0, -1300.0), Vector2(1700.0, -950.0),
-		Vector2(2200.0, -400.0), Vector2(2600.0, 250.0)
-	], 10.5)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for key_variant in nearest.keys():
+		var key: Vector2i = key_variant
+		var info: Vector2 = nearest[key]
+		var distance: float = info.x
+		var half_width: float = info.y
+		var outer_width: float = half_width + 3.0
+		if distance > outer_width + 1.5:
+			continue
+		var x0: float = -HALF_WORLD + float(key.x) * CELL
+		var z0: float = -HALF_WORLD + float(key.y) * CELL
+		var corners: Array[Vector2] = [
+			Vector2(x0, z0), Vector2(x0 + CELL, z0),
+			Vector2(x0, z0 + CELL), Vector2(x0 + CELL, z0 + CELL)
+		]
+		var touches_water := false
+		for corner in corners:
+			if _road_point_over_lake(corner, 0.0):
+				touches_water = true
+				break
+		if touches_water:
+			continue
+		var base_index: int = tool.get_vertex_count()
+		for corner in corners:
+			var corner_distance: float = corner.distance_to(Vector2(-HALF_WORLD + (float(key.x) + 0.5) * CELL, -HALF_WORLD + (float(key.y) + 0.5) * CELL))
+			var color := _road_surface_color(distance + corner_distance, half_width)
+			tool.set_color(color)
+			tool.add_vertex(Vector3(corner.x, _terrain_surface_height(corner.x, corner.y) + 0.065, corner.y))
+		tool.add_index(base_index)
+		tool.add_index(base_index + 2)
+		tool.add_index(base_index + 1)
+		tool.add_index(base_index + 1)
+		tool.add_index(base_index + 2)
+		tool.add_index(base_index + 3)
 
-func _build_road(road_name: String, control_points: Array[Vector2], road_width: float) -> void:
-	# Cut the road at lake shores. Each land-side section is built separately,
-	# so no hidden road triangles can pass underneath the water plane.
-	var samples: PackedVector2Array = _sample_spline(control_points, 2.0)
-	var land_section := PackedVector2Array()
-	var section_index: int = 0
-	var clearance: float = road_width * 0.5 + 9.0
-	for point in samples:
-		if _road_point_over_lake(point, clearance):
-			if land_section.size() >= 2:
-				_build_road_mesh_segment("%s_%02d" % [road_name, section_index], land_section, road_width)
-				section_index += 1
-			land_section = PackedVector2Array()
-		else:
-			land_section.append(point)
-	if land_section.size() >= 2:
-		_build_road_mesh_segment("%s_%02d" % [road_name, section_index], land_section, road_width)
+	tool.generate_normals()
+	var road := MeshInstance3D.new()
+	road.name = "Unified_Road_Network"
+	road.mesh = tool.commit()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 1.0
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	road.material_override = material
+	add_child(road)
 
 func _road_point_over_lake(point: Vector2, clearance: float) -> bool:
-	# Lake meshes are rectangular PlaneMeshes; expand their actual half-size
-	# by the road half-width so the asphalt and shoulders stop on dry land.
+	# Exact rectangular bounds of the five visible lake planes, expanded by
+	# clearance so road asphalt and shoulders terminate on dry ground.
 	var centers: Array[Vector2] = [
-		Vector2(-2450.0, -300.0),
-		Vector2(-1650.0, 1450.0),
-		Vector2(-650.0, 2050.0),
-		Vector2(550.0, 250.0),
+		Vector2(-2450.0, -300.0), Vector2(-1650.0, 1450.0),
+		Vector2(-650.0, 2050.0), Vector2(550.0, 250.0),
 		Vector2(1450.0, 1050.0)
 	]
 	var half_sizes: Array[Vector2] = [
-		Vector2(235.0, 160.0),
-		Vector2(280.0, 175.0),
-		Vector2(130.0, 95.0),
-		Vector2(260.0, 190.0),
+		Vector2(235.0, 160.0), Vector2(280.0, 175.0),
+		Vector2(130.0, 95.0), Vector2(260.0, 190.0),
 		Vector2(170.0, 125.0)
 	]
 	for i in range(centers.size()):
@@ -446,78 +474,6 @@ func _road_point_over_lake(point: Vector2, clearance: float) -> bool:
 		if absf(local_point.x) <= half_sizes[i].x + clearance and absf(local_point.y) <= half_sizes[i].y + clearance:
 			return true
 	return false
-
-func _build_road_mesh_segment(road_name: String, samples: PackedVector2Array, road_width: float) -> void:
-	if samples.size() < 2:
-		return
-	var half_road: float = road_width * 0.5
-	var outer_half: float = half_road + 3.0
-	var lateral_offsets := PackedFloat32Array()
-	var offset: float = -outer_half
-	while offset <= outer_half + 0.001:
-		lateral_offsets.append(offset)
-		offset += 0.75
-	if lateral_offsets.size() < 2:
-		return
-
-	var road_tool := SurfaceTool.new()
-	road_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(samples.size()):
-		var previous: Vector2 = samples[maxi(i - 1, 0)]
-		var next_point: Vector2 = samples[mini(i + 1, samples.size() - 1)]
-		var tangent: Vector2 = (next_point - previous).normalized()
-		if tangent.length_squared() < 0.001:
-			tangent = Vector2.RIGHT
-		var side := Vector2(-tangent.y, tangent.x)
-		var center: Vector2 = samples[i]
-		for lateral in lateral_offsets:
-			var point: Vector2 = center + side * lateral
-			var ground_y: float = _terrain_surface_height(point.x, point.y)
-			# The road follows the same triangulated height field as the terrain.
-			road_tool.set_color(_road_surface_color(lateral, half_road))
-			road_tool.add_vertex(Vector3(point.x, ground_y + 0.045, point.y))
-
-	var ring_size: int = lateral_offsets.size()
-	for i in range(samples.size() - 1):
-		var a: int = i * ring_size
-		var b: int = (i + 1) * ring_size
-		for strip in range(ring_size - 1):
-			var v0: int = a + strip
-			var v1: int = v0 + 1
-			var v2: int = b + strip
-			var v3: int = v2 + 1
-			road_tool.add_index(v0)
-			road_tool.add_index(v2)
-			road_tool.add_index(v1)
-			road_tool.add_index(v1)
-			road_tool.add_index(v2)
-			road_tool.add_index(v3)
-
-	road_tool.generate_normals()
-	var road_instance := MeshInstance3D.new()
-	road_instance.name = road_name
-	road_instance.mesh = road_tool.commit()
-	var road_material := StandardMaterial3D.new()
-	road_material.vertex_color_use_as_albedo = true
-	road_material.roughness = 1.0
-	road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	road_instance.material_override = road_material
-	add_child(road_instance)
-
-
-func _road_surface_color(lateral: float, half_road: float) -> Color:
-	# Continuous asphalt-to-gravel transition removes the hard parallel bands.
-	var d: float = absf(lateral)
-	var asphalt := Color(0.095, 0.105, 0.11)
-	var edge := Color(0.15, 0.155, 0.15)
-	var gravel := Color(0.29, 0.27, 0.23)
-	if d <= half_road - 1.2:
-		return asphalt
-	if d <= half_road + 0.4:
-		var t: float = smoothstep(half_road - 1.2, half_road + 0.4, d)
-		return asphalt.lerp(edge, t)
-	var shoulder_t: float = smoothstep(half_road + 0.4, half_road + 3.0, d)
-	return edge.lerp(gravel, shoulder_t)
 
 func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
 	var result := PackedVector2Array()

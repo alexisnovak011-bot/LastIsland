@@ -652,13 +652,16 @@ func _process_walking(delta: float) -> void:
 	rotation.y = rotate_toward(rotation.y, camera_yaw, TURN_SPEED * delta)
 	camera_pivot.rotation.y = wrapf(camera_yaw - rotation.y, -PI, PI)
 
-	# Movement is camera-relative, exactly like a conventional third-person
-	# mobile shooter. The stick never writes to body yaw; the body follows the
-	# camera target smoothly above, while input only selects the travel direction.
+	# Movement follows the CAMERA'S WORLD direction, never the body's
+	# temporarily lagging rotation. The camera pivot is a child of the player,
+	# but its local yaw compensates for body turning, so its global basis always
+	# represents camera_yaw. Flatten both axes to the ground to avoid pitch
+	# affecting walking direction.
 	var input_vector := _movement_input()
-	var facing_forward := Vector3(sin(rotation.y), 0.0, -cos(rotation.y))
-	var facing_right := Vector3(cos(rotation.y), 0.0, sin(rotation.y))
-	var direction := facing_right * input_vector.x - facing_forward * input_vector.y
+	var camera_basis: Basis = camera_pivot.global_transform.basis.orthonormalized()
+	var move_forward := Vector3(-camera_basis.z.x, 0.0, -camera_basis.z.z).normalized()
+	var move_right := Vector3(camera_basis.x.x, 0.0, camera_basis.x.z).normalized()
+	var direction := move_right * input_vector.x + move_forward * -input_vector.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
 

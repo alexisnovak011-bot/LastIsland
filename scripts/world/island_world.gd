@@ -196,62 +196,104 @@ func _create_terrain_chunk(coord: Vector2i) -> void:
 	await get_tree().process_frame
 
 var tree_trunk_mesh: CylinderMesh
-var tree_crown_mesh: SphereMesh
+var tree_snow_crown_mesh: ArrayMesh
+var tree_green_crown_mesh: ArrayMesh
+var tree_autumn_crown_mesh: ArrayMesh
 var tree_bare_branch_mesh: ArrayMesh
+var tree_branch_mesh: ArrayMesh
 var tree_trunk_material: StandardMaterial3D
 var tree_snow_material: StandardMaterial3D
 var tree_green_material: StandardMaterial3D
 var tree_autumn_material: StandardMaterial3D
 var tree_bare_material: StandardMaterial3D
+var tree_branch_material: StandardMaterial3D
 
 func _build_tree_assets() -> void:
+	# Высокий ствол с плавным сужением и большим числом граней.
 	tree_trunk_mesh = CylinderMesh.new()
-	tree_trunk_mesh.top_radius = 0.19
-	tree_trunk_mesh.bottom_radius = 0.34
-	tree_trunk_mesh.height = 4.8
-	tree_trunk_mesh.radial_segments = 7
-
-	tree_crown_mesh = SphereMesh.new()
-	tree_crown_mesh.radius = 1.0
-	tree_crown_mesh.height = 2.0
-	tree_crown_mesh.radial_segments = 9
-	tree_crown_mesh.rings = 6
+	tree_trunk_mesh.top_radius = 0.13
+	tree_trunk_mesh.bottom_radius = 0.43
+	tree_trunk_mesh.height = 7.2
+	tree_trunk_mesh.radial_segments = 14
+	tree_trunk_mesh.rings = 5
 
 	tree_trunk_material = StandardMaterial3D.new()
-	tree_trunk_material.albedo_color = Color(0.20, 0.13, 0.085)
+	tree_trunk_material.albedo_color = Color(0.19, 0.125, 0.082)
 	tree_trunk_material.roughness = 1.0
+	tree_branch_material = StandardMaterial3D.new()
+	tree_branch_material.albedo_color = Color(0.15, 0.095, 0.06)
+	tree_branch_material.roughness = 1.0
 	tree_snow_material = StandardMaterial3D.new()
-	tree_snow_material.albedo_color = Color(0.88, 0.92, 0.96)
+	tree_snow_material.albedo_color = Color(0.91, 0.94, 0.98)
 	tree_snow_material.roughness = 1.0
 	tree_green_material = StandardMaterial3D.new()
-	tree_green_material.albedo_color = Color(0.12, 0.31, 0.095)
+	tree_green_material.albedo_color = Color(0.105, 0.285, 0.075)
 	tree_green_material.roughness = 1.0
 	tree_autumn_material = StandardMaterial3D.new()
-	tree_autumn_material.albedo_color = Color(0.67, 0.22, 0.055)
+	tree_autumn_material.albedo_color = Color(0.72, 0.255, 0.045)
 	tree_autumn_material.roughness = 1.0
 	tree_bare_material = StandardMaterial3D.new()
 	tree_bare_material.albedo_color = Color(0.16, 0.12, 0.09)
 	tree_bare_material.roughness = 1.0
 
-	# Thin branching silhouette for leafless trees in the dry biome.
+	tree_snow_crown_mesh = _make_clustered_crown(31, 0.92, 0.78)
+	tree_green_crown_mesh = _make_clustered_crown(25, 1.0, 0.9)
+	tree_autumn_crown_mesh = _make_clustered_crown(27, 0.96, 0.88)
+	tree_branch_mesh = _make_tree_branch_mesh(false)
+	tree_bare_branch_mesh = _make_tree_branch_mesh(true)
+
+func _make_clustered_crown(seed_value: int, width: float, height: float) -> ArrayMesh:
+	# Несколько пересекающихся органических объёмов вместо одной гладкой сферы.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for lobe_index in range(17):
+		var angle := TAU * float(lobe_index) / 17.0
+		var ring := 0.45 + float(lobe_index % 4) * 0.16
+		var center := Vector3(cos(angle) * ring, rng.randf_range(-0.22, 0.32), sin(angle) * ring)
+		var radius_x := rng.randf_range(0.43, 0.67) * width
+		var radius_y := rng.randf_range(0.38, 0.61) * height
+		var radius_z := rng.randf_range(0.43, 0.67) * width
+		var lat_steps := 8
+		var lon_steps := 12
+		for lat in range(lat_steps):
+			var a0 := -PI * 0.5 + PI * float(lat) / float(lat_steps)
+			var a1 := -PI * 0.5 + PI * float(lat + 1) / float(lat_steps)
+			for lon in range(lon_steps):
+				var b0 := TAU * float(lon) / float(lon_steps)
+				var b1 := TAU * float(lon + 1) / float(lon_steps)
+				var p00 := center + Vector3(radius_x * cos(a0) * cos(b0), radius_y * sin(a0), radius_z * cos(a0) * sin(b0))
+				var p01 := center + Vector3(radius_x * cos(a0) * cos(b1), radius_y * sin(a0), radius_z * cos(a0) * sin(b1))
+				var p10 := center + Vector3(radius_x * cos(a1) * cos(b0), radius_y * sin(a1), radius_z * cos(a1) * sin(b0))
+				var p11 := center + Vector3(radius_x * cos(a1) * cos(b1), radius_y * sin(a1), radius_z * cos(a1) * sin(b1))
+				surface.add_vertex(p00)
+				surface.add_vertex(p10)
+				surface.add_vertex(p01)
+				surface.add_vertex(p01)
+				surface.add_vertex(p10)
+				surface.add_vertex(p11)
+	surface.generate_normals()
+	return surface.commit()
+
+func _make_tree_branch_mesh(is_bare: bool) -> ArrayMesh:
 	var branches := SurfaceTool.new()
 	branches.begin(Mesh.PRIMITIVE_LINES)
-	var trunk_top := Vector3(0.0, 0.0, 0.0)
-	for branch_index in range(9):
-		var angle := TAU * float(branch_index) / 9.0
-		var start_y := 0.25 + float(branch_index % 3) * 0.48
+	var branch_count := 15 if is_bare else 11
+	for branch_index in range(branch_count):
+		var angle := TAU * float(branch_index) / float(branch_count)
+		var start_y := 1.0 + float(branch_index % 5) * 0.82
+		var reach := (1.15 + float(branch_index % 4) * 0.34) * (1.15 if is_bare else 1.0)
 		var start := Vector3(0.0, start_y, 0.0)
-		var reach := 1.35 + float(branch_index % 4) * 0.28
-		var end := Vector3(cos(angle) * reach, 2.0 + float(branch_index % 3) * 0.45, sin(angle) * reach)
+		var end := Vector3(cos(angle) * reach, start_y + 1.25 + float(branch_index % 3) * 0.38, sin(angle) * reach)
 		branches.add_vertex(start)
 		branches.add_vertex(end)
-		var fork := end + Vector3(cos(angle + 0.55) * 0.72, 0.9, sin(angle + 0.55) * 0.72)
-		branches.add_vertex(end)
-		branches.add_vertex(fork)
-		var fork2 := end + Vector3(cos(angle - 0.6) * 0.55, 0.65, sin(angle - 0.6) * 0.55)
-		branches.add_vertex(end)
-		branches.add_vertex(fork2)
-	tree_bare_branch_mesh = branches.commit()
+		for fork_index in range(2):
+			var fork_angle := angle + (0.55 if fork_index == 0 else -0.62)
+			var fork := end + Vector3(cos(fork_angle) * reach * 0.48, 0.58 + float(fork_index) * 0.18, sin(fork_angle) * reach * 0.48)
+			branches.add_vertex(end)
+			branches.add_vertex(fork)
+	return branches.commit()
 
 func _tree_biome(x: float, z: float, height: float) -> int:
 	if height < 9.0 or height > 440.0:
@@ -335,15 +377,18 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i) -> void:
 		counts[biome] += 1
 
 	if not trunk_positions.is_empty():
-		_add_tree_multimesh(chunk_root, "Tree_Trunks", tree_trunk_mesh, trunk_positions, trunk_scales, 2.4, tree_trunk_material, Vector3(1.0, 1.0, 1.0))
+		_add_tree_multimesh(chunk_root, "Tree_Trunks", tree_trunk_mesh, trunk_positions, trunk_scales, 3.6, tree_trunk_material, Vector3(1.0, 1.0, 1.0))
 	if not snow_positions.is_empty():
-		_add_tree_multimesh(chunk_root, "Snow_Tree_Crowns", tree_crown_mesh, snow_positions, snow_scales, 6.2, tree_snow_material, Vector3(3.0, 3.5, 3.0))
+		_add_tree_multimesh(chunk_root, "Snow_Tree_Branches", tree_branch_mesh, snow_positions, snow_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
+		_add_tree_multimesh(chunk_root, "Snow_Tree_Crowns", tree_snow_crown_mesh, snow_positions, snow_scales, 7.6, tree_snow_material, Vector3(3.2, 3.0, 3.2))
 	if not green_positions.is_empty():
-		_add_tree_multimesh(chunk_root, "Summer_Tree_Crowns", tree_crown_mesh, green_positions, green_scales, 6.2, tree_green_material, Vector3(3.2, 3.7, 3.2))
+		_add_tree_multimesh(chunk_root, "Summer_Tree_Branches", tree_branch_mesh, green_positions, green_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
+		_add_tree_multimesh(chunk_root, "Summer_Tree_Crowns", tree_green_crown_mesh, green_positions, green_scales, 7.6, tree_green_material, Vector3(3.3, 3.2, 3.3))
 	if not autumn_positions.is_empty():
-		_add_tree_multimesh(chunk_root, "Autumn_Tree_Crowns", tree_crown_mesh, autumn_positions, autumn_scales, 6.2, tree_autumn_material, Vector3(3.1, 3.6, 3.1))
+		_add_tree_multimesh(chunk_root, "Autumn_Tree_Branches", tree_branch_mesh, autumn_positions, autumn_scales, 0.0, tree_branch_material, Vector3(1.0, 1.0, 1.0))
+		_add_tree_multimesh(chunk_root, "Autumn_Tree_Crowns", tree_autumn_crown_mesh, autumn_positions, autumn_scales, 7.6, tree_autumn_material, Vector3(3.2, 3.1, 3.2))
 	if not bare_positions.is_empty():
-		_add_tree_multimesh(chunk_root, "Bare_Tree_Branches", tree_bare_branch_mesh, bare_positions, bare_scales, 2.1, tree_bare_material, Vector3(1.0, 1.0, 1.0))
+		_add_tree_multimesh(chunk_root, "Bare_Tree_Branches", tree_bare_branch_mesh, bare_positions, bare_scales, 3.6, tree_bare_material, Vector3(1.0, 1.0, 1.0))
 
 func _add_tree_multimesh(parent: Node3D, node_name: String, mesh: Mesh, positions: Array[Vector3], scales: Array[float], y_offset: float, material: Material, shape_scale: Vector3) -> void:
 	if positions.is_empty():

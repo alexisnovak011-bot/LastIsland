@@ -492,7 +492,7 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 		road_width * 0.5 + 2.0, road_width * 0.5 + 3.2
 	]
 	var profile_lift: Array[float] = [
-		0.04, 0.08, 0.13, 0.19, 0.29, 0.36, 0.29, 0.19, 0.13, 0.08, 0.04
+		0.16, 0.20, 0.24, 0.30, 0.38, 0.44, 0.38, 0.30, 0.24, 0.20, 0.16
 	]
 	var profile_colors: Array[Color] = [
 		Color(0.29, 0.27, 0.23), Color(0.31, 0.29, 0.25),

@@ -316,9 +316,9 @@ func _build_grass_assets() -> void:
 	grass_material.vertex_color_use_as_albedo = true
 	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	grass_material.roughness = 1.0
-	grass_clump_mesh = _make_grass_clump(36)
-	grass_medium_mesh = _make_grass_clump(12)
-	grass_far_mesh = _make_grass_clump(4)
+	grass_clump_mesh = _make_grass_clump(12)
+	grass_medium_mesh = _make_grass_clump(5)
+	grass_far_mesh = _make_grass_clump(2)
 	low_grass_carpet_mesh = _make_low_grass_carpet()
 
 func _make_low_grass_carpet() -> ArrayMesh:
@@ -329,10 +329,10 @@ func _make_low_grass_carpet() -> ArrayMesh:
 	# Many broad, overlapping blades spread across a wide footprint.
 	# This makes each shared MultiMesh instance a dense ground-cover patch,
 	# rather than a tiny tuft with bare soil between neighboring instances.
-	for blade_index in range(896):
+	for blade_index in range(32):
 		var angle := rng.randf_range(0.0, TAU)
 		# Broad overlapping footprints create continuous ground cover between grid cells.
-		var radius := sqrt(rng.randf()) * 4.95
+		var radius := sqrt(rng.randf()) * 6.8
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 		var height := rng.randf_range(0.22, 0.38)
 		var width := rng.randf_range(0.22, 0.34)
@@ -481,12 +481,12 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 
 	# Full detail is restricted to the player's current chunk. The next rings
 	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
-	var grass_target: int = 2000
+	var grass_target: int = 600
 	if lod_level >= 2:
 		return
 	var lod_mesh: ArrayMesh = grass_clump_mesh
 	if lod_level == 1:
-		grass_target = 1000
+		grass_target = 180
 		lod_mesh = grass_medium_mesh
 	elif lod_level >= 2:
 		grass_target = 0
@@ -540,7 +540,7 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
 	# Use a complete, evenly spaced grid: no partial final row and no random clusters.
 	# The wider 4.95m carpet patches overlap, covering the gaps between grid centres.
-	var carpet_side := 45 if lod_level == 0 else 38
+	var carpet_side := 28
 	var carpet_count := carpet_side * carpet_side
 	var carpet_cell := CHUNK_SIZE / float(carpet_side)
 	var carpet_positions := PackedVector3Array()
@@ -559,7 +559,7 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		carpet_multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		carpet_multimesh.mesh = low_grass_carpet_mesh
 		carpet_multimesh.instance_count = carpet_positions.size()
-		carpet_multimesh.custom_aabb = AABB(Vector3(-6.0, -100.0, -6.0), Vector3(CHUNK_SIZE + 12.0, 1200.0, CHUNK_SIZE + 12.0))
+		carpet_multimesh.custom_aabb = AABB(Vector3(-9.0, -100.0, -9.0), Vector3(CHUNK_SIZE + 18.0, 1200.0, CHUNK_SIZE + 18.0))
 		for i in range(carpet_positions.size()):
 			var yaw := carpet_rng.randf_range(0.0, TAU)
 			var size := carpet_rng.randf_range(0.95, 1.32)
@@ -629,7 +629,7 @@ func _make_tree_branch_mesh(is_bare: bool) -> ArrayMesh:
 	# Ветви имеют толщину и сужаются к концам; вторичные развилки образуют крону.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var branch_count := 18 if is_bare else 15
+	var branch_count := 12 if is_bare else 10
 	for branch_index in range(branch_count):
 		var angle := TAU * float(branch_index) / float(branch_count)
 		var start_y := 1.0 + float(branch_index % 6) * 0.78
@@ -637,7 +637,7 @@ func _make_tree_branch_mesh(is_bare: bool) -> ArrayMesh:
 		var start := Vector3(0.0, start_y, 0.0)
 		var end := Vector3(cos(angle) * reach, start_y + 1.45 + float(branch_index % 3) * 0.42, sin(angle) * reach)
 		_add_branch_tube(surface, start, end, 0.105 if is_bare else 0.095, 0.045)
-		for fork_index in range(3):
+		for fork_index in range(2):
 			var fork_angle := angle + (-0.72 + float(fork_index) * 0.68)
 			var fork_start := end.lerp(start, 0.16)
 			var fork_end := end + Vector3(cos(fork_angle) * reach * 0.56, 0.62 + float(fork_index % 2) * 0.28, sin(fork_angle) * reach * 0.56)
@@ -655,7 +655,7 @@ func _add_branch_tube(surface: SurfaceTool, start: Vector3, finish: Vector3, rad
 		side = axis.cross(Vector3.RIGHT)
 	side = side.normalized()
 	var up := axis.cross(side).normalized()
-	var sides := 5
+	var sides := 4
 	for i in range(sides):
 		var a0 := TAU * float(i) / float(sides)
 		var a1 := TAU * float(i + 1) / float(sides)

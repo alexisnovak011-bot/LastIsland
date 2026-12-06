@@ -13,19 +13,17 @@ var terrain_material: StandardMaterial3D
 var terrain_heights: PackedFloat32Array
 
 func _ready() -> void:
-	print("[LastIsland] START: environment")
+	print("[LastIsland] STREAMING: 512m chunks, 8km island")
 	_build_environment()
 	_build_ocean()
-	print("[LastIsland] BUILD: terrain")
-	await _build_terrain()
-	print("[LastIsland] BUILD: lakes")
 	_build_lakes()
-	print("[LastIsland] BUILD: player")
+	await _load_initial_chunks()
 	_spawn_explorer()
-	print("[LastIsland] READY: player and terrain active")
-	print("[LastIsland] BUILD: road network")
+	print("[LastIsland] PLAYER READY: nearby terrain and collision loaded")
+	# The road network remains a shared world-level mesh for now; terrain and
+	# collision are streamed independently around the player.
 	await _build_roads()
-	print("[LastIsland] READY: lakes and roads active")
+	print("[LastIsland] WORLD READY: terrain streaming active")
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -67,129 +65,169 @@ func _build_ocean() -> void:
 	ocean.material_override = mat
 	add_child(ocean)
 
-func _build_terrain() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var map_size: int = GRID_CELLS + 1
-	# Cache the procedural heightfield once; rendering, collision and roads reuse it.
-	terrain_heights.resize(map_size * map_size)
-	for z in range(map_size):
-		for x in range(map_size):
-			var p := _grid_point(x, z)
-			terrain_heights[z * map_size + x] = _calculate_height_at(p.x, p.y)
-		if z % 32 == 31:
+const CHUNK_SIZE: float = 512.0
+const CHUNKS_PER_AXIS: int = 16
+const STREAM_RADIUS: int = 3
+const STREAM_UPDATE_INTERVAL: float = 0.45
+const CHUNK_CELLS: int = 64
+const COLLISION_STEP: int = 2
+
+var loaded_chunks: Dictionary = {}
+var player_node: CharacterBody3D
+var stream_timer: float = 0.0
+var streaming_busy: bool = false
+var last_player_chunk: Vector2i = Vector2i(99999, 99999)
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(player_node) or streaming_busy:
+		return
+	stream_timer += delta
+	if stream_timer < STREAM_UPDATE_INTERVAL:
+		return
+	stream_timer = 0.0
+	var current_chunk := _world_to_chunk(player_node.global_position)
+	if current_chunk != last_player_chunk:
+		last_player_chunk = current_chunk
+		_update_streamed_chunks(current_chunk)
+
+func _world_to_chunk(world_position: Vector3) -> Vector2i:
+	return Vector2i(
+		clampi(int(floor((world_position.x + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1),
+		clampi(int(floor((world_position.z + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1)
+	)
+
+func _load_initial_chunks() -> void:
+	streaming_busy = true
+	var center := Vector2i(
+		clampi(int(floor((-2300.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1),
+		clampi(int(floor((700.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1)
+	)
+	last_player_chunk = center
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var coord := center + Vector2i(dx, dz)
+			if _chunk_in_bounds(coord):
+				await _create_terrain_chunk(coord)
+	streaming_busy = false
+
+func _chunk_in_bounds(coord: Vector2i) -> bool:
+	return coord.x >= 0 and coord.y >= 0 and coord.x < CHUNKS_PER_AXIS and coord.y < CHUNKS_PER_AXIS
+
+func _update_streamed_chunks(center: Vector2i) -> void:
+	streaming_busy = true
+	var wanted: Dictionary = {}
+	for dz in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
+		for dx in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
+			var coord := center + Vector2i(dx, dz)
+			if not _chunk_in_bounds(coord):
+				continue
+			wanted[coord] = true
+			if not loaded_chunks.has(coord):
+				await _create_terrain_chunk(coord)
+	# Unload only after replacement chunks have been created, preventing holes.
+	for key in loaded_chunks.keys():
+		var coord: Vector2i = key
+		if not wanted.has(coord):
+			var chunk_node: Node3D = loaded_chunks[coord]
+			if is_instance_valid(chunk_node):
+				chunk_node.queue_free()
+			loaded_chunks.erase(coord)
+	streaming_busy = false
+
+func _create_terrain_chunk(coord: Vector2i) -> void:
+	if loaded_chunks.has(coord):
+		return
+	var chunk_origin_x: float = -HALF_WORLD + float(coord.x) * CHUNK_SIZE
+	var chunk_origin_z: float = -HALF_WORLD + float(coord.y) * CHUNK_SIZE
+	var cell_size: float = CHUNK_SIZE / float(CHUNK_CELLS)
+	var chunk_root := Node3D.new()
+	chunk_root.name = "TerrainChunk_%02d_%02d" % [coord.x, coord.y]
+	chunk_root.position = Vector3(chunk_origin_x, 0.0, chunk_origin_z)
+
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in range(CHUNK_CELLS + 1):
+		for x in range(CHUNK_CELLS + 1):
+			var wx: float = chunk_origin_x + float(x) * cell_size
+			var wz: float = chunk_origin_z + float(z) * cell_size
+			var height: float = _calculate_height_at(wx, wz)
+			surface.set_color(_terrain_color(wx, wz, height))
+			surface.add_vertex(Vector3(float(x) * cell_size, height, float(z) * cell_size))
+		if z % 16 == 15:
 			await get_tree().process_frame
-	for z in range(map_size):
-		for x in range(map_size):
-			var p := _grid_point(x, z)
-			var h: float = terrain_heights[z * map_size + x]
-			st.set_color(_terrain_color(p.x, p.y, h))
-			st.add_vertex(Vector3(p.x, h, p.y))
-		if z % 32 == 31:
+	for z in range(CHUNK_CELLS):
+		for x in range(CHUNK_CELLS):
+			var a: int = z * (CHUNK_CELLS + 1) + x
+			var b: int = a + 1
+			var d: int = a + CHUNK_CELLS + 1
+			var e: int = d + 1
+			surface.add_index(a)
+			surface.add_index(d)
+			surface.add_index(b)
+			surface.add_index(b)
+			surface.add_index(d)
+			surface.add_index(e)
+		if z % 16 == 15:
 			await get_tree().process_frame
-	for z in range(GRID_CELLS):
-		for x in range(GRID_CELLS):
-			var a := z * map_size + x
-			var b := a + 1
-			var c := a + map_size
-			var d := c + 1
-			st.add_index(a)
-			st.add_index(c)
-			st.add_index(b)
-			st.add_index(b)
-			st.add_index(c)
-			st.add_index(d)
-		if z % 32 == 31:
-			await get_tree().process_frame
-	st.generate_normals()
-	terrain_mesh = st.commit()
+	surface.generate_normals()
+	var terrain_mesh_chunk: ArrayMesh = surface.commit()
+	var terrain_instance := MeshInstance3D.new()
+	terrain_instance.name = "TerrainSurface"
+	terrain_instance.mesh = terrain_mesh_chunk
+	terrain_instance.material_override = terrain_material if terrain_material else _make_terrain_material()
+	chunk_root.add_child(terrain_instance)
 
-	terrain_material = StandardMaterial3D.new()
-	terrain_material.vertex_color_use_as_albedo = true
-	terrain_material.roughness = 0.96
-	terrain_material.metallic = 0.0
-	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Only nearby chunks receive collision. Distant terrain is visual only.
+	var center := _world_to_chunk(player_node.global_position) if is_instance_valid(player_node) else coord
+	var collision_enabled: bool = maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
+	if collision_enabled:
+		var collision_surface := SurfaceTool.new()
+		collision_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var collision_cells: int = int(float(CHUNK_CELLS) / float(COLLISION_STEP))
+		var collision_spacing: float = cell_size * float(COLLISION_STEP)
+		for z in range(collision_cells + 1):
+			for x in range(collision_cells + 1):
+				var wx: float = chunk_origin_x + float(x) * collision_spacing
+				var wz: float = chunk_origin_z + float(z) * collision_spacing
+				var height: float = _calculate_height_at(wx, wz)
+				collision_surface.add_vertex(Vector3(float(x) * collision_spacing, height, float(z) * collision_spacing))
+		for z in range(collision_cells):
+			for x in range(collision_cells):
+				var a: int = z * (collision_cells + 1) + x
+				var b: int = a + 1
+				var d: int = a + collision_cells + 1
+				var e: int = d + 1
+				collision_surface.add_index(a)
+				collision_surface.add_index(d)
+				collision_surface.add_index(b)
+				collision_surface.add_index(b)
+				collision_surface.add_index(d)
+				collision_surface.add_index(e)
+		var collision_mesh: ArrayMesh = collision_surface.commit()
+		var body := StaticBody3D.new()
+		body.name = "TerrainCollision"
+		body.collision_layer = 1
+		body.collision_mask = 1
+		var shape := CollisionShape3D.new()
+		var trimesh: ConcavePolygonShape3D = collision_mesh.create_trimesh_shape()
+		trimesh.backface_collision = true
+		shape.shape = trimesh
+		body.add_child(shape)
+		chunk_root.add_child(body)
 
-	var terrain := MeshInstance3D.new()
-	terrain.name = "Terrain_Blockout_8km"
-	terrain.mesh = terrain_mesh
-	terrain.material_override = terrain_material
-	add_child(terrain)
+	add_child(chunk_root)
+	loaded_chunks[coord] = chunk_root
+	await get_tree().process_frame
 
-	# Chunked static triangle collision. Each small collider is built from
-	# exactly the same height function as the visible terrain. This avoids
-	# large-world heightmap scaling/precision edge cases on mobile physics.
-	await _build_terrain_collision_chunks()
+func _make_terrain_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.96
+	material.metallic = 0.0
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	terrain_material = material
+	return material
 
-	# Emergency catch floor far below the island; not used as walkable ground.
-	var safety_body := StaticBody3D.new()
-	safety_body.name = "WorldSafetyFloor"
-	safety_body.collision_layer = 1
-	safety_body.collision_mask = 1
-	var safety_shape := CollisionShape3D.new()
-	var safety_box := BoxShape3D.new()
-	safety_box.size = Vector3(WORLD_SIZE * 2.0, 4.0, WORLD_SIZE * 2.0)
-	safety_shape.shape = safety_box
-	safety_shape.position.y = -62.0
-	safety_body.add_child(safety_shape)
-	add_child(safety_body)
-
-func _build_terrain_collision_chunks() -> void:
-	# Mobile collision uses every second visual grid point: 128x128 cells
-	# instead of 256x256. This cuts collision triangles by 75 percent.
-	const CHUNKS_PER_AXIS: int = 4
-	const COLLISION_STEP: int = 2
-	var visual_cells_per_chunk: int = int(float(GRID_CELLS) / float(CHUNKS_PER_AXIS))
-	var collision_cells_per_chunk: int = int(float(visual_cells_per_chunk) / float(COLLISION_STEP))
-	var visual_cell_size: float = WORLD_SIZE / float(GRID_CELLS)
-	var collision_cell_size: float = visual_cell_size * float(COLLISION_STEP)
-	var map_size: int = GRID_CELLS + 1
-	var chunk_counter: int = 0
-
-	for chunk_z in range(CHUNKS_PER_AXIS):
-		for chunk_x in range(CHUNKS_PER_AXIS):
-			var origin_x: float = -HALF_WORLD + float(chunk_x * visual_cells_per_chunk) * visual_cell_size
-			var origin_z: float = -HALF_WORLD + float(chunk_z * visual_cells_per_chunk) * visual_cell_size
-			var tool := SurfaceTool.new()
-			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-			for local_z in range(collision_cells_per_chunk + 1):
-				for local_x in range(collision_cells_per_chunk + 1):
-					var global_x: int = chunk_x * visual_cells_per_chunk + local_x * COLLISION_STEP
-					var global_z: int = chunk_z * visual_cells_per_chunk + local_z * COLLISION_STEP
-					var cached_height: float = terrain_heights[global_z * map_size + global_x]
-					tool.add_vertex(Vector3(float(local_x) * collision_cell_size, cached_height, float(local_z) * collision_cell_size))
-
-			for local_z in range(collision_cells_per_chunk):
-				for local_x in range(collision_cells_per_chunk):
-					var row: int = collision_cells_per_chunk + 1
-					var v0: int = local_z * row + local_x
-					var v1: int = v0 + 1
-					var v2: int = v0 + row
-					var v3: int = v2 + 1
-					tool.add_index(v0)
-					tool.add_index(v2)
-					tool.add_index(v1)
-					tool.add_index(v1)
-					tool.add_index(v2)
-					tool.add_index(v3)
-
-			var chunk_mesh: ArrayMesh = tool.commit()
-			var chunk_body := StaticBody3D.new()
-			chunk_body.name = "TerrainCollision_%02d_%02d" % [chunk_x, chunk_z]
-			chunk_body.position = Vector3(origin_x, 0.0, origin_z)
-			chunk_body.collision_layer = 1
-			chunk_body.collision_mask = 1
-			var chunk_shape := CollisionShape3D.new()
-			var terrain_collision: ConcavePolygonShape3D = chunk_mesh.create_trimesh_shape()
-			terrain_collision.backface_collision = true
-			chunk_shape.shape = terrain_collision
-			chunk_body.add_child(chunk_shape)
-			add_child(chunk_body)
-
-			chunk_counter += 1
-			if chunk_counter % 2 == 0:
-				await get_tree().process_frame
 func _grid_point(x: int, z: int) -> Vector2:
 	var step := WORLD_SIZE / float(GRID_CELLS)
 	return Vector2(-HALF_WORLD + float(x) * step, -HALF_WORLD + float(z) * step)
@@ -261,21 +299,7 @@ func _calculate_height_at(x: float, z: float) -> float:
 	return terrain_height
 
 func _height_at(x: float, z: float) -> float:
-	if terrain_heights.size() != (GRID_CELLS + 1) * (GRID_CELLS + 1):
-		return _calculate_height_at(x, z)
-	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
-	var grid_x: float = clampf((x + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
-	var grid_z: float = clampf((z + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
-	var ix: int = mini(int(floor(grid_x)), GRID_CELLS - 1)
-	var iz: int = mini(int(floor(grid_z)), GRID_CELLS - 1)
-	var u: float = grid_x - float(ix)
-	var v: float = grid_z - float(iz)
-	var row: int = GRID_CELLS + 1
-	var h00: float = terrain_heights[iz * row + ix]
-	var h10: float = terrain_heights[iz * row + ix + 1]
-	var h01: float = terrain_heights[(iz + 1) * row + ix]
-	var h11: float = terrain_heights[(iz + 1) * row + ix + 1]
-	return lerpf(lerpf(h00, h10, u), lerpf(h01, h11, u), v)
+	return _calculate_height_at(x, z)
 
 func _terrain_color(x: float, z: float, height: float) -> Color:
 	var nx := x / HALF_WORLD
@@ -412,12 +436,13 @@ func _build_forest_sample() -> void:
 func _spawn_explorer() -> void:
 	var explorer_script: Script = load("res://scripts/player/explorer_controller.gd")
 	var player := CharacterBody3D.new()
+	player.name = "Explorer"
 	player.set_script(explorer_script)
-	# Start on the western lowlands, safely above the generated terrain collider.
 	var spawn_x: float = -2300.0
 	var spawn_z: float = 700.0
 	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 12.0, spawn_z)
 	add_child(player)
+	player_node = player
 
 func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -> float:
 	return exp(-0.5 * (pow((x - cx) / sx, 2.0) + pow((z - cz) / sz, 2.0)))
@@ -573,22 +598,7 @@ func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
 	return result
 
 func _terrain_surface_height(x: float, z: float) -> float:
-	# Read the exact cached grid triangle shared by rendered terrain and collider.
-	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
-	var grid_x: float = clampf((x + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
-	var grid_z: float = clampf((z + HALF_WORLD) / cell_size, 0.0, float(GRID_CELLS))
-	var ix: int = mini(int(floor(grid_x)), GRID_CELLS - 1)
-	var iz: int = mini(int(floor(grid_z)), GRID_CELLS - 1)
-	var u: float = grid_x - float(ix)
-	var v: float = grid_z - float(iz)
-	var row: int = GRID_CELLS + 1
-	var h00: float = terrain_heights[iz * row + ix]
-	var h10: float = terrain_heights[iz * row + ix + 1]
-	var h01: float = terrain_heights[(iz + 1) * row + ix]
-	var h11: float = terrain_heights[(iz + 1) * row + ix + 1]
-	if u + v <= 1.0:
-		return h00 * (1.0 - u - v) + h10 * u + h01 * v
-	return h10 * (1.0 - v) + h01 * (1.0 - u) + h11 * (u + v - 1.0)
+	return _calculate_height_at(x, z)
 
 func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
 	var t2: float = t * t

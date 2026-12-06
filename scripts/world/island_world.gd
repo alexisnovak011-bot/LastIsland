@@ -407,31 +407,24 @@ func _build_roads() -> void:
 	], 10.5)
 
 func _build_road(road_name: String, control_points: Array[Vector2], road_width: float) -> void:
-	var samples: PackedVector2Array = _sample_spline(control_points, 3.0)
+	# Dense 0.5 m sampling along the road and across its full width keeps
+	# the mesh closely matched to the actual triangulated terrain surface.
+	var samples: PackedVector2Array = _sample_spline(control_points, 0.5)
 	if samples.size() < 2:
+		return
+
+	var lateral_offsets := PackedFloat32Array()
+	var half_road: float = road_width * 0.5
+	var outer_half: float = half_road + 3.0
+	var offset: float = -outer_half
+	while offset <= outer_half + 0.001:
+		lateral_offsets.append(offset)
+		offset += 0.5
+	if lateral_offsets.size() < 2:
 		return
 
 	var road_tool := SurfaceTool.new()
 	road_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var lateral_offsets: Array[float] = [
-		-road_width * 0.5 - 3.2, -road_width * 0.5 - 2.0,
-		-road_width * 0.5 - 1.0, -road_width * 0.5,
-		-road_width * 0.30, 0.0, road_width * 0.30,
-		road_width * 0.5, road_width * 0.5 + 1.0,
-		road_width * 0.5 + 2.0, road_width * 0.5 + 3.2
-	]
-	var profile_lift: Array[float] = [
-		0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.18, 0.16, 0.14, 0.12, 0.10
-	]
-	var profile_colors: Array[Color] = [
-		Color(0.29, 0.27, 0.23), Color(0.31, 0.29, 0.25),
-		Color(0.25, 0.245, 0.22), Color(0.13, 0.14, 0.145),
-		Color(0.105, 0.115, 0.12), Color(0.095, 0.105, 0.11),
-		Color(0.105, 0.115, 0.12), Color(0.13, 0.14, 0.145),
-		Color(0.25, 0.245, 0.22), Color(0.31, 0.29, 0.25),
-		Color(0.29, 0.27, 0.23)
-	]
-
 	for i in range(samples.size()):
 		var previous: Vector2 = samples[maxi(i - 1, 0)]
 		var next_point: Vector2 = samples[mini(i + 1, samples.size() - 1)]
@@ -440,11 +433,14 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 			tangent = Vector2.RIGHT
 		var side := Vector2(-tangent.y, tangent.x)
 		var center: Vector2 = samples[i]
-		for edge_index in range(lateral_offsets.size()):
-			var point: Vector2 = center + side * lateral_offsets[edge_index]
+		for lateral_index in range(lateral_offsets.size()):
+			var lateral: float = lateral_offsets[lateral_index]
+			var point: Vector2 = center + side * lateral
 			var ground_y: float = _terrain_surface_height(point.x, point.y)
-			road_tool.set_color(profile_colors[edge_index])
-			road_tool.add_vertex(Vector3(point.x, ground_y + profile_lift[edge_index], point.y))
+			# A 2.5 cm render offset prevents z-fighting without making
+			# the road visibly hover above the ground.
+			road_tool.set_color(_road_surface_color(lateral, half_road))
+			road_tool.add_vertex(Vector3(point.x, ground_y + 0.025, point.y))
 
 	var ring_size: int = lateral_offsets.size()
 	for i in range(samples.size() - 1):
@@ -484,6 +480,18 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 	road_shape.shape = road_collision
 	road_body.add_child(road_shape)
 	add_child(road_body)
+
+func _road_surface_color(lateral: float, half_road: float) -> Color:
+	var distance_from_center: float = absf(lateral)
+	if distance_from_center <= half_road - 1.0:
+		return Color(0.095, 0.105, 0.11)
+	if distance_from_center <= half_road:
+		return Color(0.15, 0.155, 0.15)
+	if distance_from_center <= half_road + 1.0:
+		return Color(0.25, 0.245, 0.22)
+	if distance_from_center <= half_road + 2.0:
+		return Color(0.31, 0.29, 0.25)
+	return Color(0.29, 0.27, 0.23)
 
 func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
 	var result := PackedVector2Array()

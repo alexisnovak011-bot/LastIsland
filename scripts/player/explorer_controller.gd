@@ -335,7 +335,7 @@ func _build_camera() -> void:
 	view_camera.current = true
 	view_camera.fov = 70.0
 	camera_pivot.add_child(view_camera)
-	camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+	camera_pivot.rotation = Vector3(camera_pitch, wrapf(camera_yaw - rotation.y, -PI, PI), 0.0)
 
 func _style_hex_button(button: Button) -> void:
 	# Transparent native button styles let the custom polygon form the visible
@@ -563,7 +563,7 @@ func _update_joystick_visual() -> void:
 func _rotate_camera(pointer_delta: Vector2) -> void:
 	camera_yaw -= pointer_delta.x
 	camera_pitch = clampf(camera_pitch - pointer_delta.y, -0.75, 0.32)
-	camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+	camera_pivot.rotation = Vector3(camera_pitch, wrapf(camera_yaw - rotation.y, -PI, PI), 0.0)
 
 func _physics_process(delta: float) -> void:
 	if is_dev_flying:
@@ -605,13 +605,19 @@ func _process_walking(delta: float) -> void:
 	else:
 		velocity.y -= gravity_value * delta
 
-	# Right-side camera input controls facing direction. The left joystick
-	# only moves relative to that facing direction and never turns the player.
+	# The camera pivot is a child of the player. Its local yaw must be the
+	# difference between the desired world camera yaw and the body's yaw;
+	# otherwise both rotations are added and the view drifts/doubles.
+	# The body continuously follows the camera target, including while idle.
 	rotation.y = rotate_toward(rotation.y, camera_yaw, TURN_SPEED * delta)
+	camera_pivot.rotation.y = wrapf(camera_yaw - rotation.y, -PI, PI)
+
+	# The left joystick is movement-only. Its axes are relative to the camera's
+	# world-facing direction; it never calculates or changes the body's rotation.
 	var input_vector := _movement_input()
-	var player_forward := Vector3(sin(rotation.y), 0.0, -cos(rotation.y))
-	var player_right := Vector3(cos(rotation.y), 0.0, sin(rotation.y))
-	var direction := player_right * input_vector.x - player_forward * input_vector.y
+	var camera_forward := Vector3(sin(camera_yaw), 0.0, -cos(camera_yaw))
+	var camera_right := Vector3(cos(camera_yaw), 0.0, sin(camera_yaw))
+	var direction := camera_right * input_vector.x - camera_forward * input_vector.y
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
 

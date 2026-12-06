@@ -84,6 +84,7 @@ func _ready() -> void:
 	add_child(network_session)
 	network_session.call("setup", self, player)
 	_spawn_resources()
+	_spawn_flax_bushes()
 	_update_hud()
 
 func _process(delta: float) -> void:
@@ -1457,6 +1458,68 @@ func _spawn_resources() -> void:
 		_set_asset_visibility_range(node, 180.0)
 		resource_nodes.append(node)
 
+
+# Wild flax patches are separate harvestable resource nodes (not MultiMesh),
+# so each patch can disappear and regrow without rebuilding the terrain chunk.
+func _spawn_flax_bushes() -> void:
+	var spawned := 0
+	var attempts := 0
+	while spawned < 34 and attempts < 180:
+		attempts += 1
+		var angle := world_rng.randf_range(0.0, TAU)
+		var radius := world_rng.randf_range(55.0, 365.0)
+		var x := cos(angle) * radius
+		var z := sin(angle) * radius
+		var ground_y := float(chunk_streamer.call("height_at", x, z))
+		var biome := BiomeCatalogScript.biome_at(x, z, ground_y, radius)
+		# Flax prefers open meadows; avoid highlands, wetland, industrial land and coast.
+		if biome != "meadow":
+			continue
+		var node := Node3D.new()
+		node.name = "FlaxBush_%02d" % spawned
+		node.position = Vector3(x, ground_y, z)
+		node.set_meta("kind", "flax")
+		node.set_meta("hp", 3)
+		node.set_meta("max_hp", 3)
+		node.set_meta("depleted", false)
+		add_child(node)
+		var stem_count := world_rng.randi_range(5, 8)
+		for stem_index in range(stem_count):
+			var stem_angle := TAU * float(stem_index) / float(stem_count) + world_rng.randf_range(-0.22, 0.22)
+			var stem_offset := Vector3(cos(stem_angle) * world_rng.randf_range(0.08, 0.28), 0.0, sin(stem_angle) * world_rng.randf_range(0.08, 0.28))
+			var stem_height := world_rng.randf_range(0.72, 1.08)
+			var stem := _cylinder(node, stem_offset + Vector3.UP * (stem_height * 0.5), 0.025, stem_height, Color(0.20, 0.38, 0.13), false)
+			stem.rotation.z = world_rng.randf_range(-0.12, 0.12)
+			stem.rotation.x = world_rng.randf_range(-0.12, 0.12)
+			var leaf := _sphere(node, stem_offset + Vector3(0.0, stem_height * 0.48, 0.0), Vector3(0.055, 0.16, 0.045), Color(0.29, 0.48, 0.17), false)
+			leaf.rotation.z = world_rng.randf_range(-0.35, 0.35)
+			if stem_index % 2 == 0:
+				_sphere(node, stem_offset + Vector3(0.0, stem_height + 0.035, 0.0), Vector3(0.095, 0.045, 0.095), Color(0.34, 0.55, 0.88), false)
+			else:
+				_sphere(node, stem_offset + Vector3(0.0, stem_height + 0.025, 0.0), Vector3(0.07, 0.04, 0.07), Color(0.48, 0.66, 0.92), false)
+		var regrowth_timer := Timer.new()
+		regrowth_timer.name = "FlaxRegrowthTimer"
+		regrowth_timer.one_shot = true
+		regrowth_timer.wait_time = 180.0
+		regrowth_timer.timeout.connect(_regrow_flax_bush.bind(node))
+		node.add_child(regrowth_timer)
+		_set_asset_visibility_range(node, 180.0)
+		resource_nodes.append(node)
+		spawned += 1
+	print("[Flax] Wild flax patches generated: ", spawned)
+
+func _regrow_flax_bush(node: Node3D) -> void:
+	if not is_instance_valid(node):
+		return
+	node.set_meta("hp", int(node.get_meta("max_hp", 3)))
+	node.set_meta("depleted", false)
+	node.visible = true
+	# A short scale-in makes the regrowing patch feel like fresh growth.
+	node.scale = Vector3(0.82, 0.82, 0.82)
+	var tween := create_tween()
+	tween.tween_property(node, "scale", Vector3.ONE, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	print("[Flax] Patch regrown at ", node.global_position)
+
 func _spawn_world_assets() -> void:
 	# Original local architecture replaces the former generic imported houses/factory.
 	_make_custom_building(self, Vector3(-29, float(chunk_streamer.call("height_at", -29.0, -13.0)), -13), Vector3(9.0, 5.2, 8.0), "residential", "ЗАБРОШЕННЫЙ ДОМ")
@@ -1832,24 +1895,29 @@ func gather_nearest() -> void:
 	var hp: int = int(best.get_meta("hp")) - hit_power
 	best.set_meta("hp", hp)
 	if hp <= 0:
-		var yield_amount: int = 4 if kind == "wood" and player.has_axe else (3 if kind == "wood" else 2)
+		var reward_item := "cloth" if kind == "flax" else kind
+		var yield_amount: int = 4 if kind == "wood" and player.has_axe else (3 if kind == "wood" else (2 if kind == "flax" else 2))
 		var accepted_amount := yield_amount
 		if is_instance_valid(inventory_system):
-			accepted_amount = int(inventory_system.call("add_item", kind, yield_amount))
-		resources[kind] = int(resources.get(kind, 0)) + accepted_amount
+			accepted_amount = int(inventory_system.call("add_item", reward_item, yield_amount))
+		resources[reward_item] = int(resources.get(reward_item, 0)) + accepted_amount
 		yield_amount = accepted_amount
 		if yield_amount <= 0:
 			hud.toast("Рюкзак перегружен")
 			return
 		if is_instance_valid(progression_system):
-			progression_system.call("award", 8, "gather:" + kind)
-		EventBus.resource_gathered.emit(kind, yield_amount, best.global_position)
+			progression_system.call("award", 8, "gather:" + reward_item)
+		EventBus.resource_gathered.emit(reward_item, yield_amount, best.global_position)
 		best.set_meta("depleted", true)
 		best.visible = false
+		if kind == "flax":
+			var regrowth_timer := best.get_node_or_null("FlaxRegrowthTimer") as Timer
+			if is_instance_valid(regrowth_timer):
+				regrowth_timer.start()
 		_update_hud()
 		if is_instance_valid(av_director):
 			av_director.call("play_world_sound", load("res://assets/audio/resource_pickup.wav"), player.global_position, -5.0)
-		hud.toast("Получено: " + kind)
+		hud.toast("Получено: " + ("ткань" if reward_item == "cloth" else reward_item))
 	else:
 		hud.toast("Удар! Осталось прочности: " + str(hp))
 

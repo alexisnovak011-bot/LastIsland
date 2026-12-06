@@ -334,8 +334,8 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i) -> void:
 	var attempts := 0
 	var grass_count := 0
 	# Dense but mobile-conscious coverage: only chunks in the summer biome get instances.
-	const GRASS_TARGET: int = 1800
-	const MAX_GRASS_ATTEMPTS: int = 5600
+	const GRASS_TARGET: int = 5400
+	const MAX_GRASS_ATTEMPTS: int = 16800
 	while attempts < MAX_GRASS_ATTEMPTS and grass_count < GRASS_TARGET:
 		attempts += 1
 		var x := chunk_origin_x + rng.randf_range(3.0, CHUNK_SIZE - 3.0)

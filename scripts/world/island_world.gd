@@ -517,6 +517,7 @@ func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cell_counter: int = 0
+	var road_vertex_count: int = 0
 	for key_variant in nearest.keys():
 		cell_counter += 1
 		if cell_counter % 4096 == 0:
@@ -541,7 +542,9 @@ func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
 				break
 		if touches_water:
 			continue
-		var base_index: int = tool.get_vertex_count()
+		# SurfaceTool has no get_vertex_count() in Godot 4.7; track indices ourselves.
+		var base_index: int = road_vertex_count
+		road_vertex_count += 4
 		for corner in corners:
 			var corner_distance: float = corner.distance_to(Vector2(-HALF_WORLD + (float(key.x) + 0.5) * CELL, -HALF_WORLD + (float(key.y) + 0.5) * CELL))
 			var color := _road_surface_color(distance + corner_distance, half_width)

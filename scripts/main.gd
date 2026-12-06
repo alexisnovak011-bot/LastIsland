@@ -84,7 +84,6 @@ func _ready() -> void:
 	add_child(network_session)
 	network_session.call("setup", self, player)
 	_spawn_resources()
-	_spawn_flax_bushes()
 	_update_hud()
 
 func _process(delta: float) -> void:
@@ -1895,6 +1894,31 @@ func gather_nearest() -> void:
 		if container_distance < best_dist:
 			best_dist = container_distance
 			best = container
+
+	# Flax uses one MultiMesh per chunk; no thousands of scene nodes are created.
+	if is_instance_valid(chunk_streamer):
+		var flax_target: Dictionary = chunk_streamer.call("find_nearest_flax", player.global_position, best_dist)
+		if not flax_target.is_empty():
+			var flax_hp: int = int(chunk_streamer.call("damage_flax", flax_target, 2 if player.has_axe else 1))
+			if flax_hp <= 0:
+				var accepted_cloth := int(inventory_system.call("add_item", "cloth", 2)) if is_instance_valid(inventory_system) else 2
+				if accepted_cloth <= 0:
+					chunk_streamer.call("set_flax_health", flax_target, 1)
+					hud.toast("Рюкзак перегружен")
+					return
+				chunk_streamer.call("deplete_flax", flax_target)
+				resources["cloth"] = int(resources.get("cloth", 0)) + accepted_cloth
+				if is_instance_valid(progression_system):
+					progression_system.call("award", 8, "gather:cloth")
+				EventBus.resource_gathered.emit("cloth", accepted_cloth, flax_target["position"])
+				_update_hud()
+				if is_instance_valid(av_director):
+					av_director.call("play_world_sound", load("res://assets/audio/resource_pickup.wav"), player.global_position, -5.0)
+				hud.toast("Получено: ткань")
+			else:
+				hud.toast("Удар! Осталось прочности: " + str(flax_hp))
+			return
+
 	if best == null:
 		hud.toast("Рядом нет ресурсов или контейнеров")
 		return
@@ -1906,29 +1930,24 @@ func gather_nearest() -> void:
 	var hp: int = int(best.get_meta("hp")) - hit_power
 	best.set_meta("hp", hp)
 	if hp <= 0:
-		var reward_item := "cloth" if kind == "flax" else kind
-		var yield_amount: int = 4 if kind == "wood" and player.has_axe else (3 if kind == "wood" else (2 if kind == "flax" else 2))
+		var reward_item := kind
+		var yield_amount: int = 4 if kind == "wood" and player.has_axe else (3 if kind == "wood" else 2)
 		var accepted_amount := yield_amount
 		if is_instance_valid(inventory_system):
 			accepted_amount = int(inventory_system.call("add_item", reward_item, yield_amount))
-		resources[reward_item] = int(resources.get(reward_item, 0)) + accepted_amount
-		yield_amount = accepted_amount
-		if yield_amount <= 0:
+		if accepted_amount <= 0:
 			hud.toast("Рюкзак перегружен")
 			return
+		resources[reward_item] = int(resources.get(reward_item, 0)) + accepted_amount
 		if is_instance_valid(progression_system):
 			progression_system.call("award", 8, "gather:" + reward_item)
-		EventBus.resource_gathered.emit(reward_item, yield_amount, best.global_position)
+		EventBus.resource_gathered.emit(reward_item, accepted_amount, best.global_position)
 		best.set_meta("depleted", true)
 		best.visible = false
-		if kind == "flax":
-			var regrowth_timer := best.get_node_or_null("FlaxRegrowthTimer") as Timer
-			if is_instance_valid(regrowth_timer):
-				regrowth_timer.start()
 		_update_hud()
 		if is_instance_valid(av_director):
 			av_director.call("play_world_sound", load("res://assets/audio/resource_pickup.wav"), player.global_position, -5.0)
-		hud.toast("Получено: " + ("ткань" if reward_item == "cloth" else reward_item))
+		hud.toast("Получено: " + reward_item)
 	else:
 		hud.toast("Удар! Осталось прочности: " + str(hp))
 

@@ -567,6 +567,44 @@ func _tree_position_is_clear(x: float, z: float) -> bool:
 			return false
 	return true
 
+func _tree_density_for_biome(x: float, z: float, biome: int) -> float:
+	# Large density fields create recognizable forest regions instead of
+	# independent random clumps in every terrain chunk.
+	var variation := 0.5 + 0.25 * sin(x * 0.0048 + sin(z * 0.0031)) + 0.25 * cos(z * 0.0042 - x * 0.0027)
+	match biome:
+		0:
+			# Sparse alpine woodland on lower snowy slopes; peaks stay open.
+			var alpine_woods := maxf(
+				_gaussian(x, z, -850.0, -1420.0, 760.0, 430.0),
+				_gaussian(x, z, 520.0, -1370.0, 900.0, 420.0)
+			)
+			return clampf(0.16 + alpine_woods * 0.43 + variation * 0.08, 0.12, 0.70)
+		1:
+			# Three connected western woodland regions with softer edges.
+			var western_forest := maxf(
+				_gaussian(x, z, -1280.0, -360.0, 650.0, 520.0),
+				maxf(
+					_gaussian(x, z, -1190.0, 620.0, 720.0, 690.0),
+					_gaussian(x, z, -610.0, 1190.0, 520.0, 470.0)
+				)
+			)
+			return clampf(0.07 + western_forest * 0.78 + variation * 0.07, 0.06, 0.92)
+		2:
+			# Autumn transition groves between the green west and dry east.
+			var autumn_groves := maxf(
+				_gaussian(x, z, 620.0, 360.0, 650.0, 560.0),
+				_gaussian(x, z, 420.0, 1160.0, 560.0, 470.0)
+			)
+			return clampf(0.08 + autumn_groves * 0.58 + variation * 0.08, 0.06, 0.78)
+		3:
+			# Widely spaced bare trees and small dry groves in the southeast.
+			var dry_groves := maxf(
+				_gaussian(x, z, 1220.0, 900.0, 720.0, 620.0),
+				_gaussian(x, z, 1450.0, 250.0, 480.0, 650.0)
+			)
+			return clampf(0.07 + dry_groves * 0.34 + variation * 0.06, 0.05, 0.48)
+	return 0.0
+
 func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(coord.x * 73856093 + coord.y * 19349663 + 918273)
@@ -582,8 +620,9 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	var bare_positions: Array[Vector3] = []
 	var bare_scales: Array[float] = []
 	var counts: Array[int] = [0, 0, 0, 0]
-	# Per-biome targets; every biome receives its own trees where terrain permits.
-	var limits: Array[int] = [18, 22, 18, 12]
+	# Per-chunk caps keep the mobile workload predictable while the density
+	# fields determine where the actual forest regions grow.
+	var limits: Array[int] = [16, 30, 22, 12]
 	var origin_x := -HALF_WORLD + float(coord.x) * CHUNK_SIZE
 	var origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
 	var snow_crown_mesh: ArrayMesh = tree_snow_crown_mesh
@@ -598,33 +637,42 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		green_crown_mesh = tree_green_crown_far_mesh
 		autumn_crown_mesh = tree_autumn_crown_far_mesh
 
-	var attempts := 0
-	while attempts < 1600 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
-		attempts += 1
-		var x := origin_x + rng.randf_range(8.0, CHUNK_SIZE - 8.0)
-		var z := origin_z + rng.randf_range(8.0, CHUNK_SIZE - 8.0)
-		var height := _height_at(x, z)
-		var biome := _tree_biome(x, z, height)
-		if biome < 0 or counts[biome] >= limits[biome] or not _tree_position_is_clear(x, z):
-			continue
-		var scale_value := rng.randf_range(0.78, 1.28)
-		var local_position := Vector3(x - origin_x, height, z - origin_z)
-		trunk_positions.append(local_position)
-		trunk_scales.append(scale_value)
-		match biome:
-			0:
-				snow_positions.append(local_position)
-				snow_scales.append(scale_value)
-			1:
-				green_positions.append(local_position)
-				green_scales.append(scale_value)
-			2:
-				autumn_positions.append(local_position)
-				autumn_scales.append(scale_value)
-			3:
-				bare_positions.append(local_position)
-				bare_scales.append(scale_value)
-		counts[biome] += 1
+	# Jittered 7x7 sampling gives even local spacing. A large-scale density
+	# field then forms coherent woods, clearings and transition groves.
+	const GRID_SIDE: int = 7
+	var cell_size: float = CHUNK_SIZE / float(GRID_SIDE)
+	for grid_z in range(GRID_SIDE):
+		for grid_x in range(GRID_SIDE):
+			var x := origin_x + (float(grid_x) + rng.randf_range(0.18, 0.82)) * cell_size
+			var z := origin_z + (float(grid_z) + rng.randf_range(0.18, 0.82)) * cell_size
+			var height := _height_at(x, z)
+			var biome := _tree_biome(x, z, height)
+			if biome < 0 or counts[biome] >= limits[biome]:
+				continue
+			if not _tree_position_is_clear(x, z):
+				continue
+			var density := _tree_density_for_biome(x, z, biome)
+			if rng.randf() > density:
+				continue
+
+			var scale_value := rng.randf_range(0.78, 1.28)
+			var local_position := Vector3(x - origin_x, height, z - origin_z)
+			trunk_positions.append(local_position)
+			trunk_scales.append(scale_value)
+			match biome:
+				0:
+					snow_positions.append(local_position)
+					snow_scales.append(scale_value)
+				1:
+					green_positions.append(local_position)
+					green_scales.append(scale_value)
+				2:
+					autumn_positions.append(local_position)
+					autumn_scales.append(scale_value)
+				3:
+					bare_positions.append(local_position)
+					bare_scales.append(scale_value)
+			counts[biome] += 1
 
 	if not trunk_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Tree_Trunks", tree_trunk_mesh, trunk_positions, trunk_scales, 3.6, tree_trunk_material, Vector3(1.0, 1.0, 1.0))
@@ -640,7 +688,7 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	if not bare_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Bare_Tree_Branches", tree_bare_branch_mesh, bare_positions, bare_scales, 3.6, tree_bare_material, Vector3(1.0, 1.0, 1.0))
 
-	print("[LastIsland] FOLIAGE chunk=", coord, " biome_tree_counts=", counts, " attempts=", attempts)
+	print("[LastIsland] FOLIAGE chunk=", coord, " biome_tree_counts=", counts, " lod=", lod_level)
 
 func _add_tree_multimesh(parent: Node3D, node_name: String, mesh: Mesh, positions: Array[Vector3], scales: Array[float], y_offset: float, material: Material, shape_scale: Vector3) -> void:
 	if positions.is_empty():
@@ -940,19 +988,44 @@ func _choose_random_spawn_position() -> Vector3:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var previous := player_node.global_position if is_instance_valid(player_node) else Vector3(99999.0, 0.0, 99999.0)
+	var candidates: Array[Vector3] = []
+	var distant_candidates: Array[Vector3] = []
 	var fallback := Vector3.ZERO
-	for attempt in range(2500):
-		var x := rng.randf_range(-HALF_WORLD + 180.0, HALF_WORLD - 180.0)
-		var z := rng.randf_range(-HALF_WORLD + 180.0, HALF_WORLD - 180.0)
+
+	# Sample the whole island, including foothills and lower mountain slopes.
+	# The old 28..470m limit rejected most highland and northern terrain,
+	# which caused repeated spawns in the same small region.
+	for attempt in range(12000):
+		var x := rng.randf_range(-HALF_WORLD + 140.0, HALF_WORLD - 140.0)
+		var z := rng.randf_range(-HALF_WORLD + 140.0, HALF_WORLD - 140.0)
+		if _island_edge(x / HALF_WORLD, z / HALF_WORLD) > -0.035:
+			continue
 		var height := _height_at(x, z)
-		if height < 28.0 or height > 470.0:
+		if height < 12.0 or height > 900.0:
 			continue
 		if not _is_spawn_clear_of_lakes(x, z):
 			continue
+
+		# Reject cliffs and very steep slopes so the player does not spawn
+		# halfway inside a slope or slide immediately after appearing.
+		var step := 18.0
+		var slope_x := absf(_height_at(x + step, z) - _height_at(x - step, z)) / (step * 2.0)
+		var slope_z := absf(_height_at(x, z + step) - _height_at(x, z - step)) / (step * 2.0)
+		if maxf(slope_x, slope_z) > 0.62:
+			continue
+
 		var candidate := Vector3(x, height + 2.5, z)
 		fallback = candidate
-		if Vector2(x - previous.x, z - previous.z).length() >= 700.0:
-			return candidate
+		candidates.append(candidate)
+		if Vector2(x - previous.x, z - previous.z).length() >= 1100.0:
+			distant_candidates.append(candidate)
+
+	# Pick randomly from a broad candidate pool instead of returning the first
+	# acceptable random point. This spreads successive respawns across the map.
+	if not distant_candidates.is_empty():
+		return distant_candidates[rng.randi_range(0, distant_candidates.size() - 1)]
+	if not candidates.is_empty():
+		return candidates[rng.randi_range(0, candidates.size() - 1)]
 	if fallback != Vector3.ZERO:
 		return fallback
 	return Vector3(0.0, _height_at(0.0, 0.0) + 3.0, 0.0)

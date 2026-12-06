@@ -331,8 +331,8 @@ func _make_low_grass_carpet() -> ArrayMesh:
 	# rather than a tiny tuft with bare soil between neighboring instances.
 	for blade_index in range(896):
 		var angle := rng.randf_range(0.0, TAU)
-		# Compact patch footprint helps the blades follow local terrain slopes.
-		var radius := sqrt(rng.randf()) * 2.4
+		# Broad overlapping footprints create continuous ground cover between grid cells.
+		var radius := sqrt(rng.randf()) * 4.95
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 		var height := rng.randf_range(0.22, 0.38)
 		var width := rng.randf_range(0.22, 0.34)
@@ -499,8 +499,8 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	for i in range(grass_target):
 		var grid_x := i % grid_side
 		var grid_z := int(i / grid_side)
-		var x := chunk_origin_x + (float(grid_x) + rng.randf_range(0.08, 0.92)) * cell_size
-		var z := chunk_origin_z + (float(grid_z) + rng.randf_range(0.08, 0.92)) * cell_size
+		var x := chunk_origin_x + (float(grid_x) + rng.randf_range(0.38, 0.62)) * cell_size
+		var z := chunk_origin_z + (float(grid_z) + rng.randf_range(0.38, 0.62)) * cell_size
 		var height := _terrain_surface_height(x, z)
 		if _grass_position_is_valid(x, z, height):
 			# Place each clump directly on the same triangle surface the player sees.
@@ -538,16 +538,17 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	# Dense short ground cover fills green gaps between taller tufts.
 	var carpet_rng := RandomNumberGenerator.new()
 	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
-	# Double the patch count again; each compact patch contains 896 leaves.
-	var carpet_count := 2000 if lod_level == 0 else 800
-	var carpet_side := int(ceil(sqrt(float(carpet_count))))
+	# Use a complete, evenly spaced grid: no partial final row and no random clusters.
+	# The wider 4.95m carpet patches overlap, covering the gaps between grid centres.
+	var carpet_side := 45 if lod_level == 0 else 38
+	var carpet_count := carpet_side * carpet_side
 	var carpet_cell := CHUNK_SIZE / float(carpet_side)
 	var carpet_positions := PackedVector3Array()
 	for i in range(carpet_count):
 		var gx := i % carpet_side
 		var gz := int(i / carpet_side)
-		var px := chunk_origin_x + (float(gx) + carpet_rng.randf_range(0.12, 0.88)) * carpet_cell
-		var pz := chunk_origin_z + (float(gz) + carpet_rng.randf_range(0.12, 0.88)) * carpet_cell
+		var px := chunk_origin_x + (float(gx) + carpet_rng.randf_range(0.48, 0.52)) * carpet_cell
+		var pz := chunk_origin_z + (float(gz) + carpet_rng.randf_range(0.48, 0.52)) * carpet_cell
 		var ground_y := _terrain_surface_height(px, pz)
 		if _grass_position_is_valid(px, pz, ground_y):
 			carpet_positions.append(Vector3(px - chunk_origin_x, ground_y + 0.018, pz - chunk_origin_z))

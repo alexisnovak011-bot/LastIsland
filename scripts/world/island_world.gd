@@ -69,6 +69,7 @@ func _build_ocean() -> void:
 const CHUNK_SIZE: float = 256.0
 const CHUNKS_PER_AXIS: int = 16
 const STREAM_RADIUS: int = 4
+const FOLIAGE_RADIUS: int = 2
 const STREAM_UPDATE_INTERVAL: float = 0.45
 const CHUNK_CELLS: int = 64
 const COLLISION_STEP: int = 2
@@ -141,7 +142,27 @@ func _update_streamed_chunks(center: Vector2i) -> void:
 				_add_chunk_collision(chunk_node, coord)
 			elif not needs_collision and has_collision:
 				chunk_node.get_node("TerrainCollision").queue_free()
+	await _update_chunk_foliage(center)
 	streaming_busy = false
+
+func _update_chunk_foliage(center: Vector2i) -> void:
+	for key in loaded_chunks.keys():
+		var coord: Vector2i = key
+		var chunk_root: Node3D = loaded_chunks[coord]
+		if not is_instance_valid(chunk_root):
+			continue
+		var chunk_distance := maxi(abs(coord.x - center.x), abs(coord.y - center.y))
+		var foliage_root := chunk_root.get_node_or_null("Foliage")
+		if chunk_distance <= FOLIAGE_RADIUS:
+			if foliage_root == null:
+				foliage_root = Node3D.new()
+				foliage_root.name = "Foliage"
+				chunk_root.add_child(foliage_root)
+				_create_chunk_trees(foliage_root, coord)
+				await _create_chunk_grass(foliage_root, coord, chunk_distance)
+				await get_tree().process_frame
+		elif foliage_root != null:
+			foliage_root.queue_free()
 
 func _create_terrain_chunk(coord: Vector2i) -> void:
 	if loaded_chunks.has(coord):
@@ -192,8 +213,6 @@ func _create_terrain_chunk(coord: Vector2i) -> void:
 		_add_chunk_collision(chunk_root, coord)
 
 	add_child(chunk_root)
-	_create_chunk_trees(chunk_root, coord)
-	_create_chunk_grass(chunk_root, coord)
 	loaded_chunks[coord] = chunk_root
 	await get_tree().process_frame
 
@@ -210,6 +229,8 @@ var tree_autumn_material: StandardMaterial3D
 var tree_bare_material: StandardMaterial3D
 var tree_branch_material: StandardMaterial3D
 var grass_clump_mesh: ArrayMesh
+var grass_medium_mesh: ArrayMesh
+var grass_far_mesh: ArrayMesh
 var grass_material: StandardMaterial3D
 
 func _build_tree_assets() -> void:
@@ -257,20 +278,22 @@ func _build_grass_assets() -> void:
 	grass_material.vertex_color_use_as_albedo = true
 	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	grass_material.roughness = 1.0
-	grass_clump_mesh = _make_grass_clump()
+	grass_clump_mesh = _make_grass_clump(100)
+	grass_medium_mesh = _make_grass_clump(8)
+	grass_far_mesh = _make_grass_clump(2)
 
-func _make_grass_clump() -> ArrayMesh:
+func _make_grass_clump(blade_count: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 734921
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade_index in range(11):
+	for blade_index in range(blade_count):
 		var angle := rng.randf_range(0.0, TAU)
-		var radius := rng.randf_range(0.0, 0.27)
+		var radius := sqrt(rng.randf()) * 1.05
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var blade_height := rng.randf_range(0.48, 1.02)
-		var blade_width := rng.randf_range(0.038, 0.072)
-		var lean := rng.randf_range(0.07, 0.34)
+		var blade_height := rng.randf_range(0.38, 0.88)
+		var blade_width := rng.randf_range(0.035, 0.065)
+		var lean := rng.randf_range(0.08, 0.38)
 		# Each blade has a broad lower section and a tapered pointed tip.
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * blade_width
 		var tip := base + Vector3(cos(angle) * lean, blade_height, sin(angle) * lean)
@@ -324,37 +347,50 @@ func _grass_position_is_valid(x: float, z: float, height: float) -> bool:
 			return false
 	return true
 
-func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i) -> void:
+func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(coord.x * 83492791 + coord.y * 297121507 + 451239)
 	var positions := PackedVector3Array()
 	var transforms := MultiMesh.new()
 	var chunk_origin_x := -HALF_WORLD + float(coord.x) * CHUNK_SIZE
 	var chunk_origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
-	var attempts := 0
-	var grass_count := 0
-	# Dense but mobile-conscious coverage: only chunks in the summer biome get instances.
-	const GRASS_TARGET: int = 5400
-	const MAX_GRASS_ATTEMPTS: int = 16800
-	while attempts < MAX_GRASS_ATTEMPTS and grass_count < GRASS_TARGET:
-		attempts += 1
-		var x := chunk_origin_x + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
-		var z := chunk_origin_z + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+
+	# Full detail is restricted to the player's current chunk. The next rings
+	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
+	var grass_target: int = 5000
+	var lod_mesh: ArrayMesh = grass_clump_mesh
+	if lod_level == 1:
+		grass_target = 9000
+		lod_mesh = grass_medium_mesh
+	elif lod_level >= 2:
+		grass_target = 20000
+		lod_mesh = grass_far_mesh
+
+	# Jittered grid distribution avoids the large bare gaps caused by random
+	# rejection sampling, while preserving a natural non-row appearance.
+	var grid_side := int(ceil(sqrt(float(grass_target))))
+	var cell_size := CHUNK_SIZE / float(grid_side)
+	for i in range(grass_target):
+		var grid_x := i % grid_side
+		var grid_z := int(i / grid_side)
+		var x := chunk_origin_x + (float(grid_x) + rng.randf_range(0.08, 0.92)) * cell_size
+		var z := chunk_origin_z + (float(grid_z) + rng.randf_range(0.08, 0.92)) * cell_size
 		var height := _height_at(x, z)
-		if not _grass_position_is_valid(x, z, height):
-			continue
-		var local_position := Vector3(x - chunk_origin_x, height + 0.025, z - chunk_origin_z)
-		positions.append(local_position)
-		grass_count += 1
+		if _grass_position_is_valid(x, z, height):
+			positions.append(Vector3(x - chunk_origin_x, height + 0.025, z - chunk_origin_z))
+		if i % 512 == 511:
+			await get_tree().process_frame
+
 	if positions.is_empty():
 		return
 	transforms.transform_format = MultiMesh.TRANSFORM_3D
-	transforms.mesh = grass_clump_mesh
+	transforms.mesh = lod_mesh
 	transforms.instance_count = positions.size()
+	transforms.custom_aabb = AABB(Vector3(0.0, -1.0, 0.0), Vector3(CHUNK_SIZE, 12.0, CHUNK_SIZE))
 	for i in range(positions.size()):
-		var scale_value := rng.randf_range(0.78, 1.5)
-		var width_scale := rng.randf_range(0.82, 1.28)
-		var height_scale := rng.randf_range(0.78, 1.42)
+		var scale_value := rng.randf_range(0.88, 1.18)
+		var width_scale := rng.randf_range(0.88, 1.22)
+		var height_scale := rng.randf_range(0.82, 1.28)
 		var yaw := rng.randf_range(0.0, TAU)
 		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(
 			scale_value * width_scale,
@@ -362,8 +398,10 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i) -> void:
 			scale_value * width_scale
 		))
 		transforms.set_instance_transform(i, Transform3D(basis, positions[i]))
+		if i % 2048 == 2047:
+			await get_tree().process_frame
 	var grass_instance := MultiMeshInstance3D.new()
-	grass_instance.name = "Summer_Biome_Grass"
+	grass_instance.name = "Summer_Biome_Grass_LOD%d" % lod_level
 	grass_instance.multimesh = transforms
 	grass_instance.material_override = grass_material
 	chunk_root.add_child(grass_instance)

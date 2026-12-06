@@ -410,7 +410,9 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		var z := chunk_origin_z + (float(grid_z) + rng.randf_range(0.08, 0.92)) * cell_size
 		var height := _height_at(x, z)
 		if _grass_position_is_valid(x, z, height):
-			positions.append(Vector3(x - chunk_origin_x, height + 0.025, z - chunk_origin_z))
+			# Lift blades slightly above the coarse terrain triangles to prevent hillside
+			# interpolation from hiding their bases when viewed almost horizontally.
+			positions.append(Vector3(x - chunk_origin_x, height + 0.28, z - chunk_origin_z))
 		if i % 512 == 511:
 			await get_tree().process_frame
 
@@ -419,7 +421,9 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	transforms.transform_format = MultiMesh.TRANSFORM_3D
 	transforms.mesh = lod_mesh
 	transforms.instance_count = positions.size()
-	transforms.custom_aabb = AABB(Vector3(-3.0, -1.0, -3.0), Vector3(CHUNK_SIZE + 6.0, 14.0, CHUNK_SIZE + 6.0))
+	# Grass instances use world-height Y values inside the chunk-local node.
+	# The previous 14m-high bound culled grass on hills and from low camera angles.
+	transforms.custom_aabb = AABB(Vector3(-3.0, -100.0, -3.0), Vector3(CHUNK_SIZE + 6.0, 1200.0, CHUNK_SIZE + 6.0))
 	for i in range(positions.size()):
 		var scale_value := rng.randf_range(0.88, 1.18)
 		var width_scale := rng.randf_range(0.88, 1.22)
@@ -578,7 +582,8 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	var bare_positions: Array[Vector3] = []
 	var bare_scales: Array[float] = []
 	var counts: Array[int] = [0, 0, 0, 0]
-	var limits: Array[int] = [14, 16, 12, 6]
+	# Per-biome targets; every biome receives its own trees where terrain permits.
+	var limits: Array[int] = [18, 22, 18, 12]
 	var origin_x := -HALF_WORLD + float(coord.x) * CHUNK_SIZE
 	var origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
 	var snow_crown_mesh: ArrayMesh = tree_snow_crown_mesh
@@ -594,7 +599,7 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		autumn_crown_mesh = tree_autumn_crown_far_mesh
 
 	var attempts := 0
-	while attempts < 420 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
+	while attempts < 1600 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
 		attempts += 1
 		var x := origin_x + rng.randf_range(8.0, CHUNK_SIZE - 8.0)
 		var z := origin_z + rng.randf_range(8.0, CHUNK_SIZE - 8.0)
@@ -634,6 +639,8 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		_add_tree_multimesh(chunk_root, "Autumn_Tree_Crowns", autumn_crown_mesh, autumn_positions, autumn_scales, 5.2, tree_autumn_material, Vector3(3.2, 4.4, 3.2))
 	if not bare_positions.is_empty():
 		_add_tree_multimesh(chunk_root, "Bare_Tree_Branches", tree_bare_branch_mesh, bare_positions, bare_scales, 3.6, tree_bare_material, Vector3(1.0, 1.0, 1.0))
+
+	print("[LastIsland] FOLIAGE chunk=", coord, " biome_tree_counts=", counts, " attempts=", attempts)
 
 func _add_tree_multimesh(parent: Node3D, node_name: String, mesh: Mesh, positions: Array[Vector3], scales: Array[float], y_offset: float, material: Material, shape_scale: Vector3) -> void:
 	if positions.is_empty():

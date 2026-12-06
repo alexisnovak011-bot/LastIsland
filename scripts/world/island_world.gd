@@ -82,6 +82,7 @@ var player_node: CharacterBody3D
 var stream_timer: float = 0.0
 var streaming_busy: bool = false
 var last_player_chunk: Vector2i = Vector2i(99999, 99999)
+var spawn_position: Vector3 = Vector3.ZERO
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(player_node) or streaming_busy:
@@ -103,16 +104,15 @@ func _world_to_chunk(world_position: Vector3) -> Vector2i:
 
 func _load_initial_chunks() -> void:
 	streaming_busy = true
-	var center := Vector2i(
-		clampi(int(floor((-1150.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1),
-		clampi(int(floor((350.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1)
-	)
+	spawn_position = _choose_random_spawn_position()
+	var center := _world_to_chunk(spawn_position)
 	last_player_chunk = center
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			var coord := center + Vector2i(dx, dz)
 			if _chunk_in_bounds(coord):
 				await _create_terrain_chunk(coord)
+	_ensure_spawn_collision(center)
 	streaming_busy = false
 
 func _chunk_in_bounds(coord: Vector2i) -> bool:
@@ -932,11 +932,79 @@ func _spawn_explorer() -> void:
 	var player := CharacterBody3D.new()
 	player.name = "Explorer"
 	player.set_script(explorer_script)
-	var spawn_x: float = -1150.0
-	var spawn_z: float = 350.0
-	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 12.0, spawn_z)
+	player.position = spawn_position
 	add_child(player)
 	player_node = player
+
+func _choose_random_spawn_position() -> Vector3:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var previous := player_node.global_position if is_instance_valid(player_node) else Vector3(99999.0, 0.0, 99999.0)
+	var fallback := Vector3.ZERO
+	for attempt in range(2500):
+		var x := rng.randf_range(-HALF_WORLD + 180.0, HALF_WORLD - 180.0)
+		var z := rng.randf_range(-HALF_WORLD + 180.0, HALF_WORLD - 180.0)
+		var height := _height_at(x, z)
+		if height < 28.0 or height > 470.0:
+			continue
+		if not _is_spawn_clear_of_lakes(x, z):
+			continue
+		var candidate := Vector3(x, height + 2.5, z)
+		fallback = candidate
+		if Vector2(x - previous.x, z - previous.z).length() >= 700.0:
+			return candidate
+	if fallback != Vector3.ZERO:
+		return fallback
+	return Vector3(0.0, _height_at(0.0, 0.0) + 3.0, 0.0)
+
+func _is_spawn_clear_of_lakes(x: float, z: float) -> bool:
+	var lakes: Array[Vector4] = [
+		Vector4(-1225.0, -150.0, 165.0, 112.0),
+		Vector4(-825.0, 725.0, 196.0, 123.0),
+		Vector4(-325.0, 1025.0, 91.0, 67.0),
+		Vector4(275.0, 125.0, 182.0, 133.0),
+		Vector4(725.0, 525.0, 119.0, 88.0)
+	]
+	for lake in lakes:
+		var dx := (x - lake.x) / lake.z
+		var dz := (z - lake.y) / lake.w
+		if dx * dx + dz * dz < 2.0:
+			return false
+	return true
+
+func _ensure_spawn_collision(center: Vector2i) -> void:
+	for key in loaded_chunks.keys():
+		var coord: Vector2i = key
+		var chunk_root: Node3D = loaded_chunks[coord]
+		if not is_instance_valid(chunk_root):
+			continue
+		var near_spawn := maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
+		var collision := chunk_root.get_node_or_null("TerrainCollision")
+		if near_spawn and collision == null:
+			_add_chunk_collision(chunk_root, coord)
+		elif not near_spawn and collision != null:
+			collision.queue_free()
+
+func respawn_explorer() -> void:
+	if streaming_busy or not is_instance_valid(player_node):
+		return
+	streaming_busy = true
+	var target := _choose_random_spawn_position()
+	var center := _world_to_chunk(target)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var coord := center + Vector2i(dx, dz)
+			if _chunk_in_bounds(coord) and not loaded_chunks.has(coord):
+				await _create_terrain_chunk(coord)
+	_ensure_spawn_collision(center)
+	if player_node.has_method("respawn_at"):
+		player_node.call("respawn_at", target)
+	else:
+		player_node.global_position = target
+		player_node.velocity = Vector3.ZERO
+	last_player_chunk = center
+	streaming_busy = false
+	call_deferred("_update_streamed_chunks", center)
 
 func _gaussian(x: float, z: float, cx: float, cz: float, sx: float, sz: float) -> float:
 	return exp(-0.5 * (pow((x - cx) / sx, 2.0) + pow((z - cz) / sz, 2.0)))

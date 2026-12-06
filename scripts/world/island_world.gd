@@ -13,15 +13,16 @@ var terrain_material: StandardMaterial3D
 var terrain_heights: PackedFloat32Array
 
 func _ready() -> void:
-	print("[LastIsland] STREAMING: 256m chunks, 4km island; roads disabled")
+	print("[LastIsland] MOBILE OPTIMIZATION: staged world generation")
 	_build_environment()
-	_build_tree_assets()
-	_build_grass_assets()
 	_build_ocean()
 	_build_lakes()
 	await _load_initial_chunks()
 	_spawn_explorer()
-	print("[LastIsland] PLAYER READY: spawn area collision loaded")
+	print("[LastIsland] PLAYER READY: spawn terrain and collision loaded")
+	# Expensive reusable vegetation meshes are built after the player appears.
+	_build_tree_assets()
+	_build_grass_assets()
 	# Start the large 9x9 terrain window after the player appears.
 	# The initial 3x3 collision-safe area is enough to enter the world.
 	call_deferred("_update_streamed_chunks", last_player_chunk)
@@ -72,10 +73,10 @@ const CHUNK_SIZE: float = 256.0
 const CHUNKS_PER_AXIS: int = 16
 const STREAM_RADIUS: int = 2
 const FOLIAGE_RADIUS: int = 2
-const GRASS_RADIUS: int = 2
+const GRASS_RADIUS: int = 1
 const STREAM_UPDATE_INTERVAL: float = 0.45
-const CHUNK_CELLS: int = 64
-const COLLISION_STEP: int = 2
+const CHUNK_CELLS: int = 32
+const COLLISION_STEP: int = 4
 
 var loaded_chunks: Dictionary = {}
 var player_node: CharacterBody3D
@@ -399,13 +400,15 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 
 	# Full detail is restricted to the player's current chunk. The next rings
 	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
-	var grass_target: int = 1600
+	var grass_target: int = 900
+	if lod_level >= 2:
+		return
 	var lod_mesh: ArrayMesh = grass_clump_mesh
 	if lod_level == 1:
-		grass_target = 500
+		grass_target = 220
 		lod_mesh = grass_medium_mesh
 	elif lod_level >= 2:
-		grass_target = 120
+		grass_target = 0
 		lod_mesh = grass_far_mesh
 
 	# Jittered grid distribution avoids the large bare gaps caused by random
@@ -1004,7 +1007,7 @@ func _choose_random_spawn_position() -> Vector3:
 	# Sample the whole island, including foothills and lower mountain slopes.
 	# The old 28..470m limit rejected most highland and northern terrain,
 	# which caused repeated spawns in the same small region.
-	for attempt in range(12000):
+	for attempt in range(900):
 		var x := rng.randf_range(-HALF_WORLD + 140.0, HALF_WORLD - 140.0)
 		var z := rng.randf_range(-HALF_WORLD + 140.0, HALF_WORLD - 140.0)
 		if _island_edge(x / HALF_WORLD, z / HALF_WORLD) > -0.035:
@@ -1028,6 +1031,10 @@ func _choose_random_spawn_position() -> Vector3:
 		candidates.append(candidate)
 		if Vector2(x - previous.x, z - previous.z).length() >= 1100.0:
 			distant_candidates.append(candidate)
+		# Stop once we have a broad choice pool. 12,000 samples made every
+		# startup/respawn perform tens of thousands of expensive height queries.
+		if distant_candidates.size() >= 48 and candidates.size() >= 80:
+			break
 
 	# Pick randomly from a broad candidate pool instead of returning the first
 	# acceptable random point. This spreads successive respawns across the map.

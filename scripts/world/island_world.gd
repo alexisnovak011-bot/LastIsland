@@ -1,9 +1,9 @@
 extends Node3D
 ## First geography blockout for LastIsland.
-## World dimensions: 8,000 x 8,000 metres. This is a prototype generator,
+## World dimensions: 4,000 x 4,000 metres. This is a prototype generator,
 ## intentionally kept separate from future chunk streaming and player systems.
 
-const WORLD_SIZE: float = 8000.0
+const WORLD_SIZE: float = 4000.0
 const GRID_CELLS: int = 256
 const HALF_WORLD: float = WORLD_SIZE * 0.5
 const SEA_LEVEL: float = 0.0
@@ -13,7 +13,7 @@ var terrain_material: StandardMaterial3D
 var terrain_heights: PackedFloat32Array
 
 func _ready() -> void:
-	print("[LastIsland] STREAMING: 512m chunks, 8km island")
+	print("[LastIsland] STREAMING: 512m chunks, 4km island; roads disabled")
 	_build_environment()
 	_build_ocean()
 	_build_lakes()
@@ -22,8 +22,6 @@ func _ready() -> void:
 	print("[LastIsland] PLAYER READY: spawn area collision loaded")
 	await _update_streamed_chunks(last_player_chunk)
 	print("[LastIsland] STREAM READY: nearby 7x7 terrain window loaded")
-	# Roads remain a shared non-physical world mesh in this first streaming pass.
-	await _build_roads()
 	print("[LastIsland] WORLD READY: terrain streaming active")
 
 func _build_environment() -> void:
@@ -67,7 +65,7 @@ func _build_ocean() -> void:
 	add_child(ocean)
 
 const CHUNK_SIZE: float = 512.0
-const CHUNKS_PER_AXIS: int = 16
+const CHUNKS_PER_AXIS: int = 8
 const STREAM_RADIUS: int = 3
 const STREAM_UPDATE_INTERVAL: float = 0.45
 const CHUNK_CELLS: int = 64
@@ -100,8 +98,8 @@ func _world_to_chunk(world_position: Vector3) -> Vector2i:
 func _load_initial_chunks() -> void:
 	streaming_busy = true
 	var center := Vector2i(
-		clampi(int(floor((-2300.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1),
-		clampi(int(floor((700.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1)
+		clampi(int(floor((-1150.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1),
+		clampi(int(floor((350.0 + HALF_WORLD) / CHUNK_SIZE)), 0, CHUNKS_PER_AXIS - 1)
 	)
 	last_player_chunk = center
 	for dz in range(-1, 2):
@@ -284,8 +282,11 @@ func _island_edge(nx: float, nz: float) -> float:
 	return radial_distance - radius
 
 func _calculate_height_at(x: float, z: float) -> float:
-	var nx := x / HALF_WORLD
-	var nz := z / HALF_WORLD
+	# Uniformly scale the authored 8 km terrain layout down to the new 4 km island.
+	var source_x: float = x * 2.0
+	var source_z: float = z * 2.0
+	var nx := source_x / 4000.0
+	var nz := source_z / 4000.0
 	var edge := _island_edge(nx, nz)
 	var land_mask := _smooth01((1.0 - edge) / 0.16)
 	var coast_drop: float = lerpf(-34.0, 0.0, land_mask)
@@ -295,21 +296,21 @@ func _calculate_height_at(x: float, z: float) -> float:
 	var fine_relief := 7.0 * sin(nx * 23.0 + nz * 17.0) * cos(nz * 19.0 - nx * 8.0)
 
 	# North alpine belt and central highlands.
-	var north := _gaussian(x, z, 250.0, -2650.0, 1900.0, 900.0)
-	var north_west_peak := _gaussian(x, z, -1050.0, -2850.0, 850.0, 650.0)
-	var north_east_peak := _gaussian(x, z, 1550.0, -2500.0, 950.0, 720.0)
-	var central_ridge := _gaussian(x, z, 250.0, -450.0, 1750.0, 1250.0)
-	var ridge_line := 95.0 * exp(-pow((z + 500.0 + 0.18 * x) / 520.0, 2.0)) * exp(-pow(x / 2600.0, 4.0))
+	var north := _gaussian(source_x, source_z, 250.0, -2650.0, 1900.0, 900.0)
+	var north_west_peak := _gaussian(source_x, source_z, -1050.0, -2850.0, 850.0, 650.0)
+	var north_east_peak := _gaussian(source_x, source_z, 1550.0, -2500.0, 950.0, 720.0)
+	var central_ridge := _gaussian(source_x, source_z, 250.0, -450.0, 1750.0, 1250.0)
+	var ridge_line := 95.0 * exp(-pow((z + 500.0 + 0.18 * x) / 520.0, 2.0)) * exp(-pow(source_x / 2600.0, 4.0))
 	var mountains := north * 720.0 + north_west_peak * 430.0 + north_east_peak * 390.0 + central_ridge * 370.0 + ridge_line
 
 	# Lower, rolling forested west and drier southeast plateau.
-	var west_hills := 65.0 * _gaussian(x, z, -2450.0, 250.0, 1700.0, 2400.0)
-	var southeast_uplift := 105.0 * _gaussian(x, z, 2050.0, 2150.0, 1850.0, 1450.0)
-	var lake_basins := 145.0 * _gaussian(x, z, -2450.0, -300.0, 360.0, 250.0)
-	lake_basins += 155.0 * _gaussian(x, z, -1650.0, 1450.0, 430.0, 270.0)
-	lake_basins += 110.0 * _gaussian(x, z, -650.0, 2050.0, 210.0, 145.0)
-	lake_basins += 410.0 * _gaussian(x, z, 550.0, 250.0, 390.0, 280.0)
-	lake_basins += 170.0 * _gaussian(x, z, 1450.0, 1050.0, 260.0, 190.0)
+	var west_hills := 65.0 * _gaussian(source_x, source_z, -2450.0, 250.0, 1700.0, 2400.0)
+	var southeast_uplift := 105.0 * _gaussian(source_x, source_z, 2050.0, 2150.0, 1850.0, 1450.0)
+	var lake_basins := 145.0 * _gaussian(source_x, source_z, -2450.0, -300.0, 360.0, 250.0)
+	lake_basins += 155.0 * _gaussian(source_x, source_z, -1650.0, 1450.0, 430.0, 270.0)
+	lake_basins += 110.0 * _gaussian(source_x, source_z, -650.0, 2050.0, 210.0, 145.0)
+	lake_basins += 410.0 * _gaussian(source_x, source_z, 550.0, 250.0, 390.0, 280.0)
+	lake_basins += 170.0 * _gaussian(source_x, source_z, 1450.0, 1050.0, 260.0, 190.0)
 	var interior := 58.0 + broad_hills + fine_relief + mountains + west_hills + southeast_uplift - lake_basins
 	var terrain_height: float = lerp(coast_drop, interior, land_mask)
 	return terrain_height
@@ -341,15 +342,15 @@ func _terrain_color(x: float, z: float, height: float) -> Color:
 func _build_lakes() -> void:
 	# Organic oval water bodies, built as triangle fans instead of square planes.
 	var lake_data: Array[Vector3] = [
-		Vector3(-2450.0, 0.0, -300.0),
-		Vector3(-1650.0, 0.0, 1450.0),
-		Vector3(-650.0, 0.0, 2050.0),
-		Vector3(550.0, 0.0, 250.0),
-		Vector3(1450.0, 0.0, 1050.0)
+		Vector3(-1225.0, 0.0, -150.0),
+		Vector3(-825.0, 0.0, 725.0),
+		Vector3(-325.0, 0.0, 1025.0),
+		Vector3(275.0, 0.0, 125.0),
+		Vector3(725.0, 0.0, 525.0)
 	]
 	var sizes: Array[Vector2] = [
-		Vector2(470.0, 320.0), Vector2(560.0, 350.0), Vector2(260.0, 190.0),
-		Vector2(520.0, 380.0), Vector2(340.0, 250.0)
+		Vector2(235.0, 160.0), Vector2(280.0, 175.0), Vector2(130.0, 95.0),
+		Vector2(260.0, 190.0), Vector2(170.0, 125.0)
 	]
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.025, 0.19, 0.23)
@@ -454,8 +455,8 @@ func _spawn_explorer() -> void:
 	var player := CharacterBody3D.new()
 	player.name = "Explorer"
 	player.set_script(explorer_script)
-	var spawn_x: float = -2300.0
-	var spawn_z: float = 700.0
+	var spawn_x: float = -1150.0
+	var spawn_z: float = 350.0
 	player.position = Vector3(spawn_x, _height_at(spawn_x, spawn_z) + 12.0, spawn_z)
 	add_child(player)
 	player_node = player
@@ -468,163 +469,3 @@ func _smooth01(value: float) -> float:
 	return t * t * (3.0 - 2.0 * t)
 
 
-func _build_roads() -> void:
-	# All corridors are rasterized into ONE shared surface. The union is
-	# computed in world-space cells, so crossings cannot create stacked meshes.
-	var roads: Array[Dictionary] = [
-		{"points": [Vector2(-3000.0, -800.0), Vector2(-2700.0, -250.0), Vector2(-2450.0, 350.0), Vector2(-2500.0, 950.0), Vector2(-2200.0, 1450.0), Vector2(-1700.0, 1850.0), Vector2(-1100.0, 1850.0), Vector2(-550.0, 1250.0), Vector2(0.0, 900.0), Vector2(650.0, 760.0), Vector2(1050.0, 800.0), Vector2(1550.0, 760.0), Vector2(2100.0, 850.0), Vector2(2700.0, 650.0), Vector2(3000.0, -100.0)], "width": 18.0},
-		{"points": [Vector2(-2700.0, -900.0), Vector2(-2500.0, -1500.0), Vector2(-2100.0, -2050.0), Vector2(-1450.0, -2350.0), Vector2(-700.0, -2550.0), Vector2(100.0, -2650.0), Vector2(900.0, -2500.0), Vector2(1650.0, -2200.0), Vector2(2300.0, -1800.0), Vector2(2750.0, -1250.0)], "width": 17.0},
-		{"points": [Vector2(-2500.0, 900.0), Vector2(-2800.0, 1500.0), Vector2(-2300.0, 2100.0), Vector2(-1600.0, 2500.0), Vector2(-800.0, 2750.0), Vector2(0.0, 2850.0), Vector2(800.0, 2750.0), Vector2(1600.0, 2450.0), Vector2(2300.0, 2050.0), Vector2(2700.0, 1500.0), Vector2(2500.0, 900.0)], "width": 16.0},
-		{"points": [Vector2(-1800.0, 1600.0), Vector2(-1450.0, 900.0), Vector2(-1050.0, 250.0), Vector2(-650.0, -350.0), Vector2(-100.0, -850.0), Vector2(500.0, -1200.0), Vector2(1100.0, -1300.0), Vector2(1700.0, -950.0), Vector2(2200.0, -400.0), Vector2(2600.0, 250.0)], "width": 15.0}
-	]
-	await _build_unified_road_surface(roads)
-
-func _build_unified_road_surface(roads: Array[Dictionary]) -> void:
-	# 3 m raster cells retain merged junctions with a smaller mobile workload.
-	const CELL: float = 2.5
-	var nearest: Dictionary = {}
-	var sample_counter: int = 0
-	for road in roads:
-		var half_width: float = float(road["width"]) * 0.5
-		var samples: PackedVector2Array = _sample_spline(road["points"], 3.5)
-		for point in samples:
-			sample_counter += 1
-			if sample_counter % 512 == 0:
-				await get_tree().process_frame
-			if _road_point_over_lake(point, half_width + 5.0):
-				continue
-			var gx: int = int(floor((point.x + HALF_WORLD) / CELL))
-			var gz: int = int(floor((point.y + HALF_WORLD) / CELL))
-			var margin: int = int(ceil((half_width + 5.0) / CELL)) + 1
-			for dz in range(-margin, margin + 1):
-				for dx in range(-margin, margin + 1):
-					var cx: int = gx + dx
-					var cz: int = gz + dz
-					var center := Vector2(-HALF_WORLD + (float(cx) + 0.5) * CELL, -HALF_WORLD + (float(cz) + 0.5) * CELL)
-					var distance: float = center.distance_to(point)
-					if distance > half_width + 8.0:
-						continue
-					if _road_point_over_lake(center, 0.0):
-						continue
-					var key := Vector2i(cx, cz)
-					if not nearest.has(key) or distance < float(nearest[key].x):
-						nearest[key] = Vector2(distance, half_width)
-
-	if nearest.is_empty():
-		push_warning("Road network produced no land cells.")
-		return
-
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cell_counter: int = 0
-	var road_vertex_count: int = 0
-	for key_variant in nearest.keys():
-		cell_counter += 1
-		if cell_counter % 4096 == 0:
-			await get_tree().process_frame
-		var key: Vector2i = key_variant
-		var info: Vector2 = nearest[key]
-		var distance: float = info.x
-		var half_width: float = info.y
-		var outer_width: float = half_width + 4.5
-		if distance > outer_width + 1.5:
-			continue
-		var x0: float = -HALF_WORLD + float(key.x) * CELL
-		var z0: float = -HALF_WORLD + float(key.y) * CELL
-		var corners: Array[Vector2] = [
-			Vector2(x0, z0), Vector2(x0 + CELL, z0),
-			Vector2(x0, z0 + CELL), Vector2(x0 + CELL, z0 + CELL)
-		]
-		var touches_water := false
-		for corner in corners:
-			if _road_point_over_lake(corner, 0.0):
-				touches_water = true
-				break
-		if touches_water:
-			continue
-		# SurfaceTool has no get_vertex_count() in Godot 4.7; track indices ourselves.
-		var base_index: int = road_vertex_count
-		road_vertex_count += 4
-		for corner in corners:
-			var corner_distance: float = corner.distance_to(Vector2(-HALF_WORLD + (float(key.x) + 0.5) * CELL, -HALF_WORLD + (float(key.y) + 0.5) * CELL))
-			var color := _road_surface_color(distance + corner_distance, half_width)
-			tool.set_color(color)
-			tool.add_vertex(Vector3(corner.x, _terrain_surface_height(corner.x, corner.y) + 0.065, corner.y))
-		tool.add_index(base_index)
-		tool.add_index(base_index + 2)
-		tool.add_index(base_index + 1)
-		tool.add_index(base_index + 1)
-		tool.add_index(base_index + 2)
-		tool.add_index(base_index + 3)
-
-	tool.generate_normals()
-	var road := MeshInstance3D.new()
-	road.name = "Unified_Road_Network"
-	road.mesh = tool.commit()
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	road.material_override = material
-	add_child(road)
-
-const LAKE_CENTERS = [
-	Vector2(-2450.0, -300.0), Vector2(-1650.0, 1450.0),
-	Vector2(-650.0, 2050.0), Vector2(550.0, 250.0),
-	Vector2(1450.0, 1050.0)
-]
-const LAKE_HALF_SIZES = [
-	Vector2(235.0, 160.0), Vector2(280.0, 175.0),
-	Vector2(130.0, 95.0), Vector2(260.0, 190.0),
-	Vector2(170.0, 125.0)
-]
-
-func _road_point_over_lake(point: Vector2, clearance: float) -> bool:
-	# Static lake bounds avoid allocating arrays for each rasterized road point.
-	for i in range(LAKE_CENTERS.size()):
-		var local_point: Vector2 = point - LAKE_CENTERS[i]
-		if absf(local_point.x) <= LAKE_HALF_SIZES[i].x + clearance and absf(local_point.y) <= LAKE_HALF_SIZES[i].y + clearance:
-			return true
-	return false
-
-func _road_surface_color(distance_from_center: float, half_road: float) -> Color:
-	var asphalt := Color(0.095, 0.105, 0.11)
-	var edge := Color(0.15, 0.155, 0.15)
-	var gravel := Color(0.29, 0.27, 0.23)
-	if distance_from_center <= half_road - 1.2:
-		return asphalt
-	if distance_from_center <= half_road + 0.4:
-		var t: float = smoothstep(half_road - 1.2, half_road + 0.4, distance_from_center)
-		return asphalt.lerp(edge, t)
-	var shoulder_t: float = smoothstep(half_road + 0.4, half_road + 3.0, distance_from_center)
-	return edge.lerp(gravel, shoulder_t)
-
-func _sample_spline(points: Array, target_spacing: float) -> PackedVector2Array:
-	var result := PackedVector2Array()
-	if points.size() < 2:
-		return result
-	for segment in range(points.size() - 1):
-		var p0: Vector2 = points[maxi(segment - 1, 0)]
-		var p1: Vector2 = points[segment]
-		var p2: Vector2 = points[segment + 1]
-		var p3: Vector2 = points[mini(segment + 2, points.size() - 1)]
-		var segment_length: float = p1.distance_to(p2)
-		var steps: int = maxi(2, int(ceil(segment_length / target_spacing)))
-		for step in range(steps):
-			var t: float = float(step) / float(steps)
-			result.append(_catmull_rom(p0, p1, p2, p3, t))
-	result.append(points[points.size() - 1])
-	return result
-
-func _terrain_surface_height(x: float, z: float) -> float:
-	return _calculate_height_at(x, z)
-
-func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
-	var t2: float = t * t
-	var t3: float = t2 * t
-	return 0.5 * (
-		(2.0 * p1)
-		+ (-p0 + p2) * t
-		+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-		+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
-	)

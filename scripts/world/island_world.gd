@@ -329,12 +329,14 @@ func _make_low_grass_carpet() -> ArrayMesh:
 	# Many broad, overlapping blades spread across a wide footprint.
 	# This makes each shared MultiMesh instance a dense ground-cover patch,
 	# rather than a tiny tuft with bare soil between neighboring instances.
-	for blade_index in range(24):
+	for blade_index in range(224):
 		var angle := rng.randf_range(0.0, TAU)
-		var radius := sqrt(rng.randf()) * 1.05
+		# Spread the dense tuft over a broad area so neighboring tufts overlap
+		# and form a continuous low-grass carpet instead of isolated clumps.
+		var radius := sqrt(rng.randf()) * 5.2
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 		var height := rng.randf_range(0.14, 0.23)
-		var width := rng.randf_range(0.16, 0.24)
+		var width := rng.randf_range(0.18, 0.30)
 		var lean := rng.randf_range(0.06, 0.18)
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * width
 		var tip := base + Vector3(cos(angle), 0.0, sin(angle)) * lean + Vector3.UP * height
@@ -515,7 +517,8 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
 	# Tight, even coverage grid: 12k patches in the current chunk and
 	# 6k in neighboring chunks. Each patch contains 24 broad low blades.
-	var carpet_count := 12000 if lod_level == 0 else 6000
+	# Fewer broad patches keep the 224-blade shared mesh affordable on mobile.
+	var carpet_count := 500 if lod_level == 0 else 200
 	var carpet_side := int(ceil(sqrt(float(carpet_count))))
 	var carpet_cell := CHUNK_SIZE / float(carpet_side)
 	var carpet_positions := PackedVector3Array()

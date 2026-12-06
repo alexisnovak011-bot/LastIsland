@@ -686,27 +686,37 @@ func _add_branch_tube(surface: SurfaceTool, start: Vector3, finish: Vector3, rad
 		surface.add_vertex(p3)
 
 func _tree_biome(x: float, z: float, height: float) -> int:
-	if height < 9.0 or height > 440.0:
-		return -1
-	var nx := x / HALF_WORLD
-	var nz := z / HALF_WORLD
-	var snow_zone := _smooth01((-nz - 0.08) * 2.9)
-	var desert_zone := _smooth01((nx + nz * 0.35 - 0.52) * 2.0)
-	var forest_zone := _smooth01((-nx + 0.18) * 2.0) * (1.0 - desert_zone) * (1.0 - snow_zone * 0.8)
-	if snow_zone > 0.38:
+	# Classify trees from the same colour actually painted on the terrain.
+	# This avoids hard biome borders that leave visibly green ground empty.
+	var ground_color: Color = _terrain_color(x, z, height)
+	var brightest: float = maxf(ground_color.r, maxf(ground_color.g, ground_color.b))
+	var darkest: float = minf(ground_color.r, minf(ground_color.g, ground_color.b))
+
+	# White, low-saturation terrain is snow.
+	if darkest > 0.52 and brightest - darkest < 0.20:
 		return 0
-	if desert_zone > 0.62:
+
+	# Brown/red-dominant soil is dry terrain; intermediate brown-green
+	# transition surfaces receive autumn trees rather than being left empty.
+	if ground_color.r - ground_color.g > 0.075 and ground_color.g - ground_color.b > 0.045:
 		return 3
-	if desert_zone > 0.16:
+	if ground_color.r - ground_color.g > 0.018 and ground_color.g - ground_color.b > 0.015:
 		return 2
-	if forest_zone > 0.28:
+
+	# Any clearly green surface can support normal green woodland.
+	if ground_color.g - ground_color.r > 0.018 and ground_color.g - ground_color.b > 0.018:
 		return 1
+
+	# Grey exposed rock and shoreline/water-coloured surfaces stay clear.
 	return -1
 
 func _tree_position_is_clear(x: float, z: float) -> bool:
-	var edge := _island_edge(x / HALF_WORLD, z / HALF_WORLD)
-	if edge > -0.025:
+	# Keep trees inside the island, but do not erase broad green areas near coasts.
+	if _island_edge(x / HALF_WORLD, z / HALF_WORLD) >= 0.0:
 		return false
+
+	# Exclude only the actual lake surface plus a narrow shoreline margin.
+	# The former fixed 175m circle removed trees from large areas of valid land.
 	var lake_centers: Array[Vector2] = [
 		Vector2(-1225.0, -150.0),
 		Vector2(-825.0, 725.0),
@@ -714,8 +724,14 @@ func _tree_position_is_clear(x: float, z: float) -> bool:
 		Vector2(275.0, 125.0),
 		Vector2(725.0, 525.0)
 	]
-	for lake_center in lake_centers:
-		if Vector2(x, z).distance_to(lake_center) < 175.0:
+	var lake_radii: Array[Vector2] = [
+		Vector2(117.5, 80.0), Vector2(140.0, 87.5), Vector2(65.0, 47.5),
+		Vector2(130.0, 95.0), Vector2(85.0, 62.5)
+	]
+	for i in range(lake_centers.size()):
+		var offset := Vector2(x, z) - lake_centers[i]
+		var normalized_distance := pow(offset.x / (lake_radii[i].x * 1.08), 2.0) + pow(offset.y / (lake_radii[i].y * 1.08), 2.0)
+		if normalized_distance < 1.0:
 			return false
 	return true
 
@@ -740,7 +756,7 @@ func _tree_density_for_biome(x: float, z: float, biome: int) -> float:
 					_gaussian(x, z, -610.0, 1190.0, 520.0, 470.0)
 				)
 			)
-			return clampf(0.07 + western_forest * 0.78 + variation * 0.07, 0.06, 0.92)
+			return clampf(0.30 + western_forest * 0.58 + variation * 0.06, 0.26, 0.92)
 		2:
 			# Autumn transition groves between the green west and dry east.
 			var autumn_groves := maxf(

@@ -13,17 +13,16 @@ var terrain_material: StandardMaterial3D
 var terrain_heights: PackedFloat32Array
 
 func _ready() -> void:
+	print("[LastIsland] START: environment")
 	_build_environment()
 	_build_ocean()
+	print("[LastIsland] BUILD: terrain")
 	await _build_terrain()
-	_build_lakes()
-	# Spawn the player as soon as terrain and collision are ready. The camera
-	# becomes active while optional roads and vegetation finish in the background.
+	print("[LastIsland] BUILD: player")
 	_spawn_explorer()
-	await get_tree().process_frame
-	await _build_roads()
-	await get_tree().process_frame
-	_build_forest_sample()
+	print("[LastIsland] READY: playable minimal world")
+	# Roads, lakes and vegetation are deliberately disabled for this mobile
+	# movement test. They will be restored after the core game is stable.
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -133,28 +132,34 @@ func _build_terrain() -> void:
 	add_child(safety_body)
 
 func _build_terrain_collision_chunks() -> void:
-	var chunks_per_axis: int = 8
-	var cells_per_chunk: int = int(float(GRID_CELLS) / float(chunks_per_axis))
-	var cell_size: float = WORLD_SIZE / float(GRID_CELLS)
+	# Mobile collision uses every second visual grid point: 128x128 cells
+	# instead of 256x256. This cuts collision triangles by 75 percent.
+	const CHUNKS_PER_AXIS: int = 4
+	const COLLISION_STEP: int = 2
+	var visual_cells_per_chunk: int = GRID_CELLS / CHUNKS_PER_AXIS
+	var collision_cells_per_chunk: int = visual_cells_per_chunk / COLLISION_STEP
+	var visual_cell_size: float = WORLD_SIZE / float(GRID_CELLS)
+	var collision_cell_size: float = visual_cell_size * float(COLLISION_STEP)
 	var map_size: int = GRID_CELLS + 1
 	var chunk_counter: int = 0
-	for chunk_z in range(chunks_per_axis):
-		for chunk_x in range(chunks_per_axis):
-			var origin_x: float = -HALF_WORLD + float(chunk_x * cells_per_chunk) * cell_size
-			var origin_z: float = -HALF_WORLD + float(chunk_z * cells_per_chunk) * cell_size
+
+	for chunk_z in range(CHUNKS_PER_AXIS):
+		for chunk_x in range(CHUNKS_PER_AXIS):
+			var origin_x: float = -HALF_WORLD + float(chunk_x * visual_cells_per_chunk) * visual_cell_size
+			var origin_z: float = -HALF_WORLD + float(chunk_z * visual_cells_per_chunk) * visual_cell_size
 			var tool := SurfaceTool.new()
 			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for local_z in range(cells_per_chunk + 1):
-				for local_x in range(cells_per_chunk + 1):
-					var world_x: float = origin_x + float(local_x) * cell_size
-					var world_z: float = origin_z + float(local_z) * cell_size
-					var global_x: int = chunk_x * cells_per_chunk + local_x
-					var global_z: int = chunk_z * cells_per_chunk + local_z
+
+			for local_z in range(collision_cells_per_chunk + 1):
+				for local_x in range(collision_cells_per_chunk + 1):
+					var global_x: int = chunk_x * visual_cells_per_chunk + local_x * COLLISION_STEP
+					var global_z: int = chunk_z * visual_cells_per_chunk + local_z * COLLISION_STEP
 					var cached_height: float = terrain_heights[global_z * map_size + global_x]
-					tool.add_vertex(Vector3(world_x - origin_x, cached_height, world_z - origin_z))
-			for local_z in range(cells_per_chunk):
-				for local_x in range(cells_per_chunk):
-					var row: int = cells_per_chunk + 1
+					tool.add_vertex(Vector3(float(local_x) * collision_cell_size, cached_height, float(local_z) * collision_cell_size))
+
+			for local_z in range(collision_cells_per_chunk):
+				for local_x in range(collision_cells_per_chunk):
+					var row: int = collision_cells_per_chunk + 1
 					var v0: int = local_z * row + local_x
 					var v1: int = v0 + 1
 					var v2: int = v0 + row
@@ -165,7 +170,7 @@ func _build_terrain_collision_chunks() -> void:
 					tool.add_index(v1)
 					tool.add_index(v2)
 					tool.add_index(v3)
-			# Physics collision does not use render normals; skip the extra normal pass.
+
 			var chunk_mesh: ArrayMesh = tool.commit()
 			var chunk_body := StaticBody3D.new()
 			chunk_body.name = "TerrainCollision_%02d_%02d" % [chunk_x, chunk_z]
@@ -174,16 +179,14 @@ func _build_terrain_collision_chunks() -> void:
 			chunk_body.collision_mask = 1
 			var chunk_shape := CollisionShape3D.new()
 			var terrain_collision: ConcavePolygonShape3D = chunk_mesh.create_trimesh_shape()
-			# Accept contacts from either side so mobile physics cannot miss the
-			# walkable surface because of triangle winding/back-face edge cases.
 			terrain_collision.backface_collision = true
 			chunk_shape.shape = terrain_collision
 			chunk_body.add_child(chunk_shape)
 			add_child(chunk_body)
-			chunk_counter += 1
-			if chunk_counter % 4 == 0:
-				await get_tree().process_frame
 
+			chunk_counter += 1
+			if chunk_counter % 2 == 0:
+				await get_tree().process_frame
 func _grid_point(x: int, z: int) -> Vector2:
 	var step := WORLD_SIZE / float(GRID_CELLS)
 	return Vector2(-HALF_WORLD + float(x) * step, -HALF_WORLD + float(z) * step)

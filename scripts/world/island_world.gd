@@ -329,29 +329,30 @@ func _make_low_grass_carpet() -> ArrayMesh:
 	# Many broad, overlapping blades spread across a wide footprint.
 	# This makes each shared MultiMesh instance a dense ground-cover patch,
 	# rather than a tiny tuft with bare soil between neighboring instances.
-	for blade_index in range(224):
+	for blade_index in range(448):
 		var angle := rng.randf_range(0.0, TAU)
-		# Spread the dense tuft over a broad area so neighboring tufts overlap
-		# and form a continuous low-grass carpet instead of isolated clumps.
-		var radius := sqrt(rng.randf()) * 5.2
+		# Dense, overlapping short blades; keep most foliage concentrated
+		# around the tuft center while some leaves spread outward to join patches.
+		var radius := sqrt(rng.randf()) * 4.8
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var height := rng.randf_range(0.14, 0.23)
-		var width := rng.randf_range(0.18, 0.30)
-		var lean := rng.randf_range(0.06, 0.18)
+		var height := rng.randf_range(0.22, 0.36)
+		var width := rng.randf_range(0.22, 0.34)
+		var lean := rng.randf_range(0.10, 0.28)
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * width
 		var tip := base + Vector3(cos(angle), 0.0, sin(angle)) * lean + Vector3.UP * height
-		var middle := base.lerp(tip, 0.58)
-		surface.set_color(Color(0.035, 0.145, 0.025))
+		var middle := base.lerp(tip, 0.58) + Vector3.UP * 0.025
+		# Brighter layered greens make the low carpet readable against tall grass.
+		surface.set_color(Color(0.075, 0.27, 0.025))
 		surface.add_vertex(base - side)
-		surface.set_color(Color(0.085, 0.255, 0.035))
+		surface.set_color(Color(0.16, 0.43, 0.045))
 		surface.add_vertex(middle - side * 0.48)
-		surface.set_color(Color(0.16, 0.37, 0.045))
+		surface.set_color(Color(0.30, 0.62, 0.075))
 		surface.add_vertex(tip)
-		surface.set_color(Color(0.035, 0.145, 0.025))
+		surface.set_color(Color(0.075, 0.27, 0.025))
 		surface.add_vertex(base + side)
-		surface.set_color(Color(0.16, 0.37, 0.045))
+		surface.set_color(Color(0.30, 0.62, 0.075))
 		surface.add_vertex(tip)
-		surface.set_color(Color(0.085, 0.255, 0.035))
+		surface.set_color(Color(0.16, 0.43, 0.045))
 		surface.add_vertex(middle + side * 0.48)
 	surface.generate_normals()
 	return surface.commit()
@@ -515,10 +516,9 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	# Dense short ground cover fills green gaps between taller tufts.
 	var carpet_rng := RandomNumberGenerator.new()
 	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
-	# Tight, even coverage grid: 12k patches in the current chunk and
-	# 6k in neighboring chunks. Each patch contains 24 broad low blades.
-	# Fewer broad patches keep the 224-blade shared mesh affordable on mobile.
-	var carpet_count := 500 if lod_level == 0 else 200
+	# Double the patch count so the low grass fills more of each streamed chunk.
+	# Each patch now contains 448 broad, brighter leaves.
+	var carpet_count := 1000 if lod_level == 0 else 400
 	var carpet_side := int(ceil(sqrt(float(carpet_count))))
 	var carpet_cell := CHUNK_SIZE / float(carpet_side)
 	var carpet_positions := PackedVector3Array()
@@ -540,7 +540,7 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		carpet_multimesh.custom_aabb = AABB(Vector3(-2.0, -100.0, -2.0), Vector3(CHUNK_SIZE + 4.0, 1200.0, CHUNK_SIZE + 4.0))
 		for i in range(carpet_positions.size()):
 			var yaw := carpet_rng.randf_range(0.0, TAU)
-			var size := carpet_rng.randf_range(0.82, 1.22)
+			var size := carpet_rng.randf_range(0.95, 1.32)
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size))
 			carpet_multimesh.set_instance_transform(i, Transform3D(basis, carpet_positions[i]))
 			if i % 2048 == 2047:

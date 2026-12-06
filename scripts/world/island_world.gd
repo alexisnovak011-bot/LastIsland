@@ -22,9 +22,11 @@ func _ready() -> void:
 	await _load_initial_chunks()
 	_spawn_explorer()
 	print("[LastIsland] PLAYER READY: spawn area collision loaded")
-	await _update_streamed_chunks(last_player_chunk)
-	print("[LastIsland] STREAM READY: nearby 9x9 terrain window loaded")
-	print("[LastIsland] WORLD READY: terrain streaming active")
+	# Start the large 9x9 terrain window after the player appears.
+	# The initial 3x3 collision-safe area is enough to enter the world.
+	call_deferred("_update_streamed_chunks", last_player_chunk)
+	print("[LastIsland] STREAMING: remaining terrain loads in background")
+	print("[LastIsland] WORLD READY: player spawned; background streaming active")
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -286,15 +288,15 @@ func _build_tree_assets() -> void:
 	tree_bare_material.albedo_color = Color(0.16, 0.12, 0.09)
 	tree_bare_material.roughness = 1.0
 
-	tree_snow_crown_mesh = _make_clustered_crown(31, 0.92, 0.78, 1700)
-	tree_green_crown_mesh = _make_clustered_crown(25, 1.0, 0.9, 1700)
-	tree_autumn_crown_mesh = _make_clustered_crown(27, 0.96, 0.88, 1700)
-	tree_snow_crown_medium_mesh = _make_clustered_crown(31, 0.92, 0.78, 420)
-	tree_green_crown_medium_mesh = _make_clustered_crown(25, 1.0, 0.9, 420)
-	tree_autumn_crown_medium_mesh = _make_clustered_crown(27, 0.96, 0.88, 420)
-	tree_snow_crown_far_mesh = _make_clustered_crown(31, 0.92, 0.78, 110)
-	tree_green_crown_far_mesh = _make_clustered_crown(25, 1.0, 0.9, 110)
-	tree_autumn_crown_far_mesh = _make_clustered_crown(27, 0.96, 0.88, 110)
+	tree_snow_crown_mesh = _make_clustered_crown(31, 0.92, 0.78, 450)
+	tree_green_crown_mesh = _make_clustered_crown(25, 1.0, 0.9, 450)
+	tree_autumn_crown_mesh = _make_clustered_crown(27, 0.96, 0.88, 450)
+	tree_snow_crown_medium_mesh = _make_clustered_crown(31, 0.92, 0.78, 140)
+	tree_green_crown_medium_mesh = _make_clustered_crown(25, 1.0, 0.9, 140)
+	tree_autumn_crown_medium_mesh = _make_clustered_crown(27, 0.96, 0.88, 140)
+	tree_snow_crown_far_mesh = _make_clustered_crown(31, 0.92, 0.78, 45)
+	tree_green_crown_far_mesh = _make_clustered_crown(25, 1.0, 0.9, 45)
+	tree_autumn_crown_far_mesh = _make_clustered_crown(27, 0.96, 0.88, 45)
 	tree_branch_mesh = _make_tree_branch_mesh(false)
 	tree_bare_branch_mesh = _make_tree_branch_mesh(true)
 
@@ -303,8 +305,8 @@ func _build_grass_assets() -> void:
 	grass_material.vertex_color_use_as_albedo = true
 	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	grass_material.roughness = 1.0
-	grass_clump_mesh = _make_grass_clump(100)
-	grass_medium_mesh = _make_grass_clump(18)
+	grass_clump_mesh = _make_grass_clump(36)
+	grass_medium_mesh = _make_grass_clump(12)
 	grass_far_mesh = _make_grass_clump(4)
 
 func _make_grass_clump(blade_count: int) -> ArrayMesh:
@@ -388,13 +390,13 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 
 	# Full detail is restricted to the player's current chunk. The next rings
 	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
-	var grass_target: int = 20000
+	var grass_target: int = 3000
 	var lod_mesh: ArrayMesh = grass_clump_mesh
 	if lod_level == 1:
-		grass_target = 9000
+		grass_target = 1000
 		lod_mesh = grass_medium_mesh
 	elif lod_level >= 2:
-		grass_target = 20000
+		grass_target = 350
 		lod_mesh = grass_far_mesh
 
 	# Jittered grid distribution avoids the large bare gaps caused by random
@@ -576,7 +578,7 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	var bare_positions: Array[Vector3] = []
 	var bare_scales: Array[float] = []
 	var counts: Array[int] = [0, 0, 0, 0]
-	var limits: Array[int] = [25, 28, 22, 9]
+	var limits: Array[int] = [14, 16, 12, 6]
 	var origin_x := -HALF_WORLD + float(coord.x) * CHUNK_SIZE
 	var origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
 	var snow_crown_mesh: ArrayMesh = tree_snow_crown_mesh
@@ -592,7 +594,7 @@ func _create_chunk_trees(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		autumn_crown_mesh = tree_autumn_crown_far_mesh
 
 	var attempts := 0
-	while attempts < 800 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
+	while attempts < 420 and (counts[0] < limits[0] or counts[1] < limits[1] or counts[2] < limits[2] or counts[3] < limits[3]):
 		attempts += 1
 		var x := origin_x + rng.randf_range(8.0, CHUNK_SIZE - 8.0)
 		var z := origin_z + rng.randf_range(8.0, CHUNK_SIZE - 8.0)

@@ -70,7 +70,7 @@ func _build_ocean() -> void:
 
 const CHUNK_SIZE: float = 256.0
 const CHUNKS_PER_AXIS: int = 16
-const STREAM_RADIUS: int = 4
+const STREAM_RADIUS: int = 2
 const FOLIAGE_RADIUS: int = 2
 const GRASS_RADIUS: int = 2
 const STREAM_UPDATE_INTERVAL: float = 0.45
@@ -103,15 +103,13 @@ func _world_to_chunk(world_position: Vector3) -> Vector2i:
 	)
 
 func _load_initial_chunks() -> void:
+	# Build only the spawn chunk before showing the player.
+	# Neighbouring terrain and foliage stream after the player appears.
 	streaming_busy = true
 	spawn_position = _choose_random_spawn_position()
 	var center := _world_to_chunk(spawn_position)
 	last_player_chunk = center
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var coord := center + Vector2i(dx, dz)
-			if _chunk_in_bounds(coord):
-				await _create_terrain_chunk(coord)
+	await _create_terrain_chunk(center)
 	_ensure_spawn_collision(center)
 	streaming_busy = false
 
@@ -119,34 +117,39 @@ func _chunk_in_bounds(coord: Vector2i) -> bool:
 	return coord.x >= 0 and coord.y >= 0 and coord.x < CHUNKS_PER_AXIS and coord.y < CHUNKS_PER_AXIS
 
 func _update_streamed_chunks(center: Vector2i) -> void:
+	if streaming_busy:
+		return
 	streaming_busy = true
 	var wanted: Dictionary = {}
-	for dz in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
-		for dx in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
-			var coord := center + Vector2i(dx, dz)
-			if not _chunk_in_bounds(coord):
-				continue
-			wanted[coord] = true
-			if not loaded_chunks.has(coord):
-				await _create_terrain_chunk(coord)
-	# Unload only after replacement chunks have been created, preventing holes.
+	# Load nearest chunks first; do not generate foliage in the terrain pass.
+	for distance in range(STREAM_RADIUS + 1):
+		for dz in range(-distance, distance + 1):
+			for dx in range(-distance, distance + 1):
+				if maxi(abs(dx), abs(dz)) != distance:
+					continue
+				var coord := center + Vector2i(dx, dz)
+				if not _chunk_in_bounds(coord):
+					continue
+				wanted[coord] = true
+				if not loaded_chunks.has(coord):
+					await _create_terrain_chunk(coord)
 	for key in loaded_chunks.keys():
 		var coord: Vector2i = key
 		var chunk_node: Node3D = loaded_chunks[coord]
+		if not is_instance_valid(chunk_node):
+			continue
 		if not wanted.has(coord):
-			if is_instance_valid(chunk_node):
-				chunk_node.queue_free()
+			chunk_node.queue_free()
 			loaded_chunks.erase(coord)
 			continue
-		if is_instance_valid(chunk_node):
-			var needs_collision: bool = maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
-			var has_collision: bool = chunk_node.has_node("TerrainCollision")
-			if needs_collision and not has_collision:
-				_add_chunk_collision(chunk_node, coord)
-			elif not needs_collision and has_collision:
-				chunk_node.get_node("TerrainCollision").queue_free()
-	await _update_chunk_foliage(center)
+		var needs_collision: bool = maxi(abs(coord.x - center.x), abs(coord.y - center.y)) <= 1
+		var has_collision: bool = chunk_node.has_node("TerrainCollision")
+		if needs_collision and not has_collision:
+			_add_chunk_collision(chunk_node, coord)
+		elif not needs_collision and has_collision:
+			chunk_node.get_node("TerrainCollision").queue_free()
 	streaming_busy = false
+	call_deferred("_update_chunk_foliage", center)
 
 func _update_chunk_foliage(center: Vector2i) -> void:
 	for key in loaded_chunks.keys():
@@ -390,13 +393,13 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 
 	# Full detail is restricted to the player's current chunk. The next rings
 	# use progressively cheaper shared meshes to keep mobile GPU load bounded.
-	var grass_target: int = 3000
+	var grass_target: int = 1600
 	var lod_mesh: ArrayMesh = grass_clump_mesh
 	if lod_level == 1:
-		grass_target = 1000
+		grass_target = 500
 		lod_mesh = grass_medium_mesh
 	elif lod_level >= 2:
-		grass_target = 350
+		grass_target = 120
 		lod_mesh = grass_far_mesh
 
 	# Jittered grid distribution avoids the large bare gaps caused by random

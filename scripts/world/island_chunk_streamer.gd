@@ -27,10 +27,13 @@ var quality_tier := 1
 var _terrain_material: ShaderMaterial
 var _terrain_debug_material: StandardMaterial3D
 const ISLAND_RADIUS := 500.0
+const CHUNK_TRANSITION_DURATION := 0.45
 var target: Node3D
 var chunks: Dictionary = {}
 var _wanted_chunks: Dictionary = {}
 var _pending_chunk_keys: Array[Vector2i] = []
+var _fading_chunks: Dictionary = {}
+var _chunk_transitions: Dictionary = {}
 var update_clock := 0.0
 var chunk_build_clock := 0.0
 var last_center := Vector2i(999999, 999999)
@@ -141,6 +144,7 @@ func configure(follow_target: Node3D, world_seed: int) -> void:
     print("[IslandChunkStreamer] Configured around target; active chunks: ", chunks.size())
 
 func _process(delta: float) -> void:
+    _process_chunk_transitions(delta)
     update_clock += delta
     if update_clock >= 0.5 and is_instance_valid(target):
         update_clock = 0.0
@@ -168,33 +172,100 @@ func _refresh_chunks(force: bool) -> void:
                 continue
             wanted[key] = true
     _wanted_chunks = wanted
+    # If the player returns to a chunk while it is fading out, cancel its unload.
+    for key_variant in wanted.keys():
+        var key: Vector2i = key_variant
+        if _fading_chunks.has(key):
+            var returning_chunk := _fading_chunks[key] as Node3D
+            _fading_chunks.erase(key)
+            if is_instance_valid(returning_chunk):
+                var current_transparency := _get_chunk_transition_value(key)
+                _chunk_transitions.erase(key)
+                chunks[key] = returning_chunk
+                _set_chunk_transparency(returning_chunk, current_transparency)
+                _start_chunk_transition(key, returning_chunk, current_transparency, 0.0)
     # Keep old terrain and colliders alive until every replacement chunk is ready.
     _pending_chunk_keys.clear()
     for key in wanted.keys():
         if not chunks.has(key):
             _pending_chunk_keys.append(key)
     if force:
-        _process_pending_chunks(_pending_chunk_keys.size())
+        _process_pending_chunks(_pending_chunk_keys.size(), false)
     elif _pending_chunk_keys.is_empty():
         _retire_unwanted_chunks()
 
-func _process_pending_chunks(max_to_create: int) -> void:
+func _process_pending_chunks(max_to_create: int, fade_new_chunks: bool = true) -> void:
     var created := 0
     while created < max_to_create and not _pending_chunk_keys.is_empty():
         var key: Vector2i = _pending_chunk_keys.pop_front()
         if _wanted_chunks.has(key) and not chunks.has(key):
-            chunks[key] = _create_chunk(key)
+            var new_chunk := _create_chunk(key)
+            chunks[key] = new_chunk
+            if fade_new_chunks:
+                _set_chunk_transparency(new_chunk, 1.0)
+                _start_chunk_transition(key, new_chunk, 1.0, 0.0)
             created += 1
     if _pending_chunk_keys.is_empty():
         _retire_unwanted_chunks()
 
 func _retire_unwanted_chunks() -> void:
-    for key in chunks.keys():
+    for key_variant in chunks.keys():
+        var key: Vector2i = key_variant
         if not _wanted_chunks.has(key):
-            var node: Node3D = chunks[key]
-            if is_instance_valid(node):
-                node.queue_free()
+            var node := chunks[key] as Node3D
             chunks.erase(key)
+            if is_instance_valid(node):
+                var current_transparency := _get_chunk_transition_value(key)
+                _chunk_transitions.erase(key)
+                _fading_chunks[key] = node
+                _start_chunk_transition(key, node, current_transparency, 1.0)
+
+func _start_chunk_transition(key: Vector2i, node: Node3D, from_value: float, to_value: float) -> void:
+    _chunk_transitions[key] = {
+        "node": node,
+        "from": from_value,
+        "to": to_value,
+        "elapsed": 0.0,
+        "current": from_value,
+        "duration": CHUNK_TRANSITION_DURATION
+    }
+
+func _get_chunk_transition_value(key: Vector2i) -> float:
+    if _chunk_transitions.has(key):
+        return float(_chunk_transitions[key].get("current", 0.0))
+    return 0.0
+
+func _process_chunk_transitions(delta: float) -> void:
+    for key_variant in _chunk_transitions.keys():
+        var key: Vector2i = key_variant
+        var transition: Dictionary = _chunk_transitions[key]
+        var node := transition.get("node") as Node3D
+        if not is_instance_valid(node):
+            _chunk_transitions.erase(key)
+            _fading_chunks.erase(key)
+            continue
+        var elapsed := float(transition.get("elapsed", 0.0)) + delta
+        var duration := maxf(float(transition.get("duration", CHUNK_TRANSITION_DURATION)), 0.001)
+        var progress := clampf(elapsed / duration, 0.0, 1.0)
+        var from_value := float(transition.get("from", 0.0))
+        var to_value := float(transition.get("to", 0.0))
+        var current_value := lerpf(from_value, to_value, progress)
+        transition["elapsed"] = elapsed
+        transition["current"] = current_value
+        _set_chunk_transparency(node, current_value)
+        if progress >= 1.0:
+            _chunk_transitions.erase(key)
+            if to_value >= 0.999 and _fading_chunks.has(key):
+                node.queue_free()
+                _fading_chunks.erase(key)
+        else:
+            _chunk_transitions[key] = transition
+
+func _set_chunk_transparency(node: Node, amount: float) -> void:
+    if node is GeometryInstance3D:
+        (node as GeometryInstance3D).transparency = clampf(amount, 0.0, 1.0)
+    for child in node.get_children():
+        _set_chunk_transparency(child, amount)
 
 func set_quality_tier(tier: int) -> void:
     var next_tier := clampi(tier, 0, 2)

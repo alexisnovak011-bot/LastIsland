@@ -495,7 +495,6 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 			tangent = Vector2.RIGHT
 		var side := Vector2(-tangent.y, tangent.x)
 		var center: Vector2 = samples[i]
-		var road_y: float = _height_at(center.x, center.y) + 0.9
 
 		var cross_section: Array[Vector2] = [
 			center + side * shoulder_width,
@@ -534,6 +533,19 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 	road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	road_instance.material_override = road_material
 	add_child(road_instance)
+
+	# Give the road surface its own static collision so the explorer does not
+	# sink through the raised asphalt mesh when walking across it.
+	var road_body := StaticBody3D.new()
+	road_body.name = road_name + "_Collision"
+	road_body.collision_layer = 1
+	road_body.collision_mask = 1
+	var road_shape := CollisionShape3D.new()
+	var road_collision: ConcavePolygonShape3D = road_mesh.create_trimesh_shape()
+	road_collision.backface_collision = true
+	road_shape.shape = road_collision
+	road_body.add_child(road_shape)
+	add_child(road_body)
 
 func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
 	var t2: float = t * t

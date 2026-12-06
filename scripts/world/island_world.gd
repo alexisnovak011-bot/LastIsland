@@ -407,19 +407,56 @@ func _build_roads() -> void:
 	], 10.5)
 
 func _build_road(road_name: String, control_points: Array[Vector2], road_width: float) -> void:
-	# Moderate mesh density reduces startup work on mobile while sampling
-	# every vertex directly from the terrain surface.
+	# Cut the road at lake shores. Each land-side section is built separately,
+	# so no hidden road triangles can pass underneath the water plane.
 	var samples: PackedVector2Array = _sample_spline(control_points, 2.0)
+	var land_section := PackedVector2Array()
+	var section_index: int = 0
+	var clearance: float = road_width * 0.5 + 9.0
+	for point in samples:
+		if _road_point_over_lake(point, clearance):
+			if land_section.size() >= 2:
+				_build_road_mesh_segment("%s_%02d" % [road_name, section_index], land_section, road_width)
+				section_index += 1
+			land_section = PackedVector2Array()
+		else:
+			land_section.append(point)
+	if land_section.size() >= 2:
+		_build_road_mesh_segment("%s_%02d" % [road_name, section_index], land_section, road_width)
+
+func _road_point_over_lake(point: Vector2, clearance: float) -> bool:
+	# Lake meshes are rectangular PlaneMeshes; expand their actual half-size
+	# by the road half-width so the asphalt and shoulders stop on dry land.
+	var centers: Array[Vector2] = [
+		Vector2(-2450.0, -300.0),
+		Vector2(-1650.0, 1450.0),
+		Vector2(-650.0, 2050.0),
+		Vector2(550.0, 250.0),
+		Vector2(1450.0, 1050.0)
+	]
+	var half_sizes: Array[Vector2] = [
+		Vector2(235.0, 160.0),
+		Vector2(280.0, 175.0),
+		Vector2(130.0, 95.0),
+		Vector2(260.0, 190.0),
+		Vector2(170.0, 125.0)
+	]
+	for i in range(centers.size()):
+		var local_point: Vector2 = point - centers[i]
+		if absf(local_point.x) <= half_sizes[i].x + clearance and absf(local_point.y) <= half_sizes[i].y + clearance:
+			return true
+	return false
+
+func _build_road_mesh_segment(road_name: String, samples: PackedVector2Array, road_width: float) -> void:
 	if samples.size() < 2:
 		return
-
-	var lateral_offsets := PackedFloat32Array()
 	var half_road: float = road_width * 0.5
 	var outer_half: float = half_road + 3.0
+	var lateral_offsets := PackedFloat32Array()
 	var offset: float = -outer_half
 	while offset <= outer_half + 0.001:
 		lateral_offsets.append(offset)
-		offset += 1.5
+		offset += 0.75
 	if lateral_offsets.size() < 2:
 		return
 
@@ -433,13 +470,12 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 			tangent = Vector2.RIGHT
 		var side := Vector2(-tangent.y, tangent.x)
 		var center: Vector2 = samples[i]
-		for lateral_index in range(lateral_offsets.size()):
-			var lateral: float = lateral_offsets[lateral_index]
+		for lateral in lateral_offsets:
 			var point: Vector2 = center + side * lateral
 			var ground_y: float = _terrain_surface_height(point.x, point.y)
-			# Small render offset avoids z-fighting with terrain.
+			# The road follows the same triangulated height field as the terrain.
 			road_tool.set_color(_road_surface_color(lateral, half_road))
-			road_tool.add_vertex(Vector3(point.x, ground_y + 0.025, point.y))
+			road_tool.add_vertex(Vector3(point.x, ground_y + 0.045, point.y))
 
 	var ring_size: int = lateral_offsets.size()
 	for i in range(samples.size() - 1):
@@ -458,13 +494,12 @@ func _build_road(road_name: String, control_points: Array[Vector2], road_width: 
 			road_tool.add_index(v3)
 
 	road_tool.generate_normals()
-	var road_mesh: ArrayMesh = road_tool.commit()
 	var road_instance := MeshInstance3D.new()
 	road_instance.name = road_name
-	road_instance.mesh = road_mesh
+	road_instance.mesh = road_tool.commit()
 	var road_material := StandardMaterial3D.new()
 	road_material.vertex_color_use_as_albedo = true
-	road_material.roughness = 0.94
+	road_material.roughness = 1.0
 	road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	road_instance.material_override = road_material
 	add_child(road_instance)

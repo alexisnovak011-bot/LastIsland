@@ -50,6 +50,7 @@ var left_arm: MeshInstance3D
 var right_arm: MeshInstance3D
 var gravity_value: float = float(ProjectSettings.get_setting("physics/3d/default_gravity"))
 var surface_grain: Texture2D
+var material_cache: Dictionary = {}
 
 func _ready() -> void:
 	name = "Player_Blonde_Soldier"
@@ -79,6 +80,9 @@ func _build_collision() -> void:
 	add_child(player_collision)
 
 func _material(color: Color, roughness: float = 0.84, metallic: float = 0.0) -> StandardMaterial3D:
+	var material_key: String = "%s|%.3f|%.3f" % [color.to_html(true), roughness, metallic]
+	if material_cache.has(material_key):
+		return material_cache[material_key] as StandardMaterial3D
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
@@ -96,6 +100,7 @@ func _material(color: Color, roughness: float = 0.84, metallic: float = 0.0) -> 
 		surface_grain = ImageTexture.create_from_image(grain)
 	material.albedo_texture = surface_grain
 	material.uv1_scale = Vector3(2.5, 2.5, 2.5)
+	material_cache[material_key] = material
 	return material
 
 func _add_capsule(parent: Node3D, node_name: String, radius: float, height: float, pos: Vector3, color: Color) -> MeshInstance3D:

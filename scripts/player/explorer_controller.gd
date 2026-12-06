@@ -446,6 +446,14 @@ func _build_mobile_hud() -> void:
 	fly_button.pressed.connect(_toggle_dev_flight)
 	top_col.add_child(fly_button)
 
+	var respawn_button := Button.new()
+	respawn_button.text = "DEV: ПЕРЕРОДИТЬСЯ"
+	respawn_button.custom_minimum_size = Vector2(210.0, 46.0) * ui_scale
+	respawn_button.add_theme_font_size_override("font_size", int(15.0 * ui_scale))
+	_style_hex_button(respawn_button)
+	respawn_button.pressed.connect(_request_dev_respawn)
+	top_col.add_child(respawn_button)
+
 	# Circular floating joystick. Touch is read in _input so GUI buttons cannot
 	# steal the movement/look finger after the gesture has started.
 	var stick_size := Vector2(164.0, 164.0) * ui_scale
@@ -520,6 +528,26 @@ func _refresh_hud() -> void:
 			up.visible = is_dev_flying
 		if down:
 			down.visible = is_dev_flying
+
+func _request_dev_respawn() -> void:
+	var world := get_parent()
+	if is_instance_valid(world) and world.has_method("respawn_explorer"):
+		world.call("respawn_explorer")
+
+func respawn_at(world_position: Vector3) -> void:
+	global_position = world_position
+	velocity = Vector3.ZERO
+	current_stance = STANCE_STAND
+	_apply_stance()
+	camera_yaw = randf_range(-PI, PI)
+	camera_pitch = 0.12
+	rotation.y = camera_yaw
+	if is_instance_valid(camera_pivot):
+		camera_pivot.rotation = Vector3(camera_pitch, 0.0, 0.0)
+	joystick_vector = Vector2.ZERO
+	joystick_finger = -1
+	camera_finger = -1
+	_refresh_hud()
 
 func _request_jump() -> void:
 	jump_requested = true

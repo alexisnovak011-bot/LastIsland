@@ -441,7 +441,7 @@ func _terrain_surface_normal(x: float, z: float) -> Vector3:
 	if tx + tz <= 1.0:
 		normal = (d - a).cross(b - a).normalized()
 	else:
-		normal = (e - b).cross(d - b).normalized()
+		normal = (d - b).cross(e - b).normalized()
 	return normal if normal.y >= 0.0 else -normal
 
 func _grass_position_is_valid(x: float, z: float, height: float) -> bool:

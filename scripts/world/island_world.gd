@@ -329,13 +329,12 @@ func _make_low_grass_carpet() -> ArrayMesh:
 	# Many broad, overlapping blades spread across a wide footprint.
 	# This makes each shared MultiMesh instance a dense ground-cover patch,
 	# rather than a tiny tuft with bare soil between neighboring instances.
-	for blade_index in range(448):
+	for blade_index in range(896):
 		var angle := rng.randf_range(0.0, TAU)
-		# Dense, overlapping short blades; keep most foliage concentrated
-		# around the tuft center while some leaves spread outward to join patches.
-		var radius := sqrt(rng.randf()) * 4.8
+		# Compact patch footprint helps the blades follow local terrain slopes.
+		var radius := sqrt(rng.randf()) * 2.4
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var height := rng.randf_range(0.22, 0.36)
+		var height := rng.randf_range(0.22, 0.38)
 		var width := rng.randf_range(0.22, 0.34)
 		var lean := rng.randf_range(0.10, 0.28)
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * width
@@ -421,6 +420,29 @@ func _terrain_surface_height(x: float, z: float) -> float:
 	if tx + tz <= 1.0:
 		return h_a * (1.0 - tx - tz) + h_b * tx + h_d * tz
 	return h_b * (1.0 - tz) + h_d * (1.0 - tx) + h_e * (tx + tz - 1.0)
+
+func _terrain_surface_normal(x: float, z: float) -> Vector3:
+	# Calculate the normal of the exact terrain triangle under this point.
+	# Triangle winding matches the indices in _create_terrain_chunk().
+	var grid_spacing := CHUNK_SIZE / float(CHUNK_CELLS)
+	var local_x := clampf((x + HALF_WORLD) / grid_spacing, 0.0, float(CHUNKS_PER_AXIS * CHUNK_CELLS) - 0.0001)
+	var local_z := clampf((z + HALF_WORLD) / grid_spacing, 0.0, float(CHUNKS_PER_AXIS * CHUNK_CELLS) - 0.0001)
+	var cell_x := int(floor(local_x))
+	var cell_z := int(floor(local_z))
+	var tx := local_x - float(cell_x)
+	var tz := local_z - float(cell_z)
+	var x0 := -HALF_WORLD + float(cell_x) * grid_spacing
+	var z0 := -HALF_WORLD + float(cell_z) * grid_spacing
+	var a := Vector3(x0, _calculate_height_at(x0, z0), z0)
+	var b := Vector3(x0 + grid_spacing, _calculate_height_at(x0 + grid_spacing, z0), z0)
+	var d := Vector3(x0, _calculate_height_at(x0, z0 + grid_spacing), z0 + grid_spacing)
+	var e := Vector3(x0 + grid_spacing, _calculate_height_at(x0 + grid_spacing, z0 + grid_spacing), z0 + grid_spacing)
+	var normal: Vector3
+	if tx + tz <= 1.0:
+		normal = (d - a).cross(b - a).normalized()
+	else:
+		normal = (e - b).cross(d - b).normalized()
+	return normal if normal.y >= 0.0 else -normal
 
 func _grass_position_is_valid(x: float, z: float, height: float) -> bool:
 	if height < 9.0 or height > 440.0:
@@ -516,9 +538,8 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 	# Dense short ground cover fills green gaps between taller tufts.
 	var carpet_rng := RandomNumberGenerator.new()
 	carpet_rng.seed = int(coord.x * 19349663 + coord.y * 73856093 + 99173)
-	# Double the patch count so the low grass fills more of each streamed chunk.
-	# Each patch now contains 448 broad, brighter leaves.
-	var carpet_count := 1000 if lod_level == 0 else 400
+	# Double the patch count again; each compact patch contains 896 leaves.
+	var carpet_count := 2000 if lod_level == 0 else 800
 	var carpet_side := int(ceil(sqrt(float(carpet_count))))
 	var carpet_cell := CHUNK_SIZE / float(carpet_side)
 	var carpet_positions := PackedVector3Array()
@@ -541,7 +562,16 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i, lod_level: int) ->
 		for i in range(carpet_positions.size()):
 			var yaw := carpet_rng.randf_range(0.0, TAU)
 			var size := carpet_rng.randf_range(0.95, 1.32)
-			var basis := Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size))
+			var world_x := chunk_origin_x + carpet_positions[i].x
+			var world_z := chunk_origin_z + carpet_positions[i].z
+			var ground_normal := _terrain_surface_normal(world_x, world_z)
+			var forward := Vector3.FORWARD - ground_normal * Vector3.FORWARD.dot(ground_normal)
+			if forward.length_squared() < 0.0001:
+				forward = Vector3.RIGHT - ground_normal * Vector3.RIGHT.dot(ground_normal)
+			forward = forward.normalized()
+			var right := forward.cross(ground_normal).normalized()
+			var surface_basis := Basis(right, ground_normal, -forward)
+			var basis := (Basis(ground_normal, yaw) * surface_basis).scaled(Vector3(size, size, size))
 			carpet_multimesh.set_instance_transform(i, Transform3D(basis, carpet_positions[i]))
 			if i % 2048 == 2047:
 				await get_tree().process_frame

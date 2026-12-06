@@ -577,12 +577,10 @@ func _movement_input() -> Vector2:
 		(1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0),
 		(1.0 if Input.is_key_pressed(KEY_S) else 0.0) - (1.0 if Input.is_key_pressed(KEY_W) else 0.0)
 	)
-	# Touch offset is measured in screen coordinates (positive Y is down).
-	# The movement mapping expects the opposite sign on both joystick axes.
-	# Invert only the touch stick so desktop WASD remains conventional.
-	var corrected_joystick := Vector2(-joystick_vector.x, -joystick_vector.y)
-	var combined := corrected_joystick + keyboard
-	return combined.limit_length(1.0)
+	# The virtual stick already uses screen-space axes:
+	# drag right = +X, drag down = +Y. Keyboard uses D=+X and S=+Y.
+	# Keep both inputs in the same convention; do not invert either axis.
+	return (joystick_vector + keyboard).limit_length(1.0)
 
 func _process_walking(delta: float) -> void:
 	var grounded := is_on_floor()

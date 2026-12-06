@@ -264,33 +264,35 @@ func _make_grass_clump() -> ArrayMesh:
 	rng.seed = 734921
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade_index in range(9):
+	for blade_index in range(11):
 		var angle := rng.randf_range(0.0, TAU)
-		var radius := rng.randf_range(0.0, 0.19)
+		var radius := rng.randf_range(0.0, 0.27)
 		var base := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var blade_height := rng.randf_range(0.42, 0.88)
-		var blade_width := rng.randf_range(0.035, 0.065)
-		var lean := rng.randf_range(0.08, 0.28)
+		var blade_height := rng.randf_range(0.48, 1.02)
+		var blade_width := rng.randf_range(0.038, 0.072)
+		var lean := rng.randf_range(0.07, 0.34)
+		# Each blade has a broad lower section and a tapered pointed tip.
 		var side := Vector3(-sin(angle), 0.0, cos(angle)) * blade_width
 		var tip := base + Vector3(cos(angle) * lean, blade_height, sin(angle) * lean)
 		var left := base - side
 		var right := base + side
-		var middle := base.lerp(tip, 0.52)
-		var middle_left := middle - side * 0.52
-		var middle_right := middle + side * 0.52
-		var shade := rng.randf_range(0.72, 1.18)
-		var blade_color := Color(0.16 * shade, 0.39 * shade, 0.075 * shade, 1.0)
-		surface.set_color(blade_color)
+		var middle := base.lerp(tip, 0.48)
+		var middle_left := middle - side * 0.58
+		var middle_right := middle + side * 0.58
+		var shade := rng.randf_range(0.78, 1.22)
+		var base_color := Color(0.095 * shade, 0.27 * shade, 0.035 * shade, 1.0)
+		var tip_color := Color(0.22 * shade, 0.49 * shade, 0.075 * shade, 1.0)
+		surface.set_color(base_color)
 		surface.add_vertex(left)
-		surface.set_color(blade_color)
+		surface.set_color(base_color.lerp(tip_color, 0.48))
 		surface.add_vertex(middle_left)
-		surface.set_color(blade_color)
+		surface.set_color(tip_color)
 		surface.add_vertex(tip)
-		surface.set_color(blade_color.darkened(0.08))
+		surface.set_color(base_color.darkened(0.08))
 		surface.add_vertex(right)
-		surface.set_color(blade_color.darkened(0.08))
+		surface.set_color(tip_color)
 		surface.add_vertex(tip)
-		surface.set_color(blade_color.darkened(0.08))
+		surface.set_color(base_color.lerp(tip_color, 0.48).darkened(0.06))
 		surface.add_vertex(middle_right)
 	surface.generate_normals()
 	return surface.commit()
@@ -331,8 +333,9 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i) -> void:
 	var chunk_origin_z := -HALF_WORLD + float(coord.y) * CHUNK_SIZE
 	var attempts := 0
 	var grass_count := 0
-	const GRASS_TARGET: int = 420
-	const MAX_GRASS_ATTEMPTS: int = 1500
+	# Dense but mobile-conscious coverage: only chunks in the summer biome get instances.
+	const GRASS_TARGET: int = 1800
+	const MAX_GRASS_ATTEMPTS: int = 5600
 	while attempts < MAX_GRASS_ATTEMPTS and grass_count < GRASS_TARGET:
 		attempts += 1
 		var x := chunk_origin_x + rng.randf_range(3.0, CHUNK_SIZE - 3.0)
@@ -349,9 +352,15 @@ func _create_chunk_grass(chunk_root: Node3D, coord: Vector2i) -> void:
 	transforms.mesh = grass_clump_mesh
 	transforms.instance_count = positions.size()
 	for i in range(positions.size()):
-		var scale_value := rng.randf_range(0.72, 1.45)
+		var scale_value := rng.randf_range(0.78, 1.5)
+		var width_scale := rng.randf_range(0.82, 1.28)
+		var height_scale := rng.randf_range(0.78, 1.42)
 		var yaw := rng.randf_range(0.0, TAU)
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale_value, scale_value, scale_value))
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(
+			scale_value * width_scale,
+			scale_value * height_scale,
+			scale_value * width_scale
+		))
 		transforms.set_instance_transform(i, Transform3D(basis, positions[i]))
 	var grass_instance := MultiMeshInstance3D.new()
 	grass_instance.name = "Summer_Biome_Grass"
